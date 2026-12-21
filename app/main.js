@@ -88,7 +88,9 @@ instOverlay.style.cssText="display:block;position:absolute;inset:0;z-index:99;ba
  "color:#eee;font:20px/1.6 sans-serif;text-align:center;padding-top:22vh;cursor:pointer;white-space:pre-line";
 instOverlay.textContent="G1000 Trainer\nClick to start";
 const trainerHost=document.getElementById("trainer");
-if(trainerHost&&trainerHost.appendChild)trainerHost.appendChild(instOverlay);
+const stageHost=document.getElementById("stage");
+if(stageHost&&stageHost.appendChild)stageHost.appendChild(instOverlay);
+else if(trainerHost&&trainerHost.appendChild)trainerHost.appendChild(instOverlay);
 else if(document.body)document.body.appendChild(instOverlay);
 let instBC=null;
 try{ if(typeof BroadcastChannel!=="undefined"){ instBC=new BroadcastChannel("g1000-demo-instance");
@@ -148,4 +150,56 @@ function startFrame(){ if(rafRunning||instancePaused())return;
 // Static first frame only \u2014 no sim step, no rAF, no claim until start.
 drawPFD(pctx); drawMFD(mctx);
 document.getElementById("status").textContent=lastStatus=statusText();
-window.__G1000={S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),airspaceNear,ringContains,airspaceVisible,wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,fplInsertTyped,setAircraft,vnvCalc,vnvAdjust,vnvCycleField,vnvCancel,U,dispAngle,nearestApt,profileSave,profileLoad,profileNext,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,chkToggle,CHECKLIST,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,wxSourceLabel,wxLiveProducts,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,instanceHeard,instanceClaim,instancePaused,startSim,get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
+
+// --- Fullscreen snap (dogfood Dec 21) ---
+// Stage goes fullscreen; units scale to fill screen, no scroll.
+// Modes: both (PFD+MFD adjacent, wide monitor), pfd, mfd single snap.
+const FS_UNIT_W=1446,FS_UNIT_H=946,FS_GAP=18;
+function fsScale(vw,vh,mode){ const w=mode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W;
+ return Math.min(vw/w,vh/FS_UNIT_H); }
+let fsMode="both";
+function fsActive(){ return !!(document.fullscreenElement===stageHost||
+ (stageHost&&stageHost.classList&&stageHost.classList.contains("fs-fallback"))); }
+function fsLayout(){ if(!stageHost||!fsActive())return;
+ const vw=window.innerWidth||FS_UNIT_W,vh=window.innerHeight||FS_UNIT_H;
+ const sc=fsScale(vw,vh,fsMode);
+ const w=(fsMode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W)*sc,h=FS_UNIT_H*sc;
+ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
+ if(pfdU)pfdU.style.display=fsMode==="mfd"?"none":"block";
+ if(mfdU)mfdU.style.display=fsMode==="pfd"?"none":"block";
+ for(const u of[pfdU,mfdU])if(u)u.style.transform=""; // mobile transform off in FS
+ unitsHost.style.width=(fsMode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W)+"px";
+ unitsHost.style.height=FS_UNIT_H+"px";
+ unitsHost.style.transform=`translate(${(vw-w)/2}px,${(vh-h)/2}px) scale(${sc})`;
+ const bar=document.getElementById("fsBar");
+ if(bar&&bar.querySelectorAll)bar.querySelectorAll("button[data-fs]").forEach(b=>
+  b.classList.toggle("on",b.dataset.fs===fsMode)); }
+function fsRestore(){ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
+ for(const u of[pfdU,mfdU])if(u){u.style.display="";u.style.transform="";}
+ unitsHost.style.width="";unitsHost.style.height="";unitsHost.style.transform="";
+ if(document.body&&document.body.classList)document.body.classList.remove("fs-active");
+ if(window.dispatchEvent&&typeof Event!=="undefined")
+  window.dispatchEvent(new Event("resize")); } // mobile layout re-runs
+function fsEnter(mode){ if(mode)fsMode=mode; startSim();
+ if(!stageHost)return;
+ if(document.body&&document.body.classList)document.body.classList.add("fs-active");
+ const done=()=>fsLayout();
+ if(stageHost.requestFullscreen){ const pr=stageHost.requestFullscreen();
+  if(pr&&pr.then)pr.then(done).catch(()=>{stageHost.classList.add("fs-fallback");done();});
+  else done(); }
+ else { stageHost.classList.add("fs-fallback"); done(); } }
+function fsExit(){ if(stageHost&&stageHost.classList)stageHost.classList.remove("fs-fallback");
+ if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
+ else fsRestore(); }
+const btnFull=document.getElementById("btnFull");
+if(btnFull)btnFull.onclick=()=>fsActive()?fsExit():fsEnter("both");
+const fsBar=document.getElementById("fsBar");
+if(fsBar&&fsBar.querySelectorAll)fsBar.querySelectorAll("button[data-fs]").forEach(b=>{
+ b.onclick=()=>{ if(b.dataset.fs==="exit")fsExit();
+  else { fsMode=b.dataset.fs; fsLayout(); } }; });
+if(document.addEventListener)document.addEventListener("fullscreenchange",()=>{
+ if(fsActive()){ if(document.body&&document.body.classList)
+   document.body.classList.add("fs-active"); fsLayout(); }
+ else fsRestore(); });
+if(window.addEventListener)window.addEventListener("resize",()=>{ if(fsActive())fsLayout(); });
+window.__G1000={fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),airspaceNear,ringContains,airspaceVisible,wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,fplInsertTyped,setAircraft,vnvCalc,vnvAdjust,vnvCycleField,vnvCancel,U,dispAngle,nearestApt,profileSave,profileLoad,profileNext,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,chkToggle,CHECKLIST,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,wxSourceLabel,wxLiveProducts,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,instanceHeard,instanceClaim,instancePaused,startSim,get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};

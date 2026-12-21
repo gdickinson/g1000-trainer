@@ -30,7 +30,7 @@
  <nav class="topnav"><a href="#trainer">Trainer</a><a href="#controls">Controls</a><a href="#data">Data &amp; credits</a></nav>
  <div class="controls-bar">
   <label>Aircraft <select id="selAcft"><option value="182T">182T</option><option value="172S">172S</option></select></label>
-  <button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button>
+  <button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button><button id="btnFull" title="Fullscreen panel: PFD + MFD side by side, scaled to fill the screen">⛶ Fullscreen</button>
   <span id="status"></span></div>
 </header>
 <section class="hero">
@@ -45,15 +45,17 @@
 <main id="trainer"><!--@/public-only-->
 <!--@full-only--><header><b>G1000 Trainer — Phase 3</b><span>182T club aircraft · unofficial training aid · not for navigation</span>
 <label style="font-size:11px">Aircraft <select id="selAcft"><option value="182T">182T (club)</option><option value="172S">172S (club)</option></select></label>
-<button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button>
+<button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button><button id="btnFull" title="Fullscreen panel">⛶ Fullscreen</button>
 <span id="status"></span></header>
 <!--@/full-only-->
-<div id="units"></div>
+<div id="stage"><div id="units"></div>
+<div id="fsBar"><button data-fs="pfd">PFD</button><button data-fs="both" class="on">PFD + MFD</button><button data-fs="mfd">MFD</button><button data-fs="exit">✕ Exit</button></div>
+</div>
 <!--@public-only--></main>
 
 <section class="info" id="controls"><h3>Controls</h3>
 <p><b>Click to start</b> — the sim does not run on load; click the overlay or press a key to start. Only the newest started instance runs; older ones pause.</p>
-<p>Mouse wheel over a knob rotates it, as does vertical drag; right-click steps back. Concentric dual knobs work by radius like the real thing: hover the <b>outer ring</b> or the <b>inner disc</b> (the hovered ring highlights; <code>Shift</code>+wheel flips to the other ring). NAV/COM outer = MHz, inner = kHz; CRS/BARO outer = CRS, inner = BARO; FMS outer = page group (MAP/WPT/AUX/NRST), inner = page within group; push FMS for cursor (editing), CLR tap backs out / hold for NAV MAP, MENU opens the context Page Menu, FPL toggles Active/Catalog, D→ opens the Direct-To window (ENT twice to activate). Clicking a knob centre pushes it (NAV/COM 1–2, HDG sync, CRS centre, RANGE pan centre, FMS cursor); clicking the outer ring steps it +1; double-clicking the CRS/BARO centre sets BARO STD. Softkeys are the 12 physical keys under each display. AFCS keys are on the left bezel column.</p>
+<p>Fullscreen button snaps PFD+MFD side by side to fill the screen (switch PFD / both / MFD in the corner bar). Mouse wheel over a knob rotates it, as does circling a finger/mouse around the dial or vertical drag; right-click steps back. Concentric dual knobs work by radius like the real thing: hover the <b>outer ring</b> or the <b>inner disc</b> (the hovered ring highlights; <code>Shift</code>+wheel flips to the other ring). NAV/COM outer = MHz, inner = kHz; CRS/BARO outer = CRS, inner = BARO; FMS outer = page group (MAP/WPT/AUX/NRST), inner = page within group; push FMS for cursor (editing), CLR tap backs out / hold for NAV MAP, MENU opens the context Page Menu, FPL toggles Active/Catalog, D→ opens the Direct-To window (ENT twice to activate). Clicking a knob centre pushes it (NAV/COM 1–2, HDG sync, CRS centre, RANGE pan centre, FMS cursor); clicking the outer ring steps it +1; double-clicking the CRS/BARO centre sets BARO STD. Softkeys are the 12 physical keys under each display. AFCS keys are on the left bezel column.</p>
 <p>Keyboard (AP off): arrow keys pitch/roll, <code>Shift+↑/↓</code> throttle, <code>Q/A</code> HDG bug, <code>W/S</code> ALT bug, <code>0–7</code> squawk entry when CODE page open, <code>D</code> demo mode (MANUAL/TRK FPL/TRK FPL+V), <code>H</code> help, <code>I/J/K/L</code> map pan. With AP on, the flight director commands are flown by the servo model.</p>
 </section>
 <footer id="data">
@@ -76,7 +78,7 @@
 <!--@full-only-->
 <section class="info"><h3>Controls</h3>
 <p><b>Click to start</b> — the sim does not run on load (old demo panels in chat must not burn CPU); click the overlay or press a key to start. Only the newest started instance runs; older ones pause.</p>
-<p>Mouse wheel over a knob rotates it, as does vertical drag; right-click steps back. Concentric dual knobs work by radius like the real thing: hover the <b>outer ring</b> or the <b>inner disc</b> (the hovered ring highlights; <code>Shift</code>+wheel flips to the other ring). NAV/COM outer = MHz, inner = kHz; CRS/BARO outer = CRS, inner = BARO; FMS outer = page group (MAP/WPT/AUX/NRST), inner = page within group; push FMS for cursor (editing), CLR tap backs out / hold for NAV MAP, MENU opens the context Page Menu, FPL toggles Active/Catalog, D→ opens the Direct-To window (ENT twice to activate). Clicking a knob centre pushes it (NAV/COM 1–2, HDG sync, CRS centre, RANGE pan centre, FMS cursor); clicking the outer ring steps it +1; double-clicking the CRS/BARO centre sets BARO STD. Softkeys are the 12 physical keys under each display. AFCS keys are on the left bezel column (158 variant: AP FD / HDG ALT / NAV VNV / APR BC / VS UP / FLC DN).</p>
+<p>Fullscreen button snaps PFD+MFD side by side to fill the screen (switch PFD / both / MFD in the corner bar). Mouse wheel over a knob rotates it, as does circling a finger/mouse around the dial or vertical drag; right-click steps back. Concentric dual knobs work by radius like the real thing: hover the <b>outer ring</b> or the <b>inner disc</b> (the hovered ring highlights; <code>Shift</code>+wheel flips to the other ring). NAV/COM outer = MHz, inner = kHz; CRS/BARO outer = CRS, inner = BARO; FMS outer = page group (MAP/WPT/AUX/NRST), inner = page within group; push FMS for cursor (editing), CLR tap backs out / hold for NAV MAP, MENU opens the context Page Menu, FPL toggles Active/Catalog, D→ opens the Direct-To window (ENT twice to activate). Clicking a knob centre pushes it (NAV/COM 1–2, HDG sync, CRS centre, RANGE pan centre, FMS cursor); clicking the outer ring steps it +1; double-clicking the CRS/BARO centre sets BARO STD. Softkeys are the 12 physical keys under each display. AFCS keys are on the left bezel column (158 variant: AP FD / HDG ALT / NAV VNV / APR BC / VS UP / FLC DN).</p>
 <p>Keyboard (AP off): arrow keys pitch/roll, <code>Shift+↑/↓</code> throttle, <code>Q/A</code> HDG bug, <code>W/S</code> ALT bug, <code>0–7</code> squawk entry when CODE page open, <code>D</code> demo mode (MANUAL/TRK FPL/TRK FPL+V), <code>H</code> help, <code>I/J/K/L</code> map pan. With AP on, the flight director commands are flown by the servo model (3.0/s lag).</p>
 <p>Private overlay build (not part of the public source). Nav data: FAA public-domain cycle 2026-11-26. Training only.</p></section>
 <!--@/full-only-->

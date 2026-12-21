@@ -40,7 +40,8 @@
   btnP.classList.toggle("on",which==="pfd"); btnM.classList.toggle("on",which==="mfd");
   layout(); }
  btnP.onclick=()=>showUnit("pfd"); btnM.onclick=()=>showUnit("mfd");
- function layout(){ const vw=window.innerWidth||UNIT_W;
+ function layout(){ if(document.fullscreenElement)return; // FS snap owns layout
+  const vw=window.innerWidth||UNIT_W;
   const top=units.getBoundingClientRect?units.getBoundingClientRect().top+window.scrollY:0;
   const availH=Math.max(200,(window.innerHeight||UNIT_H)-top);
   scale=Math.min(vw/UNIT_W,availH/UNIT_H);

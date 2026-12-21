@@ -19,8 +19,13 @@ const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
 function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(page)); return g?g[0]:null; }
 function setMfdPage(page){ if(S.mfd.page!==page)S.mfd.prevPage=S.mfd.page;
  S.mfd.page=page; S.mfdSoft=0; S.mfd.cursorOn=false; S.mfd.menu=null; S.mfd.info=null; S.mfd.chart=false; }
+// Circular knob drag helpers (harness-asserted): wrapped angular delta
+// in radians; clockwise on screen (atan2 y-down) is positive = turn +1.
+function knobAngleDelta(a0,a1){ let d=a1-a0;
+ while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI; return d; }
+const KNOB_DETENT_RAD=Math.PI/6; // 30deg of finger travel = 1 detent
 const KNOBS=[]; // registry for mobile scrub sheet (label/unit/dual/turn/push)
-if(typeof globalThis!=="undefined"){ globalThis.KNOBS=KNOBS; globalThis.knobRing=knobRing; globalThis.fmsPageGroup=fmsPageGroup; globalThis.FMS_GROUPS=FMS_GROUPS; }
+if(typeof globalThis!=="undefined"){ globalThis.KNOBS=KNOBS; globalThis.knobRing=knobRing; globalThis.knobAngleDelta=knobAngleDelta; globalThis.KNOB_DETENT_RAD=KNOB_DETENT_RAD; globalThis.fmsPageGroup=fmsPageGroup; globalThis.FMS_GROUPS=FMS_GROUPS; }
 function el(tag,cls,txtv){const e=document.createElement(tag);if(cls)e.className=cls;if(txtv!=null)e.textContent=txtv;return e;}
 function knobArrows(host,x,y,d,dual){ // white rotation arrows baked around knobs in bezel art
  if(!document.createElementNS)return;
@@ -100,7 +105,7 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
   const touch=e.pointerType==="touch"||e.pointerType==="pen";
   if(!r&&touch)r=dual?"outer":"inner"; // enlarged mobile hit corners
   if(!r)return;
-  drag={ring:r,shift:!!e.shiftKey,y:(typeof e.clientY==="number"?e.clientY:e.offsetY)||0,acc:0,moved:0};
+  drag={ring:r,shift:!!e.shiftKey,y:(typeof e.clientY==="number"?e.clientY:e.offsetY)||0,acc:0,moved:0,ang:null,angAcc:0};
   downInfo={touch,frac:fracX(e),ring:r,at:Date.now()};
   if(touch&&typeof globalThis!=="undefined"&&globalThis.openKnobSheet){
    if(holdTimer)clearTimeout(holdTimer);
@@ -110,10 +115,29 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
  k.addEventListener("pointermove",e=>{ if(!drag){ // hover: show which ring the wheel would turn
     const r=effRing(e,null); if(k.dataset){if(r)k.dataset.ring=r;else delete k.dataset.ring;} return; }
   const y=(typeof e.clientY==="number"?e.clientY:e.offsetY)||0,dy=y-drag.y; drag.y=y;
-  drag.acc+=dy; drag.moved+=Math.abs(dy);
+  drag.moved+=Math.abs(dy);
   if(drag.moved>8&&holdTimer){clearTimeout(holdTimer);holdTimer=null;}
-  while(drag.acc<=-20){turn(1,drag.ring,drag.shift);drag.acc+=20;}
-  while(drag.acc>=20){turn(-1,drag.ring,drag.shift);drag.acc-=20;} });
+  // Circular drag (dogfood Dec 21): finger circling the dial turns it.
+  // Angle about knob centre (screen coords, scale-proof); centre
+  // deadzone avoids angle noise near the hub. Tangential travel must
+  // dominate vertical travel for the angular path, else the legacy
+  // vertical scrub below handles it -- never both for one event.
+  let circled=false;
+  if(typeof e.clientX==="number"&&typeof e.clientY==="number"&&k.getBoundingClientRect){
+   const r=k.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+   const dx=e.clientX-cx,dyy=e.clientY-cy,rad=Math.hypot(dx,dyy);
+   const dead=Math.max(10,r.width*0.16);
+   if(rad>dead){ const ang=Math.atan2(dyy,dx);
+    if(drag.ang!=null){ const da=knobAngleDelta(drag.ang,ang);
+     if(Math.abs(da)*rad>0.6*Math.abs(dy)&&Math.abs(da)<1.2){ circled=true;
+      drag.angAcc+=da; drag.moved+=Math.abs(da)*rad;
+      while(drag.angAcc>=KNOB_DETENT_RAD){turn(1,drag.ring,drag.shift);drag.angAcc-=KNOB_DETENT_RAD;}
+      while(drag.angAcc<=-KNOB_DETENT_RAD){turn(-1,drag.ring,drag.shift);drag.angAcc+=KNOB_DETENT_RAD;} } }
+    drag.ang=ang; }
+   else drag.ang=null; } // re-entering from hub: no angle jump
+  if(!circled){ drag.acc+=dy;
+   while(drag.acc<=-20){turn(1,drag.ring,drag.shift);drag.acc+=20;}
+   while(drag.acc>=20){turn(-1,drag.ring,drag.shift);drag.acc-=20;} } });
  const endDrag=()=>{ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
   if(drag&&drag.moved>4)suppressClick=true; drag=null; };
  k.addEventListener("pointerup",endDrag); k.addEventListener("pointercancel",endDrag);

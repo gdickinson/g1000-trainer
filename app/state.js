@@ -245,7 +245,7 @@ function afcsPress(k){ const a=S.afcs;
 // VS 100 fpm / FLC 1 kt / PIT 0.5deg approx - flagged U exact steps]
 function noseAdjust(d){ const a=S.afcs;
  if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,2000);
- else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug+d,40,200);
+ else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,40,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
  else if(a.pitchCoupled==="ALT"||a.pitchArmed==="ALTS")setAltBug(S.altBug+d*100);
  else {a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
 function afcsCapture(){ const a=S.afcs;

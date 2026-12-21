@@ -98,6 +98,13 @@ A(knobRing(21,0,40,28)===null,"knobRing r=21 outside knob = null");
 A(knobRing(19,19,40,28)===null,"knobRing square corner = null");
 A(knobRing(14.5,0,40,29)==="inner"&&knobRing(15,0,40,29)==="outer","knobRing FMS inner dia 29 boundary");
 A(knobRing(10,0,39,0)==="inner"&&knobRing(20,0,39,0)===null,"knobRing single knob disc only");
+const kad=globalThis.knobAngleDelta;
+A(typeof kad==="function","knobAngleDelta exposed");
+A(Math.abs(kad(0,Math.PI/2)-Math.PI/2)<1e-9,"circular drag clockwise positive");
+A(Math.abs(kad(0,-Math.PI/2)+Math.PI/2)<1e-9,"circular drag anticlockwise negative");
+A(Math.abs(kad(3.0,-3.0)-(2*Math.PI-6))<1e-9,"circular drag wraps across -pi/pi");
+A(Math.abs(kad(-3.0,3.0)+(2*Math.PI-6))<1e-9,"circular drag wraps reverse");
+A(globalThis.KNOB_DETENT_RAD===Math.PI/6,"circular detent 30deg");
 // dispatch synthetic events on the real DOM knobs (offsetX/Y from knob box)
 const findKnob=(unit,prefix)=>byId[unit].children.find(e=>e.className==="knob"&&(e.title||"").startsWith(prefix));
 const fire=(e,type,props)=>{ for(const f of (e._listeners[type]||[])) f(Object.assign({preventDefault(){}},props)); };
@@ -309,7 +316,7 @@ S.cdiSource="GPS";S.obs=false;S.pfdSoft=0;api.onSoftkey("PFD",4);A(S.obs===true,
 S.afcs.rollCoupled="HDG";api.afcsPress("HDG");A(S.afcs.rollCoupled==="ROL","HDG toggle to ROL (no WINGS)");
 api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="ROL","NAV arms, coupled kept");
 S.afcs.rollArmed="";S.afcs.pitchCoupled="VS";S.afcs.vsRef=1900;api.afcsPress("UP");A(S.afcs.vsRef===2000,"NOSE UP VS clamp step");api.afcsPress("UP");A(S.afcs.vsRef===2000,"NOSE UP VS clamped");
-S.afcs.pitchCoupled="FLC";S.iasBug=110;api.afcsPress("DN");A(S.iasBug===109,"NOSE DN FLC ref=IAS bug");
+S.afcs.pitchCoupled="FLC";S.iasBug=110;api.afcsPress("DN");A(S.iasBug===111,"NOSE DN FLC ref speed increases");api.afcsPress("UP");A(S.iasBug===110,"NOSE UP FLC ref speed decreases");
 S.pfdSoft=0;api.onSoftkey("PFD",11);A(S.pfdPanel==="ALERTS"&&S.pfdSoft===0,"ALERTS pos12 stays on page");api.onSoftkey("PFD",11);
 S.pfdSoft=3;api.onSoftkey("PFD",7);for(const d of [1,2,0,0])api.onSoftkey("PFD",d);
 A(S.xpdr.code===1200&&S.pfdSoft===0,"CODE commit auto-return top oracle");
@@ -1052,6 +1059,29 @@ console.log("ALL PASS (NRST/TMR)");
  A(mh&&mh.pinchRangeSteps(1.25)===1&&mh.pinchRangeSteps(0.8)===-1&&mh.pinchRangeSteps(1)===0,
    "mobile pinch ratio -> range steps");
  A(mh.scrubDetents(25,10)===2&&mh.scrubDetents(-25,10)===-2,"mobile scrub px -> detents");
+ // Fullscreen snap scale: both = 2910x946 fit, single = 1446x946 fit
+ A(Math.abs(api.fsScale(2910,946,"both")-1)<1e-9,"fs both native fit");
+ A(Math.abs(api.fsScale(1920,1080,"both")-1920/2910)<1e-9,"fs both wide-monitor width-bound");
+ A(Math.abs(api.fsScale(1920,1080,"pfd")-1080/946)<1e-9,"fs single height-bound");
+ A(api.fsScale(800,600,"mfd")>api.fsScale(800,600,"both"),"fs single larger than both");
+ // Circular knob drag end-to-end: HDG knob, finger circles clockwise
+ const ck=findKnob("pfdUnit","HDG");
+ ck.getBoundingClientRect=()=>({left:0,top:0,width:86,height:86});
+ S.hdgBug=100;
+ fire(ck,"pointerdown",{pointerType:"touch",pointerId:9,offsetX:78,offsetY:43,clientX:78,clientY:43});
+ for(let i=1;i<=12;i++){ const a=i*Math.PI/6; // 30deg steps, r=35
+  fire(ck,"pointermove",{pointerType:"touch",pointerId:9,
+   clientX:43+35*Math.cos(a),clientY:43+35*Math.sin(a)}); }
+ fire(ck,"pointerup",{pointerType:"touch",pointerId:9});
+ A(S.hdgBug>=110&&S.hdgBug<=112,"circular CW drag turns +~12 detents hdgBug="+S.hdgBug);
+ const beforeCCW=S.hdgBug;
+ fire(ck,"pointerdown",{pointerType:"touch",pointerId:9,offsetX:78,offsetY:43,clientX:78,clientY:43});
+ for(let i=1;i<=6;i++){ const a=-i*Math.PI/6;
+  fire(ck,"pointermove",{pointerType:"touch",pointerId:9,
+   clientX:43+35*Math.cos(a),clientY:43+35*Math.sin(a)}); }
+ fire(ck,"pointerup",{pointerType:"touch",pointerId:9});
+ A(S.hdgBug<beforeCCW-3,"circular CCW drag turns back hdgBug="+S.hdgBug);
+ fire(ck,"click",{pointerType:"touch",offsetX:43,offsetY:43}); // consume drag click-suppression
  A(Array.isArray(globalThis.KNOBS)&&globalThis.KNOBS.length>=16,
    "knob registry for scrub sheet ("+(globalThis.KNOBS||[]).length+")");
  const hdgKnob=findKnob("pfdUnit","HDG");

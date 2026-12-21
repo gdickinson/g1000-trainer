@@ -44,3 +44,10 @@ shared part within the same session and note it in both repos.
 MIT code, OFL font, public-domain/CC data (NOTICE). DCO sign-off required;
 no CLA, so relicensing needs contributor consent — don't promise otherwise.
 Trademark: nominative use + unofficial disclaimer everywhere user-facing.
+
+## Git / SSH push route (maintainer)
+Hatch pushes via SSH as gdickinson (key on Guy's GitHub account), NOT the
+GitHub API/snapshot connector (no tree/workflow permission, approval per file).
+Always: `export GIT_SSH_COMMAND='ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes'`
+(default key order offers the wrong key and auth fails). Remote:
+git@github.com:gdickinson/g1000-trainer.git — normal branch pushes/PRs.

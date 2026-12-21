@@ -157,3 +157,5 @@ body.mobile-mode .brand .tag{display:none}
 body.fs-active{overflow:hidden}
 #stage:fullscreen #units,#stage.fs-fallback #units{position:absolute;left:0;top:0;
  display:flex;flex-wrap:nowrap;gap:18px;padding:0;transform-origin:top left}
+.gh-link{display:inline-flex;align-items:center;gap:6px}
+.foot-note a{color:#c7d6e8}

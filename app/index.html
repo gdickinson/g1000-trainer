@@ -1,0 +1,85 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!--@public-only-->
+<meta name="description" content="Unofficial browser-based G1000 trainer for Cessna 172S/182T glass-cockpit practice. Programmable PFD + MFD, procedures, charts and datalink weather. Training only — not for navigation.">
+<meta name="theme-color" content="#111111">
+<link rel="icon" type="image/png" href="https://g1000.flyingclub.org/favicon.png">
+<link rel="canonical" href="https://g1000.flyingclub.org/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="G1000 Trainer">
+<meta property="og:title" content="G1000 Trainer, Right in the Browser">
+<meta property="og:description" content="Unofficial browser-based G1000 trainer for Cessna 172S/182T glass-cockpit practice. Programmable PFD + MFD, procedures, charts and datalink weather. Training only — not for navigation.">
+<meta property="og:url" content="https://g1000.flyingclub.org/">
+<meta property="og:image" content="https://g1000.flyingclub.org/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="G1000 Trainer PFD in the browser — unofficial, training only, not for navigation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="G1000 Trainer, Right in the Browser">
+<meta name="twitter:description" content="Unofficial browser-based G1000 trainer for Cessna 172S/182T glass-cockpit practice. Programmable PFD + MFD, procedures, charts and datalink weather. Training only — not for navigation.">
+<meta name="twitter:image" content="https://g1000.flyingclub.org/og.png">
+<meta name="twitter:image:alt" content="G1000 Trainer PFD in the browser — unofficial, training only, not for navigation">
+<!--@/public-only-->
+<title><!--@full-only-->G1000 Trainer — Phase 3 (Unofficial)<!--@/full-only--><!--@public-only-->G1000 Trainer, Right in the Browser (Unofficial)<!--@/public-only--></title><link rel="stylesheet" href="style.css"></head>
+<body>
+<!--@public-only-->
+<header class="topbar">
+ <div class="brand"><span class="brand-mark" aria-hidden="true"></span>
+  <div><b>G1000 Trainer</b><span class="tag">unofficial · training only · not for navigation</span></div></div>
+ <nav class="topnav"><a href="#trainer">Trainer</a><a href="#controls">Controls</a><a href="#data">Data &amp; credits</a></nav>
+ <div class="controls-bar">
+  <label>Aircraft <select id="selAcft"><option value="182T">182T</option><option value="172S">172S</option></select></label>
+  <button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button>
+  <span id="status"></span></div>
+</header>
+<section class="hero">
+ <div class="hero-inner">
+  <p class="eyebrow">Cessna 172S · 182T · legacy G1000</p>
+  <h1>G1000 Trainer,<br>Right in the Browser</h1>
+  <p class="lede">A faithful, programmable PFD + MFD trainer — flight plan, procedures, direct-to, radios, autopilot, charts and datalink weather — with real FAA data for the Caldwell / New York area. No Windows box, no install.</p>
+  <div class="hero-cta"><a class="cta" id="btnStart" href="#trainer">Start training ↓</a><span class="hero-note">Starts the sim and scrolls to the panel · works on desktop &amp; mobile</span></div>
+  <ul class="chips"><li>Real FAA approaches &amp; fixes</li><li>KCDW · KTEB · KHPN charts</li><li>Live METAR / radar / winds</li><li>172S &amp; 182T EIS</li></ul>
+ </div>
+</section>
+<main id="trainer"><!--@/public-only-->
+<!--@full-only--><header><b>G1000 Trainer — Phase 3</b><span>182T club aircraft · unofficial training aid · not for navigation</span>
+<label style="font-size:11px">Aircraft <select id="selAcft"><option value="182T">182T (club)</option><option value="172S">172S (club)</option></select></label>
+<button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button>
+<span id="status"></span></header>
+<!--@/full-only-->
+<div id="units"></div>
+<!--@public-only--></main>
+
+<section class="info" id="controls"><h3>Controls</h3>
+<p><b>Click to start</b> — the sim does not run on load; click the overlay or press a key to start. Only the newest started instance runs; older ones pause.</p>
+<p>Mouse wheel over a knob rotates it, as does vertical drag; right-click steps back. Concentric dual knobs work by radius like the real thing: hover the <b>outer ring</b> or the <b>inner disc</b> (the hovered ring highlights; <code>Shift</code>+wheel flips to the other ring). NAV/COM outer = MHz, inner = kHz; CRS/BARO outer = CRS, inner = BARO; FMS outer = page group (MAP/WPT/AUX/NRST), inner = page within group; push FMS for cursor (editing), CLR tap backs out / hold for NAV MAP, MENU opens the context Page Menu, FPL toggles Active/Catalog, D→ opens the Direct-To window (ENT twice to activate). Clicking a knob centre pushes it (NAV/COM 1–2, HDG sync, CRS centre, RANGE pan centre, FMS cursor); clicking the outer ring steps it +1; double-clicking the CRS/BARO centre sets BARO STD. Softkeys are the 12 physical keys under each display. AFCS keys are on the left bezel column.</p>
+<p>Keyboard (AP off): arrow keys pitch/roll, <code>Shift+↑/↓</code> throttle, <code>Q/A</code> HDG bug, <code>W/S</code> ALT bug, <code>0–7</code> squawk entry when CODE page open, <code>D</code> demo mode (MANUAL/TRK FPL/TRK FPL+V), <code>H</code> help, <code>I/J/K/L</code> map pan. With AP on, the flight director commands are flown by the servo model.</p>
+</section>
+<footer id="data">
+ <div class="foot-grid">
+  <div><b>G1000 Trainer (Unofficial)</b><p>An independent training aid. Not affiliated with or endorsed by Garmin or Textron/Cessna. Aircraft and avionics names are used nominatively to describe what is being trained. <b>Training only — not for navigation.</b> Always use current charts and official briefings for flight.</p>
+</div>
+  <div><b>Data &amp; credits</b><ul class="credits">
+   <li>Nav data &amp; charts: <a href="https://www.faa.gov/">FAA</a> CIFP/NASR/d-TPP (public domain), cycle 2026-11-26, KCDW-region subset; KCDW/KTEB/KHPN plates via SHW CHRT. Static cycle — may be stale.</li>
+   <li>Geography: <a href="https://www.naturalearthdata.com/">Natural Earth</a> (public domain).</li>
+   <li>METAR/TAF/SIGMET/PIREP/cells/surface: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet, Iowa State University</a>; alerts &amp; cyclone: <a href="https://www.weather.gov/">NOAA/NWS/NHC</a> (public domain).</li>
+   <li>Winds aloft &amp; freezing level: Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</li>
+   <li>Radar: Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>.</li>
+   <li>Lightning (LTNG) and cloud tops (CLD TOP): synthetic SAMPLE data, labelled in the sim. Other products fall back to labelled SAMPLE fixtures offline.</li>
+   <li>Symbology originally redrawn; bitmap font generated from Noto Sans Condensed SemiBold (<a href="https://openfontlicense.org/">SIL OFL 1.1</a>).</li>
+  </ul></div>
+ </div>
+ <p class="foot-note">Weather presentation follows the legacy datalink style; live per product when online, SAMPLE otherwise (labelled LIVE/SAMPLE on the WX page).</p>
+</footer>
+<!--@/public-only-->
+<!--@full-only-->
+<section class="info"><h3>Controls</h3>
+<p><b>Click to start</b> — the sim does not run on load (old demo panels in chat must not burn CPU); click the overlay or press a key to start. Only the newest started instance runs; older ones pause.</p>
+<p>Mouse wheel over a knob rotates it, as does vertical drag; right-click steps back. Concentric dual knobs work by radius like the real thing: hover the <b>outer ring</b> or the <b>inner disc</b> (the hovered ring highlights; <code>Shift</code>+wheel flips to the other ring). NAV/COM outer = MHz, inner = kHz; CRS/BARO outer = CRS, inner = BARO; FMS outer = page group (MAP/WPT/AUX/NRST), inner = page within group; push FMS for cursor (editing), CLR tap backs out / hold for NAV MAP, MENU opens the context Page Menu, FPL toggles Active/Catalog, D→ opens the Direct-To window (ENT twice to activate). Clicking a knob centre pushes it (NAV/COM 1–2, HDG sync, CRS centre, RANGE pan centre, FMS cursor); clicking the outer ring steps it +1; double-clicking the CRS/BARO centre sets BARO STD. Softkeys are the 12 physical keys under each display. AFCS keys are on the left bezel column (158 variant: AP FD / HDG ALT / NAV VNV / APR BC / VS UP / FLC DN).</p>
+<p>Keyboard (AP off): arrow keys pitch/roll, <code>Shift+↑/↓</code> throttle, <code>Q/A</code> HDG bug, <code>W/S</code> ALT bug, <code>0–7</code> squawk entry when CODE page open, <code>D</code> demo mode (MANUAL/TRK FPL/TRK FPL+V), <code>H</code> help, <code>I/J/K/L</code> map pan. With AP on, the flight director commands are flown by the servo model (3.0/s lag).</p>
+<p>Private overlay build (not part of the public source). Nav data: FAA public-domain cycle 2026-11-26. Training only.</p></section>
+<!--@/full-only-->
+<script>const G1000_VARIANT="__VARIANT__";</script>
+<script src="font-__VARIANT__.js"></script><script src="textures-__VARIANT__.js"></script><script src="state.js"></script><script src="data-faa.js"></script><script src="data-map.js"></script><script src="wx.js"></script><script src="charts-data.js"></script><script src="pfd.js"></script><script src="mfd.js"></script><script src="bezel.js"></script><script src="main.js"></script><script src="mobile.js"></script>
+</body></html>

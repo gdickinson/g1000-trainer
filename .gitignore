@@ -1,0 +1,7 @@
+*.log
+*.png
+deploy-public/index.html
+deploy-public/og.png
+deploy-public/favicon.png
+node_modules/
+*.muse-github-snapshot-sync.json

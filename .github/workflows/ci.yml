@@ -1,0 +1,18 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node app/harness.mjs
+      - run: node tools/build-demo.mjs /tmp/index.html --variant=public
+      - run: node tools/leak-audit.mjs .
+      - name: DCO sign-off (PRs)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin ${{ github.base_ref }} --depth=50
+          missing=$(git log origin/${{ github.base_ref }}..HEAD --format='%H' | while read c; do git log -1 --format='%B' $c | grep -qi '^Signed-off-by:' || echo $c; done)
+          if [ -n "$missing" ]; then echo "Missing DCO sign-off: $missing"; exit 1; fi

@@ -399,4 +399,189 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     html23.includes("height:78.688525%"),
     "slice23 canvas display-rect % at 6dp (164/1352 etc.)");
 }
+// Slice 24 demo dynamics depth: invariants, not captured values.
+// ESP/AOA/stall thresholds + annunciations are candidate-labelled.
+{
+  const step = sec => { for (let i = 0; i < sec * 4; i++) P.perspSimStep(0.25); };
+  const near = (v, t, tol) => Math.abs(v - t) <= tol;
+  P.perspSetAirframe("SR20");
+  // Captured ground state untouched until the demo starts.
+  S.sim = P.SIM0();
+  S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
+  A(!S.sim.running && S.sim.ias === 0 && S.sim.alt === 1100 &&
+    S.sim.windKt === 0 && P.mapOffsetPx(20)[0] === 0 &&
+    P.mapOffsetPx(20)[1] === 0, "slice24 ground capture state, map offset zero");
+  A(Object.keys(P.SCENARIOS).join(",") ===
+    "takeoff,cruise,approach,steep,stall" && !P.perspScenario("bogus"),
+    "slice24 scenario presets takeoff/cruise/approach/steep/stall");
+  // Engine spool lag + RPM/manifold/FF coupling.
+  P.perspScenario("cruise"); P.perspSetThrottle(1);
+  P.perspSimStep(0.25);
+  A(S.sim.power > 0.67 && S.sim.power < 0.82,
+    "slice24 spool lag: power chases lever (0.25s " +
+    S.sim.power.toFixed(2) + ")");
+  step(5);
+  const engFull = P.simEngine();
+  A(S.sim.power > 0.95 && engFull.rpm > 2600 && engFull.ff > 12 &&
+    engFull.man <= 29.92 * Math.exp(-S.sim.alt / 27000) + 0.35,
+    "slice24 full power RPM/manifold(capped at ambient)/FF");
+  P.perspSetThrottle(0.2); P.perspSimStep(0.25);
+  A(S.sim.power > 0.75, "slice24 spool-down lag");
+  // Energy trade: pull = climb + decel, push = descend + accel.
+  P.perspScenario("cruise"); P.perspPressGMC("AP");
+  P.perspYokeInput({ pitch: 0.6, roll: 0 }); step(10);
+  const pull = { ias: S.sim.ias, alt: S.sim.alt };
+  P.perspScenario("cruise"); P.perspPressGMC("AP");
+  P.perspYokeInput({ pitch: -0.6, roll: 0 }); step(10);
+  A(pull.alt > 4600 && pull.ias < 112 && S.sim.alt < 4400 &&
+    S.sim.ias > 124, "slice24 energy: pull climbs/decels, push descends/accels");
+  // Trim flies the aircraft hands-off; yoke axes clamp.
+  P.perspScenario("cruise"); P.perspPressGMC("AP");
+  P.perspYokeInput({ pitch: 0, roll: 0 }); P.perspSetTrim(4); step(10);
+  A(S.sim.pitch > 2, "slice24 nose-up trim raises pitch hands-off");
+  P.perspSetTrim(-3); step(10);
+  A(S.sim.pitch < -1, "slice24 nose-down trim lowers pitch");
+  P.perspYokeInput({ roll: 5, pitch: -5, rudder: 5 });
+  A(S.sim.yokeRoll === 1 && S.sim.yokePitch === -1 && S.sim.rudder === 1,
+    "slice24 yoke/rudder axes clamp to +/-1");
+  // FD alone displays, never flies; AP couples at standard rate.
+  P.perspScenario("cruise"); P.perspPressGMC("AP");
+  S.sim.hdgBug = 85; step(10);
+  A(Math.abs(((S.sim.hdg - 355 + 540) % 360) - 180) < 2 &&
+    S.sim.fdRoll > 10, "slice24 FD-only: chevron target, heading unchanged");
+  P.perspScenario("cruise"); S.sim.hdgBug = 85;
+  let maxRate = 0, maxBank = 0;
+  for (let i = 0; i < 120; i++) { P.perspSimStep(0.25);
+    maxRate = Math.max(maxRate, Math.abs(S.sim.turnRate));
+    maxBank = Math.max(maxBank, Math.abs(S.sim.roll)); }
+  A(maxRate <= 3.25 && maxBank <= P.stdBank(S.sim.tas) + 2.5 &&
+    Math.abs(((S.sim.hdg - 85 + 540) % 360) - 180) < 25,
+    "slice24 AP HDG standard-rate turn (max " + maxRate.toFixed(2) +
+    "deg/s, bank " + maxBank.toFixed(1) + ")");
+  // NAV cross-track capture + APR glidepath descent.
+  P.perspScenario("cruise"); P.perspPressGMC("NAV");
+  S.sim.navXtk = 1.2; const xtk0 = S.sim.navXtk; step(30);
+  A(S.afcs.lat === "NAV" && S.sim.navXtk < xtk0 - 0.15,
+    "slice24 AP NAV closes cross-track error");
+  P.perspScenario("approach"); step(20);
+  A(S.afcs.lat === "APR" && S.sim.vs < -250 && S.sim.alt < 2400,
+    "slice24 APR lateral + glidepath descent");
+  // VS -> ALT capture, FLC speed, VNV climb, LVL recovery.
+  P.perspScenario("cruise"); P.perspPressGMC("VS");
+  S.sim.vsSel = 600; S.sim.altSel = 5000;
+  step(5);
+  A(P.simAnnunciations().armed.includes("ALT"),
+    "slice24 ALT armed annunciation during VS climb");
+  step(65);
+  A(S.afcs.vert === "ALT" && Math.abs(S.sim.alt - 5000) < 160,
+    "slice24 VS captures ALT at selected altitude");
+  P.perspScenario("cruise"); P.perspPressGMC("FLC");
+  S.sim.flcIas = 100; step(25);
+  A(S.sim.ias < 112 && S.sim.alt > 4500,
+    "slice24 FLC pitches for target IAS (climb at cruise power)");
+  P.perspScenario("cruise"); P.perspPressGMC("VNV");
+  S.sim.altSel = 5500; step(40);
+  A(S.sim.alt > 4780, "slice24 VNV climbs toward selected altitude");
+  P.perspScenario("steep"); P.perspPressGMC("LVL"); step(15);
+  A(Math.abs(S.sim.roll) < 4 && S.afcs.ap,
+    "slice24 LVL recovers wings level with AP engaged");
+  // ESP roll/pitch protection (candidate limits), overrideable.
+  P.perspScenario("cruise"); P.perspPressGMC("AP");
+  S.sim.roll = 55; P.perspYokeInput({ roll: 0, pitch: 0 });
+  P.perspSimStep(0.25);
+  const espSeen = S.sim.espActive && S.sim.espRoll;
+  step(10);
+  A(espSeen && S.sim.roll < 46,
+    "slice24 ESP roll protection nudges back toward candidate limit");
+  P.perspScenario("cruise"); P.perspPressGMC("AP");
+  S.sim.pitch = 32; P.perspYokeInput({ pitch: 0, roll: 0 });
+  P.perspSimStep(0.25);
+  A(S.sim.espPitch && P.simAnnunciations().candidate === true,
+    "slice24 ESP pitch protection, candidate-labelled annunciation");
+  // Stall/AOA + recovery.
+  P.perspScenario("stall");
+  A(S.aoa === "On" && S.sim.aoaPct >= P.SIM_CAND.aoaWarnPct,
+    "slice24 stall preset: AOA indication on, warning band");
+  step(6);
+  A(S.sim.stall && S.sim.vs < -600,
+    "slice24 stall break: AOA over candidate limit, sink develops");
+  P.perspYokeInput({ pitch: -0.6, roll: 0, rudder: 0 });
+  P.perspSetThrottle(0.85); step(12);
+  A(!S.sim.stall && S.sim.aoaPct < P.SIM_CAND.aoaWarnPct && S.sim.ias > 85,
+    "slice24 stall recovery: push + power restores AOA/speed");
+  // Wind vector: head/tail/cross effects on GS and track.
+  P.perspScenario("cruise"); P.perspSetWind(355, 30); step(1);
+  const gsHead = S.sim.gs, tasC = S.sim.tas;
+  P.perspSetWind(175, 30); step(1);
+  A(gsHead < tasC - 20 && S.sim.gs > tasC + 20,
+    "slice24 wind vector head/tail GS (" + Math.round(gsHead) +
+    "/" + Math.round(S.sim.gs) + " vs TAS " + Math.round(tasC) + ")");
+  P.perspScenario("cruise"); P.perspSetWind(270, 30); step(1);
+  A(((S.sim.trk - S.sim.hdg + 540) % 360) - 180 > 8,
+    "slice24 crosswind drifts track east of heading");
+  // Coordinated turn: slip without rudder, less with rudder.
+  P.perspScenario("steep"); P.perspYokeInput({ rudder: 0 }); step(3);
+  const slipNoRudder = Math.abs(S.sim.slip);
+  A(S.sim.roll > 30 && S.sim.turnRate > 5.5 && S.sim.loadFactor > 1.2,
+    "slice24 steep turn bank/rate/load factor");
+  P.perspYokeInput({ rudder: 0.42 }); step(1);
+  A(Math.abs(S.sim.slip) < slipNoRudder,
+    "slice24 rudder coordinates the turn (slip " +
+    slipNoRudder.toFixed(1) + " -> " + S.sim.slip.toFixed(1) + ")");
+  // Traffic relative motion + altitude trend.
+  P.perspScenario("cruise");
+  S.sim.traffic[0] = { dx: 0, dy: 5, dh: 175, spd: 100, vs: 500, alt: 4500 };
+  step(10);
+  A(S.sim.traffic[0].dy < 4.5 && S.sim.traffic[0].alt > 4550,
+    "slice24 traffic closes head-on and climbs (relative motion)");
+  // Map pan/range live.
+  P.perspScenario("cruise"); step(20);
+  const off1 = P.mapOffsetPx(150 / S.sim.rangeNm);
+  A(Math.abs(off1[1]) > 5, "slice24 map ground offset moves with ownship");
+  P.perspKnobPush("RANGE");
+  A(S.sim.mapPan === true, "slice24 RANGE push enters map pan");
+  P.perspMapPan(2, 1);
+  const off2 = P.mapOffsetPx(150 / S.sim.rangeNm);
+  A(off2[0] < off1[0] && off2[1] > off1[1],
+    "slice24 map pan shifts ground symbology");
+  P.perspKnob("RANGE", 1);
+  A(S.sim.rangeNm === 10 &&
+    Math.abs(P.mapOffsetPx(150 / S.sim.rangeNm)[1]) <
+    Math.abs(off2[1]), "slice24 RANGE knob rescales map offset");
+  P.perspKnobPush("GCU RANGE");
+  A(S.sim.mapPan === false, "slice24 RANGE push exits map pan");
+  // Fuel burn/quantity integration + EIS fuel calculation.
+  P.perspScenario("cruise");
+  const rem0 = S.sim.fuelL + S.sim.fuelR, used0 = S.sim.fuelUsed;
+  step(60);
+  const rem1 = S.sim.fuelL + S.sim.fuelR, eFuel = P.simEngine();
+  A(rem1 < rem0 - 0.08 && near(S.sim.fuelUsed - used0, rem0 - rem1, 0.02) &&
+    near(S.sim.fuelUsed + rem1, 56, 0.05),
+    "slice24 fuel burn integrates (used+rem=capacity)");
+  A(eFuel.rem !== undefined && eFuel.timeRemH > 3 &&
+    eFuel.rangeNm > 400 && eFuel.econ > 8,
+    "slice24 EIS fuel rem/time/range/econ live");
+  // Scenario outcomes.
+  P.perspScenario("takeoff"); step(30);
+  A(!S.sim.onGround && S.sim.alt > 1300 && S.sim.ias > 70 &&
+    S.sim.vs > 400, "slice24 takeoff preset rotates and climbs");
+  P.perspScenario("cruise"); step(30);
+  A(near(S.sim.alt, 4500, 60) && near(S.sim.ias, 118, 6),
+    "slice24 cruise preset holds altitude/speed on AP");
+  P.perspScenario("approach"); step(30);
+  A(S.sim.vs < -250 && S.sim.ias > 72 && S.sim.ias < 98,
+    "slice24 approach preset stable descent");
+  // Input wiring present in the DOM layer.
+  const js24 = fs.readFileSync(
+    new URL("../app/perspective.js", import.meta.url), "utf8");
+  A(js24.includes("persp-yoke") && js24.includes("dataset.scenario") &&
+    js24.includes("heldKeys") && js24.includes("persp-telemetry") &&
+    js24.includes("candidate") && js24.includes("ESP"),
+    "slice24 drag-yoke/scenarios/held-keys/telemetry wired");
+  const html24 = fs.readFileSync(
+    new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html24.includes("#persp-yoke") && html24.includes("slice 24"),
+    "slice24 yoke styling + page note");
+  P.perspSimStop();
+}
 console.log("ALL PASS (perspective)");

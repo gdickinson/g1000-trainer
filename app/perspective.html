@@ -89,6 +89,27 @@ canvas{background:#000;display:block}
 #persp-start{position:absolute;inset:0;background:rgba(0,0,0,.72);color:#fff;
  display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;z-index:5}
 .note{color:#fa8;font-size:13px}
+#persp-sim-controls{align-items:center}
+#persp-sim-controls .key{padding:6px 10px;border-radius:6px;cursor:pointer}
+#persp-yoke{position:relative;width:92px;height:72px;flex:0 0 auto;
+ background:#181818;border:1px solid #555;border-radius:10px;
+ cursor:grab;touch-action:none}
+#persp-yoke:active{cursor:grabbing}
+#persp-yoke:before,#persp-yoke:after{content:"";position:absolute;
+ background:#333}
+#persp-yoke:before{left:50%;top:6px;bottom:6px;width:1px}
+#persp-yoke:after{top:50%;left:6px;right:6px;height:1px}
+#persp-yoke-knob{position:absolute;width:22px;height:22px;left:50%;top:50%;
+ transform:translate(-50%,-50%);border-radius:50%;z-index:1;
+ background:radial-gradient(circle at 38% 34%,#8a8a8a,#3a3a3a 60%,#161616);
+ border:2px solid #0d0d0d;pointer-events:none}
+#persp-yoke-label{position:absolute;left:6px;top:3px;font-size:10px;
+ color:#999;letter-spacing:1px;pointer-events:none}
+.sim-num{width:58px;background:#181818;color:#eee;border:1px solid #555;
+ border-radius:5px;padding:4px}
+#persp-telemetry{flex:1 1 100%;font-family:ui-monospace,Menlo,monospace;
+ font-size:12.5px;color:#9fd8a8;background:#141a14;border:1px solid #335033;
+ border-radius:8px;padding:7px 10px}
 @media (max-width:600px){.key{min-width:40px;font-size:10px}}
 </style></head><body>
 <header>
@@ -99,7 +120,10 @@ Not for navigation.<!--@public-only--> <a href="../">Legacy G1000 trainer</a><!-
 <p class="note">Anisotropic full-frame geometry, SR22 manual config
 with ? unknowns, popup/AFCS candidate layouts labelled, original
 bezel/GMC/GCU panels from measured geometry, demo flight
- dynamics with coupled knobs/GCU/GMC. SVT locked out. Rows,
+dynamics (slice 24: yoke/rudder/trim, spool lag, energy, wind
+vector, standard-rate AP/FD modes, candidate ESP/AOA/stall,
+fuel burn, live traffic/map pan, scenario presets) with coupled
+knobs/GCU/GMC. SVT locked out. Rows,
 EIS values, page groups and panel labels verbatim from the Dec 22,
 2026 oracle capture / Pilot's Guide; click softkeys (label row or
 hardware row) on either display. See docs/perspective-plus.md.</p>

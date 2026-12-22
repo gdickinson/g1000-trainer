@@ -482,3 +482,43 @@ screenshot with a vertical grid overlay through button+cell
 centres and by DOM rect measurement at 2560/1400/390px viewports
 (max |offset| 0.018 CSS px, subpixel layout quantisation; was
 ~+20.3px at a 1180px unit). Local only, no push.
+
+## Slice 24 demo dynamics depth (Dec 22, 2026)
+Flight model deepened from slice 18's kinematic demo (plausible
+trainer dynamics, not flight-model fidelity; captured ground
+state unchanged until the demo starts): yoke/rudder/trim axes
+with stability + inertia, pitch/roll/yaw coordination (bank/TAS
+turn rate, rudder-vs-required slip ball, adverse yaw), throttle
+lever vs spooled power (tau ~1.4s up / 0.9s down) driving
+%Power/RPM/manifold (ambient-capped)/FF/oil/CHT/EGT with thermal
+lag, energy trade (thrust-drag-gravity: pull climbs/decels,
+push descends/accels, induced drag in turns), standard-rate
+(3deg/s) AP bank limits, FD/AP coupling for HDG/NAV/APR (track
+modes crab into wind, cross-track capture, APR ~3deg glidepath)
+and ALT/VS/FLC/VNV/LVL (VS/FLC/VNV capture ALT, armed
+annunciation; FD alone displays targets and never flies the
+aircraft; AP with no modes = wings-level/pitch hold), ESP
+roll/pitch soft protection (candidate limits 40deg / +25/-20deg,
+pilot force overrides most of the nudge), normalised AOA
+indication + stall warning/break/recovery (candidate 78%/100%
+of a 60kt 1g reference, load-factor scaled), wind vector
+(TAS->GS/track, position from GS/track), traffic relative
+motion (own GS/track vs traffic speed/heading/VS, trend tags),
+map pan/range live (ground symbology offsets with ownship
+travel + pan, RANGE push toggles pan, arrow keys/drag MFD pan,
+range rescales), fuel burn integration (L/R quantity, used+
+remaining=capacity, EIS rem/time/range/econ), pitch trim
+(slider, ,/. keys, AP auto-trim candidate). Inputs: held arrow
+keys = yoke, Q/E rudder, +/- throttle, 0 centre, mouse/touch
+drag YOKE pad (springs to centre), throttle/trim sliders, wind
+dir/kt inputs, live telemetry readout, scenario presets
+(takeoff ground roll/rotation/climb, cruise AP HDG/ALT,
+approach APR descent to touchdown, steep turn, stall demo;
+also ?scenario=<name> shareable autostart). ESP/AOA/stall
+thresholds, slip-ball/AOA forms and AFCS annunciation layout
+remain candidate-labelled (uncaptured) on-page and in status
+text. Dynamics invariants in tools/test-perspective.mjs
+(spool lag, energy, standard rate, FD-only, mode captures, ESP,
+stall/recovery, wind vector, coordination, traffic closure,
+map pan/range, fuel integration, scenario outcomes).
+Local only, no push.

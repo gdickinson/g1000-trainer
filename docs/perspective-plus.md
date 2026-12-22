@@ -182,3 +182,37 @@ GAL Used 7.6 (live value varied 7.5-7.7 across captures). Rendered
 pixel diff 23.6-36.5 dominated by map symbology/font face. Remaining:
 map/airport-diagram symbology original placeholder density, font face
 approx, SR22 placeholder, bezel/GMC/GCU HTML. Local only, no push.
+
+## Slice 9 guest-coordinate model (Dec 22, 2026)
+Logical display adopted as 1024x768 guest px. The native 840x592
+presentation is a uniform width scale s=840/1024=0.8203125 with a
+vertical crop (592/s=721.68 guest px shown, 46.32 cropped), not an
+anisotropic squash, so circles are circular in guest coords; the
+1280x902 raster is exactly 1.25x guest width. Crop origin y0=23.16
+(centred crop) derived from measured native anchors: top bar y0-42
+and softkey row y569-591 both fully visible (neither edge pins the
+crop), horizon native y219 -> guest 290, HSI centre native (377,454)
+r131 -> guest (460,577) r160 (cx snaps to the 460 canvas centre),
+EIS gauge centres native x80+170i cy130 r66 -> guest cx 98 pitch 207
+(snaps to the 188px rect-family pitch; radius/centre from the PNG,
+the 188 diameter contradicts the capture). PFD+MFD drawing now runs
+under an explicit guest-coordinate ctx transform
+(raster=1.25*(guestX,guestY-y0)); inner units map into that frame.
+Arc gauges use the shared model: centre=rect centre, r=w/2, default
+sweep 150->375deg, needle 0.4778w x 0.1194h, 49-segment arc, ticks
+outer r inner r(1-0.2), tick-label radius 0.8r-10 guest px. Text is
+laid out by per-glyph advance sums (tabular digits; regular +
+condensed families by cap height), OFL stack horizontally scaled to
+match, sized by cap height; softkey labels use the cap-15 advance
+row (TMR/REF 65 guest px inside the 85.33 guest pitch). HSI parts
+by radius fraction 1.0/0.8/0.44/0.25/0.055 of R, tick pair
+short/long 0.57 (tick length reconciled to PNG), course arrow full
+diameter. Tapes: column centre x34 field-local, width 70-71 guest
+px, ALT scale=fieldH/range from the 200..1100ft table, drum thirds.
+Mean-abs diff vs native crops at 840x592: PFD 26.3, Nav 22.9,
+EIS 29.3, WPT 29.9, W&B 29.8, FPL 26.1, CHKLST 29.5, NRST 34.7
+(slice 8: 25.9/23.6/32.8/31.7/32.3/27.0/32.7/36.5). Remaining:
+PFD field rects are canvas-table candidates (bytecode undecoded),
+VSI tick spacing unresolved, font-family/enum mapping unproven,
+map symbology placeholder density, SR22 placeholder. SVT locked
+out. Local only, no push/deploy.

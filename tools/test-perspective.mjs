@@ -76,4 +76,33 @@ A(js8.includes("nPanel(c, 613, 62, 833, 243") && js8.includes("nPanel(c, 142, 62
   "MFD panel rects native PNG");
 A(js8.includes('"141.8IN"') && js8.includes('"18.3%"') && PERSP.airframes.SR20.eis.used === 7.6,
   "W&B/GAL Used capture values");
+
+// Slice 9 guest-coordinate model + advance text + gauge/HSI/tape facts
+const gst = PERSP.guest;
+A(gst.w === 1024 && gst.h === 768 && gst.s === 0.8203125 && gst.y0 === 23.16 &&
+  Math.abs(gst.cropH - 592 / gst.s) < 0.01, "guest 1024x768, s=0.8203125, centred crop y0=23.16");
+A(Math.abs(gst.softPitch - 85.333) < 0.001 &&
+  P.advWidth("TMR/REF", 15, false) === 65 &&
+  P.advWidth("TMR/REF", 15, false) < gst.softPitch,
+  "TMR/REF advance 65 guest px fits 85.33 softkey pitch");
+A(P.advWidth("0123456789", 15, false) === 110 &&
+  P.advWidth("111", 17, true) === P.advWidth("888", 17, true),
+  "tabular digit advances (regular + condensed)");
+A(P.advWidth("Checklist", 15, false) === 65, "Checklist cap-15 advance 65");
+A(JSON.stringify(gst.gauge.sweep) === "[150,375]" &&
+  JSON.stringify(gst.gauge.needle) === "[0.4778,0.1194]" &&
+  gst.gauge.arcSeg === 49 && gst.gauge.tickLenFrac === -0.2,
+  "gauge arc model sweep/needle/49-seg/tick frac");
+A(JSON.stringify(gst.hsiR) === "[1,0.8,0.44,0.25,0.055]" &&
+  gst.hsiTickRatio === 0.57, "HSI radii fractions + tick ratio");
+A(gst.tape.colCx === 34 && JSON.stringify(gst.tape.w) === "[71,70]" &&
+  JSON.stringify(gst.tape.altRanges) === "[200,400,600,800,1000,1100]",
+  "tape column centre/width + ALT range table");
+const js9 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+A(js9.includes("setTransform(1.25, 0, 0, 1.25, 0, -1.25 * PERSP.guest.y0)"),
+  "guest-coordinate ctx transform PFD+MFD");
+A(js9.includes("function nGauge") && js9.includes("G.labelR[0] * rg + G.labelR[1]"),
+  "gauge label radius 0.8r-10 guest");
+A(!/garmin.*(font|texture|asset)|atlas_|\.rgba/.test(js9),
+  "no proprietary asset/private references in perspective.js");
 console.log("ALL PASS (perspective)");

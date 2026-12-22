@@ -1,4 +1,4 @@
-// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 8.
+// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 9.
 // Clean-room original drawing code. Softkey rows, EIS values, page groups
 // and panel labels are verbatim from the Dec 22, 2026 oracle capture
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
@@ -9,6 +9,34 @@
 const B = "";
 const PERSP = {
   raster: { w: 1280, h: 902, provenance: "native Screen Capture PNG display 840x592 aspect 1.419, Dec 22 2026" },
+  // Slice 9 guest-coordinate model. Logical display 1024x768 guest px;
+  // native 840x592 presentation is a uniform width scale s=840/1024=
+  // 0.8203125 with a vertical crop (592/s=721.68 guest px shown, 46.32
+  // cropped), NOT an anisotropic squash, so circles stay circular in
+  // guest coords. Crop origin y0 derivation from measured native
+  // anchors (guest y = nativeY/s + y0): top bar y0-42 and softkey row
+  // y569-591 are both fully visible, so the crop cannot be pinned to
+  // either edge alone; horizon native y219 and HSI centre native
+  // (377,454) r131 (guest cx 377/s=460 exactly) bracket a centred
+  // crop: horizon guest 290, HSI cy guest 577 at y0=23.16 (half the
+  // 46.32 excluded), symmetric top/bottom margins. Adopted y0=23.16.
+  // Raster presentation is then exactly guest*1.25 horizontally
+  // (1280/1024) and 1.25*(guestY-y0) vertically (902/1.25=721.6).
+  guest: { w: 1024, h: 768, s: 0.8203125, y0: 23.16, cropH: 721.68,
+    softPitch: 1024 / 12,
+    // Arc-gauge model: centre=rect centre, r=w/2, default sweep
+    // 150->375 deg (225), needle 0.4778w x 0.1194h, arc 49 segments,
+    // ticks outer r inner r(1+lenFrac) lenFrac=-0.2, tick-label
+    // radius 0.8r-10 guest px, tick line width 2 guest px.
+    gauge: { sweep: [150, 375], needle: [0.4778, 0.1194], arcSeg: 49,
+             tickLenFrac: -0.2, labelR: [0.8, -10], tickW: 2, arcW: 1.5 },
+    // HSI instanced-part radii as fractions of rose radius R;
+    // tick pair short/long ratio 0.57, course arrow full diameter.
+    hsiR: [1.0, 0.8, 0.44, 0.25, 0.055], hsiTickRatio: 0.57,
+    // Tapes: column centre x34 field-local, width 70-71 guest px;
+    // ALT scale = fieldH/range, range table ft; drum digits thirds.
+    tape: { colCx: 34, w: [71, 70], altRanges: [200, 400, 600, 800, 1000, 1100],
+            altRange: 600, altFieldH: 322 } },
   // Normalized geometry measured Dec 22, 2026 oracle capture (fraction of
   // display w/h). Colours median-sampled from capture (JPEG, approx).
   // SVT-off re-measure Dec 22, 2026 (PFD capture display x436-1483,
@@ -203,16 +231,79 @@ function perspBezelKey(k) { // HTML bezel buttons: MENU / FPL captured on PFD
   perspRender();
 }
 
-// ---- Slice 3 rendering: normalized measured geometry (PERSP.geom) ----
-// X/Y scale fractions of display w/h onto the adopted 1280x912 raster.
-const X = f => f * PERSP.raster.w, Y = f => f * PERSP.raster.h;
-const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00ff00", YEL = "#ffe600";
-function ptxt(c, s, x, y, size, color, align) {
-  const f = PERSP.geom.font;
-  c.save(); c.translate(x, y); c.scale(f.xScale, 1);
-  c.fillStyle = color || "#fff"; c.font = `${f.weight} ${size}px ${f.stack}`;
-  c.textAlign = align || "left"; c.textBaseline = "middle"; c.fillText(s, 0, 0);
+
+// Slice 9 text metrics: per-glyph ADVANCE widths (guest px, ASCII
+// 32-126) by cap height, regular + condensed families. Advance, not
+// bitmap width: bitmap widths include padding (~+1px/glyph) and
+// over-space strings into fixed fields. Digits are tabular (equal
+// advance) in every row. Clean-room OFL font stack is horizontally
+// scaled so each string's rendered width matches its advance sum at
+// the requested cap height; no proprietary font is embedded.
+const ADV = {
+  reg: {
+    9: "5,1,3,6,5,8,6,1,2,2,4,6,2,6,1,3,6,6,6,6,6,6,6,6,6,6,2,2,5,5,5,4,7,7,5,6,7,5,4,6,6,2,4,6,5,6,6,6,5,7,5,6,7,6,7,7,7,6,6,2,3,2,5,6,2,5,5,4,5,6,4,5,5,2,2,4,2,6,5,6,5,5,3,4,4,5,5,7,4,5,4,5,1,4,5",
+    11: "6,2,4,8,7,10,9,1,3,3,5,7,3,7,2,4,7,7,7,7,7,7,7,7,7,7,2,2,7,7,7,5,10,8,7,7,8,6,6,8,7,2,5,7,6,8,7,8,6,8,7,6,8,7,8,8,7,8,7,3,4,3,7,7,3,6,7,6,7,7,5,7,6,2,4,6,2,9,6,7,7,7,5,5,5,6,7,8,6,7,6,5,1,5,7",
+    12: "6,2,5,10,7,11,9,2,4,4,6,9,2,8,2,5,8,8,8,8,8,8,8,8,8,8,2,3,8,8,8,6,10,9,7,8,8,6,6,9,8,2,6,8,6,8,8,9,7,9,8,7,8,8,9,9,8,8,8,3,5,3,7,8,3,7,7,6,7,8,5,7,7,2,4,7,2,10,7,7,7,7,5,6,6,7,8,11,7,8,6,5,1,5,8",
+    15: "7,3,5,11,9,15,12,2,4,4,7,11,4,11,2,6,11,11,11,11,11,11,11,11,11,11,2,3,10,10,10,7,14,12,9,10,11,8,8,11,11,3,8,10,8,12,10,12,9,12,10,9,11,11,12,13,11,11,10,4,6,4,9,11,4,9,9,8,9,9,7,9,9,3,5,9,3,12,9,9,9,9,6,7,7,9,9,12,9,10,8,8,2,8,10",
+    17: "8,3,6,13,10,17,13,2,5,5,9,12,3,12,3,6,12,12,12,12,12,12,12,12,12,12,3,4,12,12,12,8,16,13,11,12,12,10,9,13,12,3,9,12,9,12,12,14,10,13,12,10,13,11,13,15,13,13,13,5,7,5,11,12,5,10,10,9,10,10,7,10,9,3,5,10,3,14,9,10,10,10,7,8,8,9,11,13,11,11,9,8,2,8,12",
+    19: "9,3,7,15,11,20,15,2,5,5,10,14,4,13,3,7,13,13,13,13,13,13,13,13,13,13,3,4,13,13,13,9,18,15,12,13,14,11,10,14,13,3,10,14,11,14,13,15,12,16,13,12,15,13,15,17,15,15,13,6,8,6,14,13,5,11,12,10,12,12,9,12,11,3,6,12,3,16,11,12,12,12,8,9,9,11,13,17,13,13,10,9,2,9,13",
+    22: "10,4,8,18,13,22,18,3,7,7,12,16,5,15,3,9,15,15,15,15,15,15,15,15,15,15,3,5,16,16,16,11,21,18,14,15,16,13,12,17,15,4,12,16,12,16,15,18,14,18,15,14,16,15,18,19,17,17,16,7,9,7,15,15,6,13,14,12,14,15,11,14,14,4,7,13,4,19,14,14,14,14,9,10,10,14,15,18,15,15,12,11,3,11,16",
+    27: "12,5,10,22,16,28,22,3,8,8,14,20,7,19,5,11,19,19,19,19,19,19,19,19,19,19,5,5,20,20,20,13,27,23,18,19,20,16,15,21,20,5,14,20,15,20,20,22,17,22,19,18,20,19,23,24,21,21,19,8,11,8,20,19,8,16,17,15,17,18,13,17,16,5,8,17,5,23,16,17,17,17,12,13,13,16,19,24,18,18,15,14,3,14,20" },
+  cond: {
+    14: "7,2,4,10,7,13,11,2,4,4,7,10,2,4,2,5,9,9,9,9,9,9,9,9,9,9,2,2,9,9,9,6,14,10,8,9,9,7,7,10,9,2,4,9,7,10,9,10,7,10,9,8,10,9,10,11,9,9,9,3,5,3,9,9,3,7,8,7,8,8,6,8,7,2,3,7,2,10,8,8,8,8,5,7,5,7,8,11,8,8,7,6,2,6,9",
+    15: "7,2,5,11,8,15,11,2,4,4,7,11,2,4,2,6,10,10,10,10,10,10,10,10,10,10,2,2,10,10,10,7,14,11,9,10,10,8,7,11,9,2,4,9,8,11,9,11,8,11,9,9,10,9,11,12,10,10,10,4,6,4,9,10,4,8,8,7,8,9,6,8,8,2,4,8,2,11,8,9,8,8,6,7,6,8,9,12,9,9,8,6,2,7,10",
+    17: "8,2,5,13,9,16,13,2,4,4,9,12,3,5,2,7,11,11,11,11,11,11,11,11,11,11,2,3,12,12,12,8,16,13,10,11,12,9,8,12,11,2,5,11,9,12,11,13,9,13,11,10,12,11,13,13,12,12,11,4,6,4,11,11,4,9,9,8,9,10,7,9,9,2,4,9,2,12,9,9,9,9,6,8,7,9,10,12,10,10,8,7,2,7,12",
+    18: "8,2,6,14,10,17,14,2,4,4,9,13,3,5,2,7,12,12,12,12,12,12,12,12,12,12,2,3,12,12,12,9,17,13,11,12,12,10,9,13,11,2,5,11,9,13,11,14,10,14,11,10,12,11,13,15,13,12,12,4,7,4,12,12,4,9,10,9,10,10,8,10,9,2,4,10,2,14,9,10,10,10,7,9,7,9,11,13,11,11,9,8,2,8,12",
+    20: "9,2,6,16,11,19,15,2,5,5,10,14,4,6,3,7,13,13,13,13,13,13,13,13,13,13,3,4,14,14,14,9,19,15,12,13,14,11,10,14,14,3,6,13,10,14,13,15,11,15,13,12,14,14,15,16,14,14,14,5,8,5,14,13,5,11,12,10,12,13,8,12,11,2,5,11,2,16,11,13,12,12,8,10,9,11,13,16,13,12,10,9,2,9,14",
+    22: "10,3,7,17,13,21,17,2,6,6,11,16,4,7,3,8,14,14,14,14,14,14,14,14,14,14,3,4,16,16,16,10,22,17,13,15,15,12,11,16,15,3,6,14,12,17,15,17,12,17,14,13,16,14,17,18,15,15,15,5,8,5,16,14,6,12,12,11,12,13,10,12,12,3,5,12,3,18,12,13,12,12,8,11,9,12,13,17,13,13,11,10,2,10,16" },
+};
+for (const fam of Object.values(ADV))
+  for (const k of Object.keys(fam)) fam[k] = fam[k].split(",").map(Number);
+// Advance-sum width of s in guest px at guest cap height capGuest.
+// Nearest tabulated cap row, linearly rescaled; non-ASCII glyphs take
+// the digit advance (tabular) as a neutral placeholder width.
+function advWidth(s, capGuest, condensed) {
+  const fam = condensed ? ADV.cond : ADV.reg;
+  const caps = Object.keys(fam).map(Number);
+  const cap = caps.reduce((a, b) => Math.abs(b - capGuest) < Math.abs(a - capGuest) ? b : a);
+  const row = fam[cap], digit = row[48 - 32];
+  let w = 0;
+  for (const ch of String(s)) {
+    const code = ch.codePointAt(0);
+    w += (code >= 32 && code <= 126) ? row[code - 32] : digit;
+  }
+  return w * capGuest / cap;
+}
+// Draw text sized by cap height: fontPx is in drawing units, unit is
+// drawing px per guest px (PFD raster 1.25, MFD native s). Horizontal
+// scale matches the advance sum; advCap overrides the cap row used
+// for width only (softkey labels: cap-15 advance row, so TMR/REF is
+// 65 guest px inside the 85.33 guest softkey pitch).
+const CAP_RATIO = 0.66; // OFL stack cap height / em, approx
+function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, advCap) {
+  const capGuest = fontPx * CAP_RATIO / unit;
+  c.save(); c.translate(x, y);
+  c.fillStyle = color || "#fff";
+  c.font = `${weight} ${fontPx}px ${stack}`;
+  c.textAlign = align || "left"; c.textBaseline = "middle";
+  const measured = c.measureText(String(s)).width;
+  const target = advWidth(s, advCap || capGuest, condensed) * unit;
+  const xs = measured > 0 ? Math.min(1.7, Math.max(0.5, target / measured)) : 1;
+  c.scale(xs, 1); c.fillText(String(s), 0, 0);
   c.restore();
+  return target;
+}
+// ---- Slice 3 rendering: normalized measured geometry (PERSP.geom) ----
+// X/Y: display fractions via guest coords. X: guest x=f*1024, raster
+// =1.25*guestX. Y: guest y=y0+f*cropH, raster=1.25*(guestY-y0).
+// (Numerically f*1280 / f*902, but guest-anchored, no squash.)
+const X = f => 1.25 * (f * PERSP.guest.w);
+const Y = f => 1.25 * ((PERSP.guest.y0 + f * PERSP.guest.cropH) - PERSP.guest.y0);
+const gX = gx => 1.25 * gx, gY = gy => 1.25 * (gy - PERSP.guest.y0);
+const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00ff00", YEL = "#ffe600";
+function ptxt(c, s, x, y, size, color, align, advCap) {
+  const f = PERSP.geom.font; // condensed OFL stack, PFD
+  return gtxt(c, s, x, y, size, color, align, 1.25, true, f.stack, f.weight, advCap);
 }
 function prect(c, x, y, w, h, fill, stroke) {
   if (fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
@@ -248,7 +339,7 @@ function softRow(c, labels, active) {
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
     c.strokeStyle = "#555"; c.lineWidth = 1.5; c.strokeRect(i * w, y, w, h);
     if (s) ptxt(c, s, i * w + w / 2, y + h / 2 - 2, s.length > 8 ? 18 : 20,
-      inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center");
+      inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15);
     const under = (active && active(i, s)) || (S.pfdRow === "svt" && s === "Wire") ||
       (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
       (S.mfdPage === "Airport Info" && (s === "Info" || s === "1"));
@@ -262,7 +353,15 @@ function softRow(c, labels, active) {
 // protruding left with left-pointing tip + taller drum section right.
 function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
   const g = PERSP.geom, x = X(x0), w = X(x1 - x0), y = Y(g.tapeY[0]), h = Y(g.tapeY[1] - g.tapeY[0]);
-  const per = h / (span || step * 7), hy = Y(g.horizonY);
+  // Guest tape model: column centre x34 field-local, width 70-71
+  // guest px (measured tape rects are wider: they include the value
+  // box/spine margins). ALT scale = fieldH/range guest px per ft
+  // (range from the 200..1100 table; 600 selected, fieldH 322 gives
+  // the measured 44 native px per 100 ft). ASI span as before.
+  const per = side === "alt"
+    ? (PERSP.guest.tape.altFieldH / PERSP.guest.tape.altRange) * 1.25
+    : h / (span || step * 7);
+  const hy = Y(g.horizonY);
   c.fillStyle = "rgba(24,20,92,.62)"; c.fillRect(x, y, w, Math.max(0, hy - y));
   c.fillStyle = "rgba(70,30,10,.66)"; c.fillRect(x, hy, w, y + h - hy);
   if (side !== "alt") { c.fillStyle = "#fff"; c.fillRect(x + w - 14, y, 12, h); }
@@ -295,9 +394,10 @@ function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
     c.moveTo(x - 2, hy); c.lineTo(x + 11, hy - 12); c.lineTo(x + 11, hy + 12);
     c.closePath(); c.fill(); c.strokeStyle = "#fff"; c.stroke();
     const cur = (curFmt || fmt)(value);
+    // Drum digits at value-box thirds (x+w/3, x+2w/3 guest model).
     ptxt(c, cur.slice(0, -2), x + 71, hy, 34, "#fff", "right");
-    ptxt(c, cur.slice(-2), x + 100, hy - 8, 32, "#fff", "center");
-    ptxt(c, String((value - 20) % 100).padStart(2, "0"), x + 100, hy + 26, 28, "#bbb", "center");
+    ptxt(c, cur.slice(-2), x + 75 + 49 / 2, hy - 8, 32, "#fff", "center");
+    ptxt(c, String((value - 20) % 100).padStart(2, "0"), x + 75 + 49 / 2, hy + 26, 28, "#bbb", "center");
   } else {
     prect(c, x - 29, hy - 25, 96, 50, "#000", "#fff");
     prect(c, x + 69, hy - 37, 29, 75, "#000", "#fff");
@@ -341,6 +441,17 @@ function topBarPFD(c, af) {
   ptxt(c, "2M", X(0.988), h * 0.74, 20, "#bbb");
 }
 function drawPFD(c) {
+  // Guest-coordinate transform: raster = 1.25*(guestX, guestY-y0).
+  // Inner PFD drawing units are raster px (=guest*1.25, y shifted by
+  // y0); the inverse transform below maps them into the guest frame
+  // established here, so all geometry is guest-anchored (X/Y/gX/gY).
+  c.save();
+  c.setTransform(1.25, 0, 0, 1.25, 0, -1.25 * PERSP.guest.y0);
+  c.transform(0.8, 0, 0, 0.8, 0, PERSP.guest.y0);
+  drawPFDInner(c);
+  c.restore();
+}
+function drawPFDInner(c) {
   const g = PERSP.geom, af = PERSP.airframes[perspAirframe], cx = X(g.hsi.x), hy = Y(g.horizonY);
   // SVT OFF (locked out): flat royal-blue sky lightening to horizon,
   // rust ground darkening down — gradient stops sampled Dec 22, 2026.
@@ -511,34 +622,49 @@ function drawPFD(c) {
   // 5deg=7px 10deg=10px 30deg=14px @840w, labels cap 13px at r-27,
   // cardinals cap 16px. Clean-room original drawing to those metrics.
   const hx = cx, hyy = Y(g.hsi.y), r = X(g.hsi.rW);
-  c.fillStyle = g.hsiDisc; c.beginPath(); c.arc(hx, hyy, r, 0, 7); c.fill();
+  // Instanced parts by radius fraction of R (guest): ticks outer
+  // 1.0R, long tick inner 0.8R, short tick 0.57x long, labels at
+  // 0.8R-10 guest px, ring annulus 0.44R, ownship 0.25R, centre
+  // hub 0.055R. Rose centre guest (460,577) r160 from PNG inverse
+  // mapping (cx snaps to the 460 canvas centre).
+  const [rOut, rTick, rRing, rShip, rHub] = PERSP.guest.hsiR.map(f => f * r);
+  c.fillStyle = g.hsiDisc; c.beginPath(); c.arc(hx, hyy, rOut, 0, 7); c.fill();
+  // 0.44R ring annulus is not visible on the captured disc (plain
+  // dark fill), so rRing is retained as a constant, not stroked.
   for (let d = 0; d < 360; d += 5) {
     const a = (d - 355 - 90) * Math.PI / 180;
-    const len = d % 30 === 0 ? 21 : d % 10 === 0 ? 15 : 11;
-    pline(c, [[hx + (r - len) * Math.cos(a), hyy + (r - len) * Math.sin(a)],
-              [hx + r * Math.cos(a), hyy + r * Math.sin(a)]], "#fff", d % 30 === 0 ? 4 : 3);
+    const long = d % 10 === 0;
+    // Tick length reconciled to PNG (long ~14 native px = 0.11R);
+    // 0.8R is the label/tick-base radius, short = 0.57 x long.
+    const tickLen = rOut * 0.11 * (long ? 1 : PERSP.guest.hsiTickRatio);
+    const rIn = rOut - tickLen;
+    pline(c, [[hx + rIn * Math.cos(a), hyy + rIn * Math.sin(a)],
+              [hx + rOut * Math.cos(a), hyy + rOut * Math.sin(a)]], "#fff", d % 30 === 0 ? 4 : 3);
     if (d % 30 === 0) {
       const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
       const cardinal = lab.length === 1 && isNaN(+lab);
-      ptxt(c, lab, hx + (r - 44) * Math.cos(a), hyy + (r - 44) * Math.sin(a),
+      const lr = rTick; // 0.8R label radius (PNG label centre ~0.79R)
+      ptxt(c, lab, hx + lr * Math.cos(a), hyy + lr * Math.sin(a),
            cardinal ? 31 : 28, "#fff", "center");
     }
   }
   pline(c, [[hx - r - 30, hyy], [hx - r - 4, hyy]], "#fff", 4);
   pline(c, [[hx + r + 4, hyy], [hx + r + 30, hyy]], "#fff", 4);
   const cc = S.cdi === "GPS" ? MAG : GRN;
-  pline(c, [[hx, hyy - r * 0.30], [hx, hyy - r * 0.62]], cc, 7);
+  // Course arrow spans the full rose diameter (shaft segments with
+  // centre gap inside the 0.25R ownship radius, head tip at 0.8R).
+  pline(c, [[hx, hyy - rShip], [hx, hyy - r * 0.62]], cc, 7);
   c.fillStyle = cc; c.beginPath();
-  c.moveTo(hx, hyy - r * 0.82); c.lineTo(hx - 18, hyy - r * 0.60); c.lineTo(hx + 18, hyy - r * 0.60);
+  c.moveTo(hx, hyy - rTick); c.lineTo(hx - 18, hyy - r * 0.60); c.lineTo(hx + 18, hyy - r * 0.60);
   c.closePath(); c.fill();
-  pline(c, [[hx, hyy + r * 0.34], [hx, hyy + r * 0.80]], cc, 7);
+  pline(c, [[hx, hyy + rShip], [hx, hyy + rTick]], cc, 7);
   ptxt(c, S.cdi, hx - 62, hyy - 72, 27, cc, "center");
   ptxt(c, "ENR", hx + 63, hyy - 72, 27, cc, "center");
   // Ownship + deviation dots (native offsets +-37/+-71px @840w)
-  pline(c, [[hx - 34, hyy], [hx + 34, hyy]], "#fff", 5);
+  pline(c, [[hx - rShip, hyy], [hx + rShip, hyy]], "#fff", 5);
   pline(c, [[hx, hyy - 18], [hx, hyy + 20]], "#fff", 5);
   pline(c, [[hx - 14, hyy + 17], [hx + 14, hyy + 17]], "#fff", 4);
-  [-0.54, -0.28, 0.28, 0.54].forEach(f => {
+  [-0.54, -0.28, 0.28, 0.54].forEach(f => { // deviation dots, PNG-measured
     c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
   });
   prect(c, hx - 50, hyy - r - 25, 101, 37, "#000", "#fff");
@@ -592,10 +718,11 @@ function drawEIS(c, x, y, w, h) {
     ptxt(c, lab, x + 8, yy, size || 24, "#ddd");
     ptxt(c, String(val), x + w - 8, yy, (size || 24) + 6, "#fff", "right");
   };
+  const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
   c.strokeStyle = GRN; c.lineWidth = 9;
-  c.beginPath(); c.arc(cx, y + 74, w * 0.36, Math.PI * 0.95, Math.PI * 0.95 + Math.PI * 1.1 * e.pwr / 100); c.stroke();
+  c.beginPath(); c.arc(cx, y + 74, w * 0.36, ga0, ga0 + gsw * e.pwr / 100); c.stroke();
   c.strokeStyle = "#333"; c.beginPath();
-  c.arc(cx, y + 74, w * 0.36, Math.PI * 0.95 + Math.PI * 1.1 * e.pwr / 100, Math.PI * 2.05); c.stroke();
+  c.arc(cx, y + 74, w * 0.36, ga0 + gsw * e.pwr / 100, ga0 + gsw); c.stroke();
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(cx, y + 22); c.lineTo(cx - 11, y + 46); c.lineTo(cx + 11, y + 46); c.closePath(); c.fill();
   ptxt(c, "% Pwr", cx - 34, y + 92, 24, "#fff", "center");
@@ -659,12 +786,10 @@ function drawEIS(c, x, y, w, h) {
   barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, yy + 2);
 }
 
-function mtxt(c, s, x, y, size, color, align) {
-  // MFD oracle glyphs are wider than PFD condensed: uncondensed Arial.
-  c.save(); c.translate(x, y);
-  c.fillStyle = color || "#fff"; c.font = `600 ${size}px Arial,sans-serif`;
-  c.textAlign = align || "left"; c.textBaseline = "middle"; c.fillText(s, 0, 0);
-  c.restore();
+function mtxt(c, s, x, y, size, color, align, advCap) {
+  // MFD drawing units are native px = guest*s; regular advance family.
+  return gtxt(c, s, x, y, size, color, align, PERSP.guest.s, false,
+              "Arial,sans-serif", 600, advCap);
 }
 // ---- Slice 8: MFD native-PNG rebuild (840x592 display coords) ----
 // Measured Dec 22, 2026 native Screen Captures: display 840x592,
@@ -676,7 +801,8 @@ function mtxt(c, s, x, y, size, color, align) {
 function nPanel(c, x0, y0, x1, y1, title) {
   prect(c, x0, y0, x1 - x0, y1 - y0, "#000");
   c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  if (title) { prect(c, x0 + 8, y0 - 9, title.length * 8.2 + 14, 18, "#000");
+  if (title) { prect(c, x0 + 8, y0 - 9,
+      advWidth(title, 15 * CAP_RATIO / PERSP.guest.s, false) * PERSP.guest.s + 14, 18, "#000");
     mtxt(c, title, x0 + 14, y0, 15, "#ddd"); }
 }
 function topBarMFD(c, title) {
@@ -707,7 +833,7 @@ function softRowNative(c, labels, active) {
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
     c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(i * w, y, w, h);
     if (s) mtxt(c, s, i * w + w / 2, y + h / 2 - 1, s.length > 8 ? 12.5 : 14,
-      grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center");
+      grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15);
     const under = (active && active(i, s)) ||
       (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
       (S.mfdPage === "Airport Info" && (s === "Info" || s === "1")) ||
@@ -723,10 +849,11 @@ function drawEISStrip(c) {
     mtxt(c, "EIS not", 61, 200, 16, "#fa8", "center");
     mtxt(c, "captured", 61, 222, 16, "#fa8", "center"); return; }
   const q = v => v === null || v === undefined ? "—" : v;
+  const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
   c.strokeStyle = GRN; c.lineWidth = 6;
-  c.beginPath(); c.arc(61, 92, 40, Math.PI * 0.95, Math.PI * 0.95 + Math.PI * 1.1 * e.pwr / 100); c.stroke();
+  c.beginPath(); c.arc(61, 94, 44, ga0, ga0 + gsw * e.pwr / 100); c.stroke();
   c.strokeStyle = "#333"; c.beginPath();
-  c.arc(61, 92, 40, Math.PI * 0.95 + Math.PI * 1.1 * e.pwr / 100, Math.PI * 2.05); c.stroke();
+  c.arc(61, 94, 44, ga0 + gsw * e.pwr / 100, ga0 + gsw); c.stroke();
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(61, 58); c.lineTo(53, 76); c.lineTo(69, 76); c.closePath(); c.fill();
   mtxt(c, "% Pwr", 36, 104, 16, "#fff", "center");
@@ -781,46 +908,74 @@ function drawEISStrip(c) {
   y = barPanel("CHT", e.cht, y + 2);
   barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, y);
 }
+// Arc gauge, guest model (PERSP.guest.gauge): rect w=2r/s guest px,
+// centre=rect centre, r=w/2, sweep 150->375 deg, ticks outer r inner
+// r(1+tickLenFrac), label radius 0.8r-10 guest, needle quad
+// 0.4778w x 0.1194h, arc drawn as 49-segment polyline. cx/cy/r here
+// are native px (=guest*s, y offset by y0); geometry ratios are
+// guest-exact so the gauge is circular in guest coords. SR20 page
+// gauges measured native centres x80+170i (guest cx 98, pitch 207,
+// matching the 188px rect family pitch) cy130 r66 (guest cy 182,
+// r 80.5): rect family pitch snapped, radius/centre from PNG, not
+// the 188 diameter, which contradicts the capture.
 function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
+  const G = PERSP.guest.gauge, s = PERSP.guest.s, rg = r / s;
+  const a0 = G.sweep[0] * Math.PI / 180, sweep = (G.sweep[1] - G.sweep[0]) * Math.PI / 180;
+  const ang = v => a0 + sweep * Math.min(1, Math.max(0, (v - min) / (max - min)));
   c.fillStyle = "#000"; c.strokeStyle = "#555"; c.lineWidth = 2;
   c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.stroke();
-  const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
-  c.strokeStyle = GRN; c.lineWidth = 3;
-  c.beginPath(); c.arc(cx, cy, r - 8, a0, a0 + sweep * 0.92); c.stroke();
-  c.strokeStyle = "#c00"; c.beginPath(); c.arc(cx, cy, r - 8, a0 + sweep * 0.92, a0 + sweep); c.stroke();
+  // Colour band arc: 49-segment polyline at 0.93r (measured band
+  // radial extent), green to 92% of sweep then red.
+  const band = (f0, f1, col) => {
+    c.strokeStyle = col; c.lineWidth = 4; c.beginPath();
+    const n = Math.max(2, Math.round(G.arcSeg * (f1 - f0)));
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + sweep * (f0 + (f1 - f0) * i / n);
+      const px = cx + r * 0.95 * Math.cos(a), py = cy + r * 0.95 * Math.sin(a);
+      i ? c.lineTo(px, py) : c.moveTo(px, py);
+    }
+    c.stroke();
+  };
+  band(0, 0.92, GRN); band(0.92, 1, "#c00");
   for (let i = 0; i <= 30; i++) { const a = a0 + sweep * i / 30;
-    pline(c, [[cx + (r - 13) * Math.cos(a), cy + (r - 13) * Math.sin(a)],
-              [cx + (r - 5) * Math.cos(a), cy + (r - 5) * Math.sin(a)]],
-          i > 27 ? "#c00" : GRN, 2); }
-  ticks.forEach(v => { const a = a0 + sweep * (v - min) / (max - min);
-    pline(c, [[cx + (r - 16) * Math.cos(a), cy + (r - 16) * Math.sin(a)],
-              [cx + (r - 4) * Math.cos(a), cy + (r - 4) * Math.sin(a)]], "#fff", 2);
-    mtxt(c, String(v), cx + (r - 30) * Math.cos(a), cy + (r - 30) * Math.sin(a), 15, "#fff", "center"); });
+    pline(c, [[cx + r * 0.88 * Math.cos(a), cy + r * 0.88 * Math.sin(a)],
+              [cx + r * Math.cos(a), cy + r * Math.sin(a)]],
+          i > 27 ? "#c00" : GRN, G.tickW * s); }
+  const labelR = (G.labelR[0] * rg + G.labelR[1]) * s;
+  ticks.forEach(v => { const a = ang(v);
+    pline(c, [[cx + r * (1 + G.tickLenFrac) * Math.cos(a), cy + r * (1 + G.tickLenFrac) * Math.sin(a)],
+              [cx + r * Math.cos(a), cy + r * Math.sin(a)]], "#fff", G.tickW * s);
+    mtxt(c, String(v), cx + labelR * Math.cos(a), cy + labelR * Math.sin(a), r > 60 ? 15 : 12, "#fff", "center"); });
   if (value !== null && value !== undefined) {
-    const a = a0 + sweep * Math.min(1, Math.max(0, (value - min) / (max - min)));
-    pline(c, [[cx, cy], [cx + (r - 20) * Math.cos(a), cy + (r - 20) * Math.sin(a)]], "#fff", 4); }
+    const a = ang(value), ca = Math.cos(a), sa = Math.sin(a);
+    const len = G.needle[0] * 2 * r, wid = G.needle[1] * 2 * r * 0.38;
+    c.fillStyle = "#fff"; c.beginPath();
+    c.moveTo(cx + len * ca, cy + len * sa);
+    c.lineTo(cx - wid * 0.5 * sa - r * 0.16 * ca, cy + wid * 0.5 * ca - r * 0.16 * sa);
+    c.lineTo(cx + wid * 0.5 * sa - r * 0.16 * ca, cy - wid * 0.5 * ca - r * 0.16 * sa);
+    c.closePath(); c.fill(); }
   c.fillStyle = "#222"; c.beginPath(); c.arc(cx, cy, 8, 0, 7); c.fill();
-  mtxt(c, label, cx, cy + r * 0.36, 15, "#ddd", "center");
+  mtxt(c, label, cx, cy + r * 0.38, r > 60 ? 15 : 12, "#ddd", "center");
   const vs = value === null || value === undefined ? "—" : fmt(value);
-  if (vs !== "") mtxt(c, vs, cx, cy + r * 0.74, 27, "#fff", "center");
+  if (vs !== "") mtxt(c, vs, cx, cy + r * 0.66, r > 60 ? 26 : 19, "#fff", "center");
 }
 function drawEnginePage(c) {
   const af = PERSP.airframes[perspAirframe], e = af.eis;
   prect(c, 0, 43, 840, 526, "#000");
   if (!e) { mtxt(c, "ENGINE — SR22 EIS not captured (placeholder)", 420, 280, 20, "#fa8", "center"); return; }
   const q = v => v === null || v === undefined ? "—" : v;
-  const cy = 128, r = 72;
-  nGauge(c, 84, cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
-  nGauge(c, 252, cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
+  const cy = 130, r = 66;
+  nGauge(c, 80, cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
+  nGauge(c, 250, cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
   nGauge(c, 420, cy, r, 'Man "Hg', e.man, 0, 35, [10, 15, 20, 25, 30, 35], v => v);
-  nGauge(c, 588, cy, r, "FFlow GPH", e.ff, 0, 25, [0, 5, 10, 15, 20, 25], v => Number(v).toFixed(1));
-  const ox = 756;
+  nGauge(c, 590, cy, r, "FFlow GPH", e.ff, 0, 25, [0, 5, 10, 15, 20, 25], v => Number(v).toFixed(1));
+  const ox = 760;
   nGauge(c, ox, cy, r, "Oil  °F   PSI", 0, 0, 1, [], () => "");
   [["250",-40,-32],["200",-52,0],["150",-45,30],["115",30,-45],["90",49,-22],["60",53,4],["30",48,30]]
     .forEach(([t,dx,dy]) => mtxt(c, t, ox + dx, cy + dy, 15, "#fff", "center"));
   if (e.oilF !== null) pline(c, [[ox, cy], [ox - 45, cy - 4]], "#fff", 4);
   if (e.oilPsi !== null) pline(c, [[ox, cy], [ox + 48, cy + 2]], "#fff", 4);
-  mtxt(c, q(e.oilF) + "  " + q(e.oilPsi), ox, cy + 56, 27, "#fff", "center");
+  mtxt(c, q(e.oilF) + "  " + q(e.oilPsi), ox, cy + 42, 26, "#fff", "center");
   // Engine Temperatures panel x14-566 y217-385
   nPanel(c, 14, 217, 566, 385, "Engine Temperatures");
   const tempBars = (x0, lab, val, lo, hi, axis) => {
@@ -1113,7 +1268,9 @@ function drawChecklist(c) {
   const item = (n, t, r, y) => { prect(c, 146, y - 8, 16, 16, "#000", "#aaa");
     mtxt(c, n + ". " + t, 172, y, 17, "#fff");
     // dot leaders to right-aligned response
-    const tw = (n + ". " + t).length * 9.5, rw = r.length * 9.5;
+    const capG = 17 * CAP_RATIO / PERSP.guest.s;
+    const tw = advWidth(n + ". " + t, capG, false) * PERSP.guest.s;
+    const rw = advWidth(r, capG, false) * PERSP.guest.s;
     let dots = ""; for (let x = 172 + tw + 8; x < 822 - rw - 10; x += 11) dots += ". ";
     mtxt(c, dots, 172 + tw + 8, y, 16, "#ccc");
     mtxt(c, r, 822, y, 17, "#fff", "right"); };
@@ -1183,7 +1340,11 @@ function drawMFD(c) {
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
                 S.mfdGroup + " – " + (S.mfdPage === "Airport Info" ? "Airport Information" : S.mfdPage));
   const engine = S.mfdPage === "Engine" && !S.mfdRow;
-  c.save(); c.scale(PERSP.raster.w / 840, PERSP.raster.h / 592); // native px
+  // Guest transform (raster=1.25*(guestX,guestY-y0)); inner MFD units
+  // are native px, mapped native->guest by (1/s, +y0) then to raster.
+  c.save();
+  c.setTransform(1.25, 0, 0, 1.25, 0, -1.25 * PERSP.guest.y0);
+  c.transform(1 / PERSP.guest.s, 0, 0, 1 / PERSP.guest.s, 0, PERSP.guest.y0);
   if (engine) drawEnginePage(c);
   else {
     prect(c, 0, 43, 840, 526, "#000");
@@ -1308,7 +1469,7 @@ if (typeof document !== "undefined") {
   });
 }
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
-  PERSP, S, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
+  PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
   perspBezelKey, pfdRowLabels, mfdRowLabels, drawPFD, drawMFD,
   get airframe() { return perspAirframe; },
 };

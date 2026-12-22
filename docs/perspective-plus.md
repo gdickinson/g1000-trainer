@@ -90,3 +90,9 @@ Slice 1 (this commit): inventory + static prototype + build/test seam.
 Next: oracle captures → measured geometry → interactive PFD/MFD pages in
 inventory order, harness per page, mobile/fullscreen, data/weather reuse.
 No deploy without maintainer go-ahead.
+
+## Maintainer decisions (Dec 22, 2026)
+- `/perspective` may be public (indexable/linked, unlike the legacy
+  private build which stays unlinked).
+- `/perspective/full` private gated equivalent: yes, build it (same
+  pattern as legacy `/full`; never linked from public pages).

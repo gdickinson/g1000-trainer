@@ -241,3 +241,28 @@ region 25.78->25.42, VSI/ALT 28.69->28.62). Residuals: font face,
 inset/map symbology density, ASI exact visible range, VSI usable
 height form, std/arc HSI variant ((460,641)/175 pair) unresolved.
 Local only, no push/deploy.
+
+## Slice 11 SR22 manual config + SR22T complete (Dec 22, 2026)
+SR22 built from manual-proven structure (Pilot's Guide Fig 3-3/3-6):
+6-bar CHT and plain 6-bar EGT (no TIT — EGT/TIT L/R is SR22T-only),
+fuel scale F/40 per side (SR20 F/25), black ROP/LOP target-FF band
+(SR20/SR22T cyan LOP marker), strip Batt1 A + Ess Bus V above the
+CHT/EGT bars, TKS/O2 optional on the Engine page. SR22 V-speeds and
+demo numerics are unknown (runtime aircraft config; absent from
+manual and DLL tables) and render as explicit amber "?" markers in
+the SR22T-family layout — PFD V-ref bugs, TMR/REF rows, %Power,
+EIS strip and Engine page — with empty bars/no needles where the
+demo state is unknown; nothing borrowed from SR20/SR22T. Fuel total
+92 gal and Alt1/Alt2+Batt1 / Ess+M1+M2 presence are inferred from
+the shared SR22/SR22T strip figure and labelled inferred in code;
+Engine/System softkey row is an inferred candidate (= SR22T),
+labelled in the status line when used. SR22T completed: TIT,
+F/40, cyan LOP, %Power 44, EGT/TIT 1550, fuel 92, Ess 27.0 /
+M1+M2 32.0, TKS 2.6 gal, O2 1750 psi, V 103G/92Y/88X/77R; strip
+now Batt1/Ess for all airframes (TIT/TKS/O2 are Engine-page items)
+and the strip EGT panel no longer clips above the softkeys.
+Diff vs native crops (SR20 states): PFD 26.10, Nav 22.79, EIS
+29.09, WPT 29.74, W&B 29.53, FPL 25.93, CHKLST 29.21, NRST 34.49
+(slice 10: 26.10/22.75/29.09/29.71/29.50/25.90/29.18/34.45; small
+strip-compaction cost, EGT row now visible). Blocked on SR22
+oracle capture for V-speeds/demo numerics/Engine row. Local only.

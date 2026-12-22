@@ -3,7 +3,7 @@
 // and panel labels are verbatim from the Dec 22, 2026 oracle capture
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
 // punted); close-detail redraw to SVT-off oracle capture same day.
-// SR22 was not captured: its EIS is an explicit placeholder, not invented.
+// SR22 not captured: manual-proven structure, unknowns marked "?" (slice 11).
 // No proprietary assets.
 "use strict";
 const B = "";
@@ -66,16 +66,35 @@ const PERSP = {
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: true },
   airframes: {
-    SR20: { cyl: 4, fuelGal: 56, tit: false, captured: true,
+    SR20: { cyl: 4, fuelGal: 56, fuelScaleMax: 25, tit: false, captured: true,
+      ffBand: "cyan-lop",
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 7.6, oilF: 169,
-             oilPsi: 58, batt: "+45", ess: 27.0, cht: 348, egt: 1350 },
+             oilPsi: 58, batt: "+45", ess: 27.0, cht: 348, egt: 1350,
+             alt1: "+110", alt2: "+110", m1: 32.0, m2: 32.0, tks: 2.6, o2: 1750 },
       v: { vx: 81, vy: 96, vglide: 100, vrotate: 75 } },
-    // SR22 not captured Dec 22, 2026 — placeholder only, do not invent.
-    SR22: { cyl: 6, fuelGal: null, tit: false, captured: false, eis: null, v: null },
-    SR22T: { cyl: 6, fuelGal: 92, tit: true, captured: true,
+    // SR22: structure proven (Pilot's Guide Fig 3-3/3-6): 6-bar CHT
+    // and plain EGT (no TIT — TIT L/R is SR22T-only), fuel scale
+    // F/40 per side, black ROP/LOP target-FF band (SR20/SR22T: cyan
+    // LOP marker), strip Batt1 A + Ess Bus V, TKS/O2 optional.
+    // V-speeds and demo numerics are UNKNOWN (runtime config, not
+    // in manual/DLL tables): null here, rendered as explicit "?"
+    // markers, never borrowed from SR20/SR22T. Fuel total 92 gal
+    // and Alt1/Alt2+Batt1 / Ess+M1+M2 presence are INFERRED from
+    // the shared SR22/SR22T strip figure. Engine softkey sublevel
+    // is an inferred candidate (= SR22T row).
+    SR22: { cyl: 6, fuelGal: 92, fuelGalInferred: true, fuelScaleMax: 40,
+      tit: false, captured: false, ffBand: "black-rop-lop",
+      eis: { pwr: null, rpm: null, man: null, ff: null, used: null,
+             oilF: null, oilPsi: null, batt: null, ess: null, cht: null,
+             egt: null, alt1: null, alt2: null, m1: null, m2: null,
+             tks: null, o2: null },
+      v: null },
+    SR22T: { cyl: 6, fuelGal: 92, fuelScaleMax: 40, tit: true, captured: true,
+      ffBand: "cyan-lop",
       eis: { pwr: 44, rpm: null, man: null, ff: null, used: null, oilF: null,
-             oilPsi: null, batt: null, ess: null, cht: null, egt: 1550,
-             titLR: true, alt12: true, buses: "Ess/M1/M2", tks: 2.6, o2: 1750 },
+             oilPsi: null, batt: null, ess: 27.0, cht: null, egt: 1550,
+             titLR: true, alt1: null, alt2: null, m1: 32.0, m2: 32.0,
+             tks: 2.6, o2: 1750 },
       v: { vx: 88, vy: 92, vglide: 103, vrotate: 77 } },
   },
   // PFD softkey rows verbatim, oracle capture Dec 22, 2026 (12 positions).
@@ -167,7 +186,8 @@ function perspPressPFD(i) {
     if (label === "Engine") {
       if (perspAirframe === "SR22T") goRow("engineT");
       else if (perspAirframe === "SR20") S.engineWindow = !S.engineWindow;
-      else setStatus("SR22 Engine softkey behaviour not captured — placeholder.");
+      else { goRow("engineT");
+        setStatus("SR22 Engine/System row is an inferred candidate (= SR22T), not captured."); }
     }
     else if (label === "Map/HSI") goRow("mapHsi");
     else if (label === "TFC Map") S.tfcInset = !S.tfcInset;
@@ -432,7 +452,7 @@ function topBarPFD(c, af) {
   const g = PERSP.geom, h = Y(g.topBarH);
   prect(c, 0, 0, X(1), h, "#000");
   prect(c, 0, 0, X(0.243), h - 2, "#0d0a06", "#444");
-  ptxt(c, af.eis ? af.eis.pwr + "% Power" : "% Power ?", X(0.124), h / 2, 30, "#fff", "center");
+  ptxt(c, af.eis && af.eis.pwr !== null ? af.eis.pwr + "% Power" : "?% Power", X(0.124), h / 2, 30, af.eis && af.eis.pwr !== null ? "#fff" : "#fa8", "center");
   prect(c, X(0.254), 0, X(0.492), h - 2, "#070714", "#444");
   // AFCS annunciation cells (blank at capture) + DIS/ETE right
   [0.30, 0.40, 0.50].forEach(f => pline(c, [[X(f), h * 0.52], [X(f), h - 3]], "#333", 2));
@@ -553,7 +573,15 @@ function drawPFDInner(c) {
       c.lineTo(bx + 27, by + 11); c.lineTo(bx + 10, by + 11); c.closePath(); c.fill();
       ptxt(c, l, bx + 19, by, 18, "#9f9", "center");
     });
-  else ptxt(c, "V-speeds ?", X(0.19), Y(0.58), 22, "#fa8", "center");
+  else [["G"], ["Y"], ["X"], ["R"]].forEach(([l], i) => {
+      // SR22 V-speeds unknown: explicit ? markers in SR22T-family layout.
+      ptxt(c, "?", X(g.asiX[1]) - 9, Y(0.488 + i * 0.0287), 26, "#fa8", "right");
+      c.fillStyle = "#000"; c.beginPath();
+      const bx = X(g.asiX[1]) + 5, by = Y(0.488 + i * 0.0287);
+      c.moveTo(bx, by); c.lineTo(bx + 10, by - 11); c.lineTo(bx + 27, by - 11);
+      c.lineTo(bx + 27, by + 11); c.lineTo(bx + 10, by + 11); c.closePath(); c.fill();
+      ptxt(c, l, bx + 19, by, 18, "#fa8", "center");
+    });
   prect(c, X(0.707), Y(0.569), X(0.082), Y(0.053), "#000");
   ptxt(c, "FEET", X(0.748), Y(0.583), 20, CYAN, "center");
   ptxt(c, "29.92IN", X(0.742), Y(0.610), 27, CYAN, "center");
@@ -700,7 +728,9 @@ function drawPFDInner(c) {
   if (S.popup === "dme") popupBox(c, "DME", ["Mode|NAV1"]);
   if (S.popup === "tmr") popupBox(c, "References", af.v ?
     ["Timer|0:00", `Vx|${af.v.vx}`, `Vy|${af.v.vy}`, `Vglide|${af.v.vglide}`,
-     `Vrotate|${af.v.vrotate}`, "MINS|Off"] : ["Timer|0:00", "V-speeds|not captured (SR22)", "MINS|Off"]);
+     `Vrotate|${af.v.vrotate}`, "MINS|Off"] :
+    ["Timer|0:00", "Vx|? unknown", "Vy|? unknown", "Vglide|? unknown",
+     "Vrotate|? unknown", "MINS|Off"]);
   if (S.popup === "nearest") popupBox(c, "Nearest Airports", ["KIXD|084°  0.1NM", "KOJC|080°  7.3NM", "K81|183°  17.4NM"]);
   if (S.popup === "alerts") popupBox(c, "Alerts", ["FUEL QTY", "SIMULATOR"]);
   if (S.popup === "setup") popupBox(c, "PFD Setup Menu", ["PFD Display|Auto   41.07%", "MFD Display|Auto   41.07%"]);
@@ -716,27 +746,21 @@ function drawPFDInner(c) {
 function drawEIS(c, x, y, w, h) {
   const af = PERSP.airframes[perspAirframe], e = af.eis, cx = x + w / 2;
   prect(c, x, y, w, h, "#000", "#444");
-  if (!e) {
-    ptxt(c, perspAirframe, cx, y + 30, 24, "#fff", "center");
-    ptxt(c, "EIS not", cx, y + 150, 24, "#fa8", "center");
-    ptxt(c, "captured", cx, y + 184, 24, "#fa8", "center");
-    ptxt(c, "(SR22 placeholder)", cx, y + 218, 18, "#aaa", "center");
-    return;
-  }
-  const q = v => v === null || v === undefined ? "—" : v;
+  const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   const row = (lab, val, yy, size) => {
     ptxt(c, lab, x + 8, yy, size || 24, "#ddd");
     ptxt(c, String(val), x + w - 8, yy, (size || 24) + 6, "#fff", "right");
   };
   const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
+  const pwrF = e.pwr === null ? 0 : e.pwr / 100;
   c.strokeStyle = GRN; c.lineWidth = 9;
-  c.beginPath(); c.arc(cx, y + 74, w * 0.36, ga0, ga0 + gsw * e.pwr / 100); c.stroke();
+  c.beginPath(); c.arc(cx, y + 74, w * 0.36, ga0, ga0 + gsw * pwrF); c.stroke();
   c.strokeStyle = "#333"; c.beginPath();
-  c.arc(cx, y + 74, w * 0.36, ga0 + gsw * e.pwr / 100, ga0 + gsw); c.stroke();
+  c.arc(cx, y + 74, w * 0.36, ga0 + gsw * pwrF, ga0 + gsw); c.stroke();
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(cx, y + 22); c.lineTo(cx - 11, y + 46); c.lineTo(cx + 11, y + 46); c.closePath(); c.fill();
   ptxt(c, "% Pwr", cx - 34, y + 92, 24, "#fff", "center");
-  ptxt(c, String(e.pwr), cx + 44, y + 92, 44, "#fff", "center");
+  ptxt(c, String(q(e.pwr)), cx + 44, y + 92, 44, e.pwr === null ? "#fa8" : "#fff", "center");
   row("RPM", q(e.rpm), y + 142, 23);
   row('Man "Hg', q(e.man), y + 182, 23);
   // Fuel L/R + FFlow vertical bars
@@ -744,47 +768,49 @@ function drawEIS(c, x, y, w, h) {
   [["L", 0.62], ["R", 0.58]].forEach(([lab, f], i) => {
     const bx = x + 22 + i * 52;
     prect(c, bx, by, 26, bh, "#151515", "#666");
-    prect(c, bx, by + bh * (1 - f), 26, bh * f, "#00ff00");
+    if (e.used !== null) prect(c, bx, by + bh * (1 - f), 26, bh * f, "#00ff00");
     ptxt(c, lab, bx + 13, by + bh + 20, 24, "#fff", "center");
   });
-  [25, 20, 15, 10, 5, 0].forEach(v =>
-    ptxt(c, String(v), x + 62, by + bh * (1 - v / 28), 17, "#bbb", "center"));
+  const fScale = af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0];
+  fScale.forEach(v =>
+    ptxt(c, String(v), x + 62, by + bh * (1 - v / (af.fuelScaleMax * 1.12)), 17, "#bbb", "center"));
   ptxt(c, "F", x + 62, by - 14, 18, "#bbb", "center");
   prect(c, x + w - 44, by, 18, bh, "#151515", "#666");
-  prect(c, x + w - 44, by + bh * 0.55, 18, bh * 0.45, CYAN);
+  if (e.ff !== null) prect(c, x + w - 44, by + bh * 0.55, 18, bh * 0.45, CYAN);
+  if (af.ffBand === "black-rop-lop") {
+    // SR22 proven: black ROP/LOP band (not cyan LOP marker). Band
+    // height is demo state = unknown, drawn mid-scale with ? marker.
+    prect(c, x + w - 48, by + bh * 0.42, 26, 14, "#000", "#fff");
+    ptxt(c, "?", x + w - 58, by + bh * 0.42 + 7, 20, "#fa8", "center");
+  }
   ptxt(c, q(e.ff), x + w - 52, by + bh + 20, 28, "#fff", "right");
   ptxt(c, "GAL", x + 44, by + bh + 46, 20, "#bbb", "center");
   ptxt(c, "FFlow GPH", x + w - 8, by + bh + 46, 20, "#bbb", "right");
   pline(c, [[x + 4, by + bh + 66], [x + w - 4, by + bh + 66]], "#555", 1.5);
-  row("GAL Used", e.used===null?"—":e.used.toFixed(1), by + bh + 92, 24);
+  row("GAL Used", e.used===null?q(null):e.used.toFixed(1), by + bh + 92, 24);
   const oilBar = (lab, val, frac, yy) => {
     row(lab, q(val), yy, 24);
     prect(c, x + 8, yy + 22, w - 16, 12, "#151515", "#555");
     prect(c, x + 8, yy + 22, (w - 16) * 0.72, 12, "#00ff00");
     prect(c, x + 8 + (w - 16) * 0.72, yy + 22, (w - 16) * 0.28, 12, "#c00");
-    c.fillStyle = "#fff"; c.beginPath();
+    if (val !== null) { c.fillStyle = "#fff"; c.beginPath();
     const tx = x + 8 + (w - 16) * frac;
     c.moveTo(tx, yy + 36); c.lineTo(tx - 9, yy + 20); c.lineTo(tx + 9, yy + 20);
-    c.closePath(); c.fill();
+    c.closePath(); c.fill(); }
   };
   oilBar("Oil °F", e.oilF, 0.55, by + bh + 128);
   oilBar("Oil PSI", e.oilPsi, 0.5, by + bh + 188);
+  // Strip order proven (manual Fig 3-3): Batt1 A, Ess Bus V, then
+  // CHT/EGT bars. TIT/TKS/O2 are Engine-page items, not strip rows.
   let yy = by + bh + 242;
-  if (e.titLR) {
-    row("TIT L/R", q(e.egt), yy, 22); yy += 40;
-    row("Alt1/Alt2", e.buses, yy, 20); yy += 40;
-    row("TKS gal", e.tks, yy, 22); yy += 40;
-    row("O2 psi", e.o2, yy, 22); yy += 34;
-  } else {
-    row("Batt1 A", q(e.batt), yy, 24); yy += 42;
-    row("Ess Bus V", q(e.ess), yy, 24); yy += 36;
-  }
+  row("Batt1 A", q(e.batt), yy, 24); yy += 42;
+  row("Ess Bus V", q(e.ess), yy, 24); yy += 36;
   const barPanel = (lab, val, top) => {
     const bw = (w - 44) / af.cyl, bhh = 38;
     for (let i = 0; i < af.cyl; i++) {
       const bx = x + 10 + i * bw;
       prect(c, bx, top, bw - 8, bhh, "#101010");
-      prect(c, bx, top + bhh * 0.32, bw - 8, bhh * 0.68, "#00ff00");
+      if (val !== null) prect(c, bx, top + bhh * 0.32, bw - 8, bhh * 0.68, "#00ff00");
       ptxt(c, String(i + 1), bx + (bw - 8) / 2, top + bhh + 15, 19, i === 0 ? CYAN : "#ddd", "center");
       if (S.assist && lab === "EGT") { c.fillStyle = CYAN; c.fillRect(bx, top + bhh * 0.28, bw - 8, 4); }
     }
@@ -855,65 +881,68 @@ function softRowNative(c, labels, active) {
 function drawEISStrip(c) {
   const af = PERSP.airframes[perspAirframe], e = af.eis;
   prect(c, 0, 43, 122, 526, "#000", "#444");
-  if (!e) { mtxt(c, perspAirframe, 61, 80, 16, "#fff", "center");
-    mtxt(c, "EIS not", 61, 200, 16, "#fa8", "center");
-    mtxt(c, "captured", 61, 222, 16, "#fa8", "center"); return; }
-  const q = v => v === null || v === undefined ? "—" : v;
+  const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
+  const pwrF = e.pwr === null ? 0 : e.pwr / 100;
   c.strokeStyle = GRN; c.lineWidth = 6;
-  c.beginPath(); c.arc(61, 94, 44, ga0, ga0 + gsw * e.pwr / 100); c.stroke();
+  c.beginPath(); c.ellipse(61, 94, 44, 44 * PERSP.guest.sy / PERSP.guest.sx, 0, ga0, ga0 + gsw * pwrF); c.stroke();
   c.strokeStyle = "#333"; c.beginPath();
-  c.arc(61, 94, 44, ga0 + gsw * e.pwr / 100, ga0 + gsw); c.stroke();
+  c.ellipse(61, 94, 44, 44 * PERSP.guest.sy / PERSP.guest.sx, 0, ga0 + gsw * pwrF, ga0 + gsw); c.stroke();
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(61, 58); c.lineTo(53, 76); c.lineTo(69, 76); c.closePath(); c.fill();
   mtxt(c, "% Pwr", 36, 104, 16, "#fff", "center");
-  mtxt(c, String(e.pwr), 92, 104, 30, "#fff", "center");
+  mtxt(c, String(q(e.pwr)), 92, 104, 30, e.pwr === null ? "#fa8" : "#fff", "center");
   const row = (lab, val, y, vs) => { mtxt(c, lab, 5, y, 15, "#ddd");
     mtxt(c, String(val), 117, y, vs || 20, "#fff", "right"); };
   row("RPM", q(e.rpm), 132); row('Man "Hg', q(e.man), 158);
   // Fuel L/R + FFlow bars y178-248
   [["L", 0.62, 14], ["R", 0.58, 52]].forEach(([lab, f, bx]) => {
     prect(c, bx + 3, 178, 11, 70, "#151515", "#666");
-    prect(c, bx + 3, 178 + 70 * (1 - f), 11, 70 * f, "#00ff00");
+    if (e.used !== null) prect(c, bx + 3, 178 + 70 * (1 - f), 11, 70 * f, "#00ff00");
     mtxt(c, lab, bx + 8, 262, 16, "#fff", "center");
   });
-  [25, 20, 15, 10, 5, 0].forEach(v => mtxt(c, String(v), 41, 178 + 70 * (1 - v / 28), 11, "#bbb", "center"));
+  (af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0])
+    .forEach(v => mtxt(c, String(v), 41, 178 + 70 * (1 - v / (af.fuelScaleMax * 1.12)), 11, "#bbb", "center"));
   mtxt(c, "F", 41, 168, 12, "#bbb", "center");
   prect(c, 96, 178, 12, 70, "#151515", "#666");
-  c.fillStyle = "#fff"; c.beginPath();
-  c.moveTo(88, 213); c.lineTo(100, 205); c.lineTo(100, 221); c.closePath(); c.fill();
-  pline(c, [[102, 213], [118, 213]], CYAN, 3);
+  if (af.ffBand === "black-rop-lop") {
+    // SR22: black ROP/LOP band; height unknown (?), mid-scale.
+    prect(c, 93, 206, 18, 12, "#000", "#fff");
+    mtxt(c, "?", 86, 212, 14, "#fa8", "center");
+  } else {
+    c.fillStyle = "#fff"; c.beginPath();
+    c.moveTo(88, 213); c.lineTo(100, 205); c.lineTo(100, 221); c.closePath(); c.fill();
+    pline(c, [[102, 213], [118, 213]], CYAN, 3);
+  }
   mtxt(c, q(e.ff), 86, 262, 19, "#fff", "right");
   mtxt(c, "GAL", 32, 282, 13, "#bbb", "center");
   mtxt(c, "FFlow GPH", 117, 282, 13, "#bbb", "right");
   pline(c, [[3, 294], [119, 294]], "#555", 1);
-  row("GAL Used", e.used === null ? "—" : e.used.toFixed(1), 308, 19);
+  row("GAL Used", e.used === null ? q(null) : e.used.toFixed(1), 308, 19);
   const oilBar = (lab, val, frac, y) => {
     row(lab, q(val), y, 19);
     prect(c, 5, y + 14, 112, 8, "#151515", "#555");
     prect(c, 5, y + 14, 112 * 0.72, 8, "#00ff00");
     prect(c, 5 + 112 * 0.72, y + 14, 112 * 0.28, 8, "#c00");
-    c.fillStyle = "#fff"; c.beginPath(); const tx = 5 + 112 * frac;
+    if (val !== null) { c.fillStyle = "#fff"; c.beginPath(); const tx = 5 + 112 * frac;
     c.moveTo(tx, y + 25); c.lineTo(tx - 6, y + 13); c.lineTo(tx + 6, y + 13);
-    c.closePath(); c.fill();
+    c.closePath(); c.fill(); }
   };
   oilBar("Oil °F", e.oilF, 0.55, 336);
   oilBar("Oil PSI", e.oilPsi, 0.5, 378);
-  let y = 420;
-  if (e.titLR) { row("TIT L/R", q(e.egt), y, 17); y += 26;
-    row("TKS gal", e.tks, y, 17); y += 26; row("O2 psi", e.o2, y, 17); y += 20; }
-  else { row("Batt1 A", q(e.batt), y, 19); y += 28;
-    row("Ess Bus V", q(e.ess), y, 19); y += 24; }
+  let y = 414;
+  row("Batt1 A", q(e.batt), y, 19); y += 26;
+  row("Ess Bus V", q(e.ess), y, 19); y += 16;
   const barPanel = (lab, val, top) => {
     const bw = 104 / af.cyl;
     for (let i = 0; i < af.cyl; i++) { const bx = 8 + i * bw;
-      prect(c, bx + 4, top, bw - 14, 34, "#101010");
-      prect(c, bx + 4, top + 10, bw - 14, 24, "#00ff00");
-      mtxt(c, String(i + 1), bx + (bw - 6) / 2, top + 44, 13, i === 0 ? CYAN : "#ddd", "center");
-      if (S.assist && lab === "EGT") { c.fillStyle = CYAN; c.fillRect(bx, top + 6, bw - 6, 3); } }
-    mtxt(c, lab + " °F", 5, top + 62, 15, "#ddd");
-    mtxt(c, String(q(val)), 117, top + 62, 19, "#fff", "right");
-    return top + 72;
+      prect(c, bx + 3, top, Math.max(6, bw - 10), 26, "#101010");
+      if (val !== null) prect(c, bx + 3, top + 8, Math.max(6, bw - 10), 18, "#00ff00");
+      mtxt(c, String(i + 1), bx + bw / 2, top + 34, 13, i === 0 ? CYAN : "#ddd", "center");
+      if (S.assist && lab.startsWith("EGT")) { c.fillStyle = CYAN; c.fillRect(bx, top + 5, bw - 6, 3); } }
+    mtxt(c, lab + " °F", 5, top + 48, 15, "#ddd");
+    mtxt(c, String(q(val)), 115, top + 48, 19, val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "right");
+    return top + 52;
   };
   y = barPanel("CHT", e.cht, y + 2);
   barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, y);
@@ -968,14 +997,15 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
     c.closePath(); c.fill(); }
   c.fillStyle = "#222"; c.beginPath(); c.arc(cx, cy, 8, 0, 7); c.fill();
   mtxt(c, label, cx, cy + r * 0.38, r > 60 ? 15 : 12, "#ddd", "center");
-  const vs = value === null || value === undefined ? "—" : fmt(value);
+  const vs = value === null || value === undefined ? (perspAirframe === "SR22" ? "?" : "—") : fmt(value);
   if (vs !== "") mtxt(c, vs, cx, cy + r * 0.66, r > 60 ? 26 : 19, "#fff", "center");
 }
 function drawEnginePage(c) {
   const af = PERSP.airframes[perspAirframe], e = af.eis;
   prect(c, 0, 43, 840, 526, "#000");
-  if (!e) { mtxt(c, "ENGINE — SR22 EIS not captured (placeholder)", 420, 280, 20, "#fa8", "center"); return; }
-  const q = v => v === null || v === undefined ? "—" : v;
+  const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
+  if (perspAirframe === "SR22")
+    mtxt(c, "SR22: structure manual-proven; ? = unknown demo value, not captured", 420, 56, 14, "#fa8", "center");
   const cy = 130, r = 66;
   nGauge(c, 80, cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
   nGauge(c, 250, cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
@@ -995,8 +1025,10 @@ function drawEnginePage(c) {
     axis.forEach(v => mtxt(c, String(v), x0 + 6, 368 - (v - lo) / (hi - lo) * 112, 14, "#bbb", "right"));
     for (let i = 0; i < af.cyl; i++) {
       const bx = x0 + 34 + i * 40, frac = val === null ? 0 : (val - lo) / (hi - lo);
-      prect(c, bx + 3, 368 - 112 * frac, 18, 112 * frac, "#00ff00");
-      mtxt(c, String(q(val)), bx + 12, 368 - 112 * frac - 30 - (i % 2) * 18, 15, "#fff", "center");
+      if (val !== null) prect(c, bx + 3, 368 - 112 * frac, 18, 112 * frac, "#00ff00");
+      else prect(c, bx + 3, 368 - 112, 18, 112, "#101010", "#333");
+      mtxt(c, String(q(val)), bx + 12, 368 - 112 * frac - 30 - (i % 2) * 18, 15,
+           val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "center");
       pline(c, [[bx + 12, 368 - 112 * frac - 18 - (i % 2) * 18], [bx + 12, 368 - 112 * frac]], "#888", 1, [3, 3]);
       mtxt(c, String(i + 1), bx + 12, 378, 14, "#ddd", "center");
       if (S.assist && lab !== "CHT") { c.fillStyle = CYAN; c.fillRect(bx, 368 - 112 * frac - 4, 24, 3); } }
@@ -1007,26 +1039,32 @@ function drawEnginePage(c) {
   nPanel(c, 578, 217, 828, 332, "Electrical");
   mtxt(c, "Current (A)", 648, 238, 16, "#fff", "center");
   mtxt(c, "Bus Volts (V)", 762, 238, 16, "#fff", "center");
-  [["Alt1","+110"],["Alt2","+110"],["Batt1",q(e.batt)],["Ess",q(e.ess)],["M1","32.0"],["M2","32.0"]]
+  [["Alt1",q(e.alt1)],["Alt2",q(e.alt2)],["Batt1",q(e.batt)],["Ess",q(e.ess)],
+   ["M1",e.m1===null?q(null):e.m1.toFixed(1)],["M2",e.m2===null?q(null):e.m2.toFixed(1)]]
     .forEach(([lab, val], i) => { const bx = 592 + i * 40;
       mtxt(c, lab, bx + 11, 256, 14, "#ddd", "center");
       prect(c, bx + 3, 266, 16, 42, "#101010", "#555");
-      prect(c, bx + 3, 266 + 42 * 0.18, 16, 42 * 0.82, i < 3 ? "#00ff00" : "#d8d832");
-      c.fillStyle = "#fff"; c.beginPath();
-      c.moveTo(bx + 19, 274); c.lineTo(bx + 27, 269); c.lineTo(bx + 27, 279); c.closePath(); c.fill();
+      if (val !== "?" && val !== "—") {
+        prect(c, bx + 3, 266 + 42 * 0.18, 16, 42 * 0.82, i < 3 ? "#00ff00" : "#d8d832");
+        c.fillStyle = "#fff"; c.beginPath();
+        c.moveTo(bx + 19, 274); c.lineTo(bx + 27, 269); c.lineTo(bx + 27, 279); c.closePath(); c.fill();
+      }
       mtxt(c, String(val), bx + 11, 320, 15, "#fff", "center"); });
   // Fuel x578-828 y342-462
   nPanel(c, 578, 342, 828, 462, "Fuel Qty        Fuel Calculation");
   [["L", 0.62], ["R", 0.58]].forEach(([lab, f], i) => { const bx = 592 + i * 38;
     prect(c, bx, 362, 18, 62, "#101010", "#555");
-    prect(c, bx, 362 + 62 * (1 - f), 18, 62 * f, "#00ff00");
+    if (e.used !== null) prect(c, bx, 362 + 62 * (1 - f), 18, 62 * f, "#00ff00");
     mtxt(c, lab, bx + 9, 436, 15, "#fff", "center"); });
-  [25, 20, 15, 10, 5, 0].forEach(v => mtxt(c, String(v), 621, 362 + 62 * (1 - v / 28), 10, "#bbb", "center"));
+  (af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0])
+    .forEach(v => mtxt(c, String(v), 621, 362 + 62 * (1 - v / (af.fuelScaleMax * 1.12)), 10, "#bbb", "center"));
   mtxt(c, "GAL", 612, 454, 13, "#bbb", "center");
   const used = e.used;
-  [["Used", used === null ? "—" : used.toFixed(1) + " GAL"],
-   ["Rem", af.fuelGal === null || used === null ? "—" : (af.fuelGal - used).toFixed(1) + " GAL"],
-   ["Time Rem", "4+50 (H+MM)"], ["Range", "0 NM"], ["Econ", "0.0 NMPG"]]
+  [["Used", used === null ? q(null) : used.toFixed(1) + " GAL"],
+   ["Rem", af.fuelGal === null || used === null ? q(null) : (af.fuelGal - used).toFixed(1) + " GAL"],
+   ["Time Rem", perspAirframe === "SR22" ? "?" : "4+50 (H+MM)"],
+   ["Range", perspAirframe === "SR22" ? "?" : "0 NM"],
+   ["Econ", perspAirframe === "SR22" ? "?" : "0.0 NMPG"]]
     .forEach(([lab, val], i) => { const y = 362 + i * 22;
       mtxt(c, lab, 664, y, 16, "#ddd"); mtxt(c, val, 820, y, 16, "#fff", "right"); });
   // Anti-Ice x14-262 y398-545, Oxygen x274-430, Air Data x578-828 y472-545
@@ -1035,18 +1073,19 @@ function drawEnginePage(c) {
     prect(c, bx, 418, 20, 20, "#000", "#aaa");
     mtxt(c, lab, bx + 10, 428, 15, "#fff", "center");
     prect(c, bx + 2, 448, 16, 54, "#101010", "#555");
-    prect(c, bx + 2, 448 + 54 * 0.35, 16, 54 * 0.65, "#00ff00");
-    mtxt(c, "2.6", bx + 10, 528, 17, "#fff", "center"); });
+    if (e.tks !== null) prect(c, bx + 2, 448 + 54 * 0.35, 16, 54 * 0.65, "#00ff00");
+    mtxt(c, String(q(e.tks)), bx + 10, 528, 17, e.tks === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "center"); });
   mtxt(c, "GAL", 70, 528, 12, "#bbb", "center");
   [4, 3, 2, 1, 0].forEach(v => mtxt(c, String(v), 72, 448 + 54 * (1 - v / 4.5), 11, "#bbb", "center"));
   mtxt(c, "Time Rem (H+MM)", 140, 428, 13, "#bbb");
-  [["Max","0+25"],["High","0+51"],["Norm","1+43"],["Range","0 NM"]]
+  (perspAirframe === "SR22" ? [["Max","?"],["High","?"],["Norm","?"],["Range","?"]]
+    : [["Max","0+25"],["High","0+51"],["Norm","1+43"],["Range","0 NM"]])
     .forEach(([lab, val], i) => { const y = 452 + i * 22;
       if (lab === "Norm") prect(c, 138, y - 11, 116, 22, "#000", CYAN);
       mtxt(c, lab, 142, y, 15, "#ddd"); mtxt(c, val, 250, y, 15, "#fff", "right"); });
   nPanel(c, 274, 398, 430, 545, "Oxygen");
   nGauge(c, 352, 472, 52, "Oxy PSI x100",
-         (e.o2 !== undefined && e.o2 !== null ? e.o2 : 1750) / 100, 0, 20,
+         e.o2 === null || e.o2 === undefined ? null : e.o2 / 100, 0, 20,
          [0, 4, 8, 12, 16, 20], v => Math.round(v * 100));
   nPanel(c, 578, 472, 828, 545, "Air Data");
   mtxt(c, "Density Alt  _____ FT", 703, 500, 16, "#ddd", "center");
@@ -1469,7 +1508,8 @@ if (typeof document !== "undefined") {
       b.addEventListener("click", () => {
         perspSetAirframe(b.dataset.airframe);
         setStatus("Airframe " + perspAirframe + (PERSP.airframes[perspAirframe].captured ?
-          " (EIS/softkeys from oracle capture)" : " (not captured — EIS placeholder)"));
+          " (EIS/softkeys from oracle capture)" :
+          " (not captured — manual structure, ? = unknown values)"));
       }));
     document.querySelectorAll("[data-soft]").forEach(b =>
       b.addEventListener("click", () => {

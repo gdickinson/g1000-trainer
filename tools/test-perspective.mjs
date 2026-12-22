@@ -19,7 +19,16 @@ A(PERSP.mfdRows["Engine"][1] === "Anti-Ice" && PERSP.mfdRows["Engine"][5] === "A
   !JSON.stringify(PERSP.mfdRows).includes("Lean"), "EIS Engine row, no Lean/System invented");
 A(PERSP.airframes.SR20.eis.pwr === 67 && PERSP.airframes.SR20.fuelGal === 56 &&
   PERSP.airframes.SR22T.fuelGal === 92 && PERSP.airframes.SR22T.eis.egt === 1550, "EIS captured values");
-A(PERSP.airframes.SR22.captured === false && PERSP.airframes.SR22.eis === null, "SR22 placeholder, not invented");
+A(PERSP.airframes.SR22.captured === false && PERSP.airframes.SR22.cyl === 6 &&
+  PERSP.airframes.SR22.tit === false && PERSP.airframes.SR22.fuelScaleMax === 40 &&
+  PERSP.airframes.SR22.ffBand === "black-rop-lop" && PERSP.airframes.SR22.v === null &&
+  PERSP.airframes.SR22.eis.pwr === null && PERSP.airframes.SR22.eis.egt === null,
+  "SR22 manual config 6bar/noTIT/F40/black band, V+demo unknown");
+A(PERSP.airframes.SR22T.tit === true && PERSP.airframes.SR22T.fuelScaleMax === 40 &&
+  PERSP.airframes.SR22T.ffBand === "cyan-lop" && PERSP.airframes.SR22T.eis.ess === 27.0 &&
+  PERSP.airframes.SR22T.eis.m1 === 32.0 && PERSP.airframes.SR22T.eis.tks === 2.6 &&
+  PERSP.airframes.SR22T.eis.o2 === 1750 && PERSP.airframes.SR20.fuelScaleMax === 25,
+  "SR22T complete (TIT/F40/cyan/Ess27/M32/TKS2.6/O2 1750), SR20 F/25");
 A(PERSP.gmcKeys.includes("LVL") && PERSP.gmcKeys.includes("VNV") && !PERSP.gmcKeys.includes("VNAV"), "GMC LVL+VNV");
 A(PERSP.gcuAlpha.includes("Q") && PERSP.gcuAlpha.includes("BKSP") && PERSP.gcuKeys.includes("EMERG"), "GCU QWERTY+EMERG");
 // State machine
@@ -37,6 +46,8 @@ P.perspBezelKey("PFD MENU"); A(S.popup === "setup", "MENU PFD Setup");
 P.perspBezelKey("PFD MENU"); A(S.popup === "demo", "MENU again Demo POS/VEL");
 P.perspSetAirframe("SR22T"); P.perspPressPFD(0);
 A(S.pfdRow === "engineT" && P.pfdRowLabels()[1] === "System", "SR22T Engine/System sublevel");
+P.perspSetAirframe("SR22"); P.perspPressPFD(0);
+A(S.pfdRow === "engineT" && /inferred candidate/.test(S.status), "SR22 Engine row inferred candidate, labelled");
 P.perspSetAirframe("SR20");
 P.perspPressMFD(0); A(S.mfdGroup === "EIS" && S.mfdPage === "Engine", "MFD Engine softkey -> EIS page");
 P.perspPressMFD(1); A(S.mfdRow === "Anti-Ice", "Anti-Ice sublevel");

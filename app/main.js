@@ -1,5 +1,12 @@
 "use strict";
 const unitsHost=document.getElementById("units");
+// Belt-and-braces with the CSS user-select:none on #stage/#units:
+// some browsers still start a selection/drag from bezel labels or
+// keys, which then hijacks knob drag/scrolling. Kill both events
+// in the bezel region only (page prose stays selectable).
+if(unitsHost&&unitsHost.addEventListener)
+ for(const ev of ["selectstart","dragstart"])
+  unitsHost.addEventListener(ev,e=>{ if(e&&e.preventDefault)e.preventDefault(); });
 ["pfdUnit","mfdUnit"].forEach(id=>{const s=document.createElement("section");s.id=id;unitsHost.appendChild(s);});
 const pctx=buildUnit("pfdUnit",true), mctx=buildUnit("mfdUnit",false);
 const selAcft=document.getElementById("selAcft"); if(selAcft)selAcft.onchange=()=>{setAircraft(selAcft.value);};

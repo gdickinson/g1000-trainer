@@ -2,6 +2,13 @@
 header{padding:8px 12px;background:#181818;display:flex;gap:10px;align-items:center;flex-wrap:wrap}header b{color:#fff}
 header button,.hbtn{background:#2a2a2a;color:#eee;border:1px solid #555;padding:6px 10px;cursor:pointer;font-size:12px}
 #units{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;padding:12px}
+/* Bezel is a control surface, not text: a stray selection highlight
+   (drag starting on labels/keys/background) breaks knob drag and
+   scrolling until tapped away. No selection/callout anywhere in the
+   stage; page prose outside #units stays selectable. */
+#stage,#units,#units *{-webkit-user-select:none;user-select:none;
+ -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#units ::selection{background:transparent}
 /* Bezel measured from Guy's RealSimGear photo (Dec 20 2026), basically
    true to life: aperture 524x394 of 800x541 photo, scale 1.954 to
    1024x768 -> unit 1446x946, aperture (211,59), columns 211px.

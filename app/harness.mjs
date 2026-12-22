@@ -1064,6 +1064,14 @@ console.log("ALL PASS (NRST/TMR)");
  A(Math.abs(api.fsScale(1920,1080,"both")-1920/2910)<1e-9,"fs both wide-monitor width-bound");
  A(Math.abs(api.fsScale(1920,1080,"pfd")-1080/946)<1e-9,"fs single height-bound");
  A(api.fsScale(800,600,"mfd")>api.fsScale(800,600,"both"),"fs single larger than both");
+ // Bezel selection guard: CSS + selectstart/dragstart preventDefault
+ {const css=fs.readFileSync("app/style.css","utf8");
+  A(/#stage,#units,#units \*\{-webkit-user-select:none;user-select:none;/.test(css)&&
+    css.includes("-webkit-touch-callout:none"),"bezel CSS user-select/touch-callout none");
+  for(const ev of ["selectstart","dragstart"]){
+   let prevented=0; const ls=(byId.units._listeners[ev]||[]);
+   for(const f of ls)f({preventDefault(){prevented++;}});
+   A(ls.length>=1&&prevented===ls.length,"bezel "+ev+" preventDefault ("+ls.length+")"); }}
  // Circular knob drag end-to-end: HDG knob, finger circles clockwise
  const ck=findKnob("pfdUnit","HDG");
  ck.getBoundingClientRect=()=>({left:0,top:0,width:86,height:86});

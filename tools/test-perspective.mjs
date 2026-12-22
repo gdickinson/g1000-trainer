@@ -335,4 +335,17 @@ P.perspSetMFD("Aux", "XM Radio"); P.perspPressMFD(4);
 A(S.pageOpts["XM Radio:Channel"] === true && /candidate/.test(S.status),
   "XM Channel candidate softkey toggles, labelled");
 P.perspSetMFD("Map", "Navigation Map");
+// Slice 20 Map/WPT/NRST/FPL candidate pages
+for (const [grp, pg] of [["Map","Traffic Map"],["Map","Stormscope"],
+    ["Map","Weather Data Link"],["Map","TAWS-B"],["Map","IFR/VFR Charts"],
+    ["WPT","VOR Info"],["WPT","User Waypoint"],["NRST","Nearest VOR"],
+    ["NRST","Nearest Frequencies"],["FPL","Standby Flight Plan"],
+    ["FPL","Flight Plan Catalog"]]) {
+  A(PERSP.mfdPages[grp].includes(pg) && !!P.PAGE_DEFS[pg] &&
+    P.perspSetMFD(grp, pg) && P.mfdRowLabels().length === 12,
+    "candidate page " + grp + "/" + pg);
+}
+P.perspSetMFD("WPT", "Airport Info"); P.perspPressMFD(6);
+A(/candidate/.test(S.status), "Airport DP subpage candidate-labelled");
+P.perspSetMFD("Map", "Navigation Map");
 console.log("ALL PASS (perspective)");

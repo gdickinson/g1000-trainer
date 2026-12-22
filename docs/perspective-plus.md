@@ -423,3 +423,13 @@ from Pilot's Guide 190-02183-03 (manual inventory §§7,10),
 layout/values/softkey positions uncaptured and labelled
 CANDIDATE on-page and in status text. Softkeys toggle candidate
 options. Local only, no push.
+
+## Slice 20 Map/WPT/NRST/FPL candidate pages (Dec 22, 2026)
+Traffic Map (live demo traffic, range rings), Stormscope,
+Weather Data Link, TAWS-B and IFR/VFR Charts map-family pages
+over the original map base; WPT Intersection/VOR/NDB/User
+Waypoint, NRST Intersections/NDB/VOR/User/Frequencies/
+Airspaces, FPL Standby/Catalog candidate pages; Airport Info
+Chart/Info/DP/STAR/APR/WX subkeys candidate-labelled. Labels
+from manual §§5-6,10/Table 1-5; layout/values uncaptured,
+labelled CANDIDATE on-page. Local only, no push.

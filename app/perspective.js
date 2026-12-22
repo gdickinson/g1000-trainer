@@ -121,13 +121,13 @@ const PERSP = {
   mfdPages: {
     Map: ["Navigation Map","IFR/VFR Charts","Traffic Map","Stormscope",
           "Weather Data Link","TAWS-B"],
-    WPT: ["Airport Info"],
+    WPT: ["Airport Info","Intersection Info","VOR Info","NDB Info","User Waypoint"],
     Aux: ["Weight and Balance","Trip Planning","Utility","GPS Status",
           "System Status","XM Radio","System Setup","Video","ADS-B Status",
           "Connext Setup","Databases"],
-    FPL: ["Active Flight Plan"],
+    FPL: ["Active Flight Plan","Standby Flight Plan","Flight Plan Catalog"],
     CHKLST: ["Checklist"],
-    NRST: ["Nearest Airports"],
+    NRST: ["Nearest Airports","Nearest Intersections","Nearest NDB","Nearest VOR","Nearest User WPTS","Nearest Frequencies","Nearest Airspaces"],
     EIS: ["Engine"],
   },
   // MFD softkey rows verbatim per captured page; uncaptured pages get a
@@ -602,6 +602,9 @@ function perspPressMFD(i) {
   } else if (label === "Engine") perspSetMFD("EIS", "Engine");
   else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
   else if (label === "Charts") perspSetMFD("Map", "IFR/VFR Charts");
+  else if (S.mfdPage === "Airport Info" &&
+           ["Chart","Info","1","DP","STAR","APR","WX"].includes(label))
+    setStatus("Airport " + label + " subpage — candidate, not captured (manual pp173-192).");
   else if (S.mfdPage === "Engine" && label === "Anti-Ice") S.mfdRow = "Anti-Ice";
   else if (S.mfdPage === "Engine" && label === "Assist") S.assist = !S.assist;
   else if (S.mfdPage === "Engine" && label === "Fuel-W&B") S.mfdRow = "Initial Usable Fuel";
@@ -2077,6 +2080,95 @@ function drawCandidatePage(c, def) {
   mtxt(c, "CANDIDATE layout/values — " + def.src + "; not captured",
        481, 545, 13, "#fa8", "center");
 }
+// Slice 20 candidate pages: Map/WPT/NRST/FPL (manual §§5-6,10).
+Object.assign(PAGE_DEFS, {
+  "IFR/VFR Charts": { src: "manual pp426-441", row: ["Engine","","CHRT Opt","SYNC","Info","DP","STAR","APR","NOTAM","","Full SCN","Checklist"],
+    panels: [["Chart", ["KIXD Airport Diagram", "ChartView / FliteCharts", "Split-screen candidate"]],
+             ["Chart Options", ["Day/Night|Day", "Sync|Off"]]] },
+  "Traffic Map": { src: "manual pp363-386", row: ["Engine","","TAS STBY","Test","ALT Mode","ADS-B","Motion","SURF","","","","Checklist"],
+    panels: [["Traffic", ["TAS|OPER (candidate)", "ADS-B|On", "Targets|3 (demo)"]],
+             ["Display", ["ALT Mode|Normal", "Motion|Relative", "Range|7.5 NM"]]] },
+  "Stormscope": { src: "manual §6.2", row: ["Engine","","Clear","Strike","Cell","","","","","","","Checklist"],
+    panels: [["Stormscope", ["Mode|Strike (candidate)", "Range|25 NM", "Strikes|none (demo)"]]] },
+  "Weather Data Link": { src: "manual pp286-291", row: ["Engine","","NEXRAD","METAR","Legend","More WX","","","","","","Checklist"],
+    panels: [["Weather Products", ["NEXRAD|----", "METAR|KIXD ----", "SIG/AIR|none", "FIS-B|N/A (capture)"]],
+             ["Source", ["XM / CNXT / FIS-B", "by fit (candidate)"]]] },
+  "TAWS-B": { src: "manual pp340-358", row: ["Engine","","Inhibit","","","","","","","","","Checklist"],
+    panels: [["Terrain", ["TAWS-B|candidate fit", "FLTA|armed", "Relative terrain legend", "green/yellow/red bands"]]] },
+  "Intersection Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Intersection", ["ID|DESOT (candidate)", "Lat/Lon|----", "Nearest VOR|----"]]] },
+  "VOR Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","LD APR","","Checklist"],
+    panels: [["VOR", ["ID|----", "Freq|----", "Mag Var|----"]]] },
+  "NDB Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
+    panels: [["NDB", ["ID|----", "Freq|----"]]] },
+  "User Waypoint": { src: "manual Table 1-5", row: ["Engine","","Map Opt","New","Edit","Delete","","","","","","Checklist"],
+    panels: [["User Waypoints", ["None stored (candidate)", "GCU entry to create"]]] },
+  "Nearest Intersections": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest Intersections", ["DESOT|---- NM", "AYOBU|---- NM", "candidate list"]]] },
+  "Nearest NDB": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
+    panels: [["Nearest NDB", ["---- | ---- NM"]]] },
+  "Nearest VOR": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","LD APR","","Checklist"],
+    panels: [["Nearest VOR", ["---- | ---- NM"]]] },
+  "Nearest User WPTS": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest User WPTS", ["None stored (candidate)"]]] },
+  "Nearest Frequencies": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
+    panels: [["Nearest Frequencies", ["KIXD ASOS|135.325", "KIXD TOWER|133.000", "auto-tune candidate"]]] },
+  "Nearest Airspaces": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest Airspaces", ["Kansas City Class B", "candidate list"]]] },
+  "Standby Flight Plan": { src: "manual pp198-225", row: ["Engine","","Map Opt","New WPT","View","","","","","ACT Leg","Charts","Checklist"],
+    panels: [["Standby Flight Plan", ["KIXD / ------", "Activate via candidate softkey"]]] },
+  "Flight Plan Catalog": { src: "manual pp225-233", row: ["Engine","","New","Store","Preview","Activate","Delete","","","","","Checklist"],
+    panels: [["Stored Flight Plans", ["None stored (candidate)"]]] },
+});
+function drawMapPage(c, kind) {
+  // Map-family candidate pages over the original map base.
+  mapBase(c, 122, 840, [["DESOT",0.36,62],["AYOBU",0.66,66],["OGUCO",0.30,118],
+    ["LENEXA",0.74,205],["OLATH",0.60,292],["KOJC",0.72,322],["KIXD",0.52,398]]);
+  mapChrome(c, 122, kind === "TAWS-B");
+  rangeArc(c, 470, 400, 150);
+  if (kind === "Traffic Map") {
+    c.strokeStyle = "#fff"; c.setLineDash([4, 4]);
+    [60, 120, 180].forEach(r => { c.beginPath(); c.arc(470, 400, r, 0, 7); c.stroke(); });
+    c.setLineDash([]);
+    S.sim.traffic.forEach(t => {
+      const tx = 470 + t.dx / S.sim.rangeNm * 150, ty = 400 - t.dy / S.sim.rangeNm * 150;
+      c.fillStyle = "#fff"; c.beginPath();
+      c.moveTo(tx, ty - 10); c.lineTo(tx + 9, ty + 8); c.lineTo(tx - 9, ty + 8);
+      c.closePath(); c.fill();
+      mtxt(c, String(Math.round((t.alt - S.sim.alt) / 100)), tx + 14, ty, 13, "#fff");
+    });
+  } else if (kind === "Stormscope") {
+    c.strokeStyle = "#0ff"; [50, 100, 150, 200].forEach(r => {
+      c.beginPath(); c.arc(470, 400, r, Math.PI, 2 * Math.PI); c.stroke(); });
+    mtxt(c, "STRMSCP 25NM (candidate)", 470, 150, 15, "#0ff", "center");
+  } else if (kind === "Weather Data Link") {
+    c.fillStyle = "rgba(30,160,60,.45)";
+    c.beginPath(); c.ellipse(560, 240, 170, 80, 0.4, 0, 7); c.fill();
+    c.fillStyle = "rgba(230,200,40,.45)";
+    c.beginPath(); c.ellipse(610, 220, 90, 45, 0.4, 0, 7); c.fill();
+    mtxt(c, "NEXRAD (candidate depiction)", 560, 150, 15, "#fff", "center");
+    cellBox(c, 720, 50);
+  } else if (kind === "TAWS-B") {
+    c.fillStyle = "rgba(200,40,30,.35)";
+    c.beginPath(); c.ellipse(640, 200, 130, 70, 0.3, 0, 7); c.fill();
+    c.fillStyle = "rgba(230,200,40,.35)";
+    c.beginPath(); c.ellipse(600, 260, 180, 90, 0.3, 0, 7); c.fill();
+    mtxt(c, "REL TERRAIN (candidate)", 600, 130, 15, "#fff", "center");
+  } else if (kind === "IFR/VFR Charts") {
+    prect(c, 300, 90, 380, 420, "#e8e4d8", "#888");
+    mtxt(c, "KIXD", 490, 130, 24, "#222", "center");
+    mtxt(c, "AIRPORT DIAGRAM", 490, 156, 15, "#444", "center");
+    pline(c, [[470, 190], [455, 470]], "#666", 26);
+    pline(c, [[360, 430], [620, 250]], "#666", 22);
+    mtxt(c, "18", 474, 205, 16, "#fff", "center");
+    mtxt(c, "36", 452, 455, 16, "#fff", "center");
+    mtxt(c, "candidate chart depiction — no chart data", 490, 492, 13, "#a60", "center");
+  }
+  c.save(); c.translate(470, 400); c.rotate(S.sim.hdg * Math.PI / 180);
+  ownship(c, 0, 0, 19); c.restore();
+  mtxt(c, "CANDIDATE — " + PAGE_DEFS[kind].src + "; not captured",
+       481, 545, 13, "#fa8", "center");
+}
 function drawMFD(c) {
   const title = S.mfdRow || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
@@ -2097,6 +2189,8 @@ function drawMFD(c) {
     else if (!S.mfdRow && S.mfdPage === "Active Flight Plan") drawFPL(c);
     else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
     else if (!S.mfdRow && S.mfdPage === "Nearest Airports") drawNRST(c);
+    else if (!S.mfdRow && ["Traffic Map","Stormscope","Weather Data Link","TAWS-B","IFR/VFR Charts"].includes(S.mfdPage))
+      drawMapPage(c, S.mfdPage);
     else if (!S.mfdRow && PAGE_DEFS[S.mfdPage]) drawCandidatePage(c, PAGE_DEFS[S.mfdPage]);
     else {
       mtxt(c, title.toUpperCase(), 480, 240, 22, "#fff", "center");

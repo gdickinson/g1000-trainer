@@ -659,8 +659,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
       ["Aux", "Connext Setup", 2, "Pair"], ["Aux", "Databases", 3, "Details"],
       ["Map", "Weather Data Link", 9, "More WX"], ["Map", "Traffic Map", 4, "ALT Mode"],
       ["Map", "Stormscope", 4, "Cell"], ["Map", "TAWS-B", 2, "Inhibit"],
-      ["WPT", "VOR Info", 3, "FREQ"], ["NRST", "Nearest Frequencies", 3, "FREQ"],
-      ["FPL", "Flight Plan Catalog", 4, "Preview"]]) {
+      ["WPT", "VOR Info", 3, "FREQ"], ["NRST", "Nearest Frequencies", 3, "FREQ"]]) {
     P.perspSetMFD(grp, pg); P.perspPressMFD(idx);
     A(S.pageSub[pg] === sub && /candidate/.test(S.status),
       "slice25 sublevel " + pg + ">" + sub);
@@ -742,5 +741,86 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   // Restore captured ground state for any later harness use.
   S.sim = P.SIM0(); S.wptSel = null; S.detail = "All";
   P.perspSetMFD("Map", "Navigation Map");
+}
+// ---- Slice 27 FPL/PROC editing ----
+{
+  P.perspGoDataArea();
+  S.nav.active = []; S.nav.standby = []; S.nav.catalog = [];
+  A(P.perspFplAdd("KCDW") && P.perspFplAdd("SAX") &&
+    P.perspFplAdd("KMMU") && S.nav.active.join() === "KCDW,SAX,KMMU",
+    "slice27 FPL add legs");
+  const legs = P.fplLegStats(S.nav.active);
+  A(legs[1].dtk !== null && legs[1].dis > 5 && legs[2].cum > legs[1].cum,
+    "slice27 leg DTK/DIS/cumulative real");
+  S.nav.cursor = 1; A(P.perspFplMove(1) &&
+    S.nav.active.join() === "KCDW,KMMU,SAX", "slice27 FPL move leg");
+  P.perspFplMove(-1);
+  A(P.perspFplDelete("active", 2) && S.nav.active.length === 2,
+    "slice27 FPL delete leg");
+  // GCU QWERTY add + DTO with match completion
+  P.perspSetMFD("FPL", "Active Flight Plan"); P.perspPressMFD(3);
+  A(S.sim.entryKind === "fpl-add", "slice27 New WPT GCU entry");
+  "KTE".split("").forEach(k => P.perspPressGCU(k));
+  P.perspPressGCU("ENT");
+  A(S.nav.active.includes("KTEB"), "slice27 GCU entry match-completes KTEB");
+  P.perspPressGCU("Direct-to");
+  "KHP".split("").forEach(k => P.perspPressGCU(k));
+  P.perspPressGCU("ENT");
+  A(S.sim.dto === "KHPN" && P.navGuidance().dest === "KHPN",
+    "slice27 DTO real guidance to KHPN");
+  P.perspDtoCancel(); A(S.sim.dto === null, "slice27 DTO cancel");
+  // Standby + catalog
+  P.perspFplAdd("KEWR", "standby"); P.perspFplAdd("KJFK", "standby");
+  A(P.perspActivateStandby() && S.nav.active[0] === "KEWR",
+    "slice27 standby activate swaps");
+  A(P.perspCatalogStore("NYC") && S.nav.catalog[0].legs[1] === "KJFK",
+    "slice27 catalog store");
+  S.nav.active = ["KCDW"];
+  A(P.perspCatalogActivate(0) && S.nav.active.join() === "KEWR,KJFK",
+    "slice27 catalog activate");
+  A(P.perspCatalogDelete(0) && !S.nav.catalog.length,
+    "slice27 catalog delete");
+  // VNV profile maths
+  S.nav.active = ["KCDW", "KTEB"]; S.nav.activeLeg = 1;
+  const vc = P.perspVnvSet("KTEB", 2000, 0, 3.0);
+  A(vc && vc.todDis > 0 && vc.vsReq < 0 && vc.dis > 0,
+    "slice27 VNV TOD/VS-req computed");
+  // PROC approach load with transition + missed + activate/remove
+  const pw = P.perspProcOpen("APR", "KCDW");
+  A(pw && P.perspProcs("KCDW", "APR").length >= 3 && S.popup === "proc",
+    "slice27 PROC window CIFP approaches");
+  P.perspPressGCU("ENT"); // -> transition stage
+  A(S.procWin && S.procWin.stage === "trans",
+    "slice27 PROC transition stage");
+  P.perspPressGCU("ENT"); // load
+  A(S.nav.proc.APR && S.nav.active.includes("KCDW") &&
+    S.nav.proc.APR.missed.length > 0,
+    "slice27 approach loaded with missed legs: " +
+    S.nav.proc.APR.name);
+  A(P.perspProcActivate() && S.afcs.lat === "APR",
+    "slice27 approach activate");
+  A(P.perspMissed() && S.nav.missed, "slice27 missed approach");
+  A(P.perspProcRemove("APR") && !S.nav.proc.APR,
+    "slice27 procedure remove");
+  // ARR + DEP loading (CIFP STAR/SID where available)
+  const starApt = Object.keys(P.perspData().procs)
+    .find(a => P.perspProcs(a, "ARR").length);
+  P.perspProcOpen("ARR", starApt); P.perspProcLoad("VECTORS");
+  A(!!S.nav.proc.ARR, "slice27 STAR loaded " + starApt);
+  const sidApt = Object.keys(P.perspData().procs)
+    .find(a => P.perspProcs(a, "DEP").length);
+  P.perspProcOpen("DEP", sidApt); P.perspProcLoad("VECTORS");
+  A(!!S.nav.proc.DEP, "slice27 SID loaded " + sidApt);
+  // User waypoint + guidance sequencing helpers
+  const uw = P.perspNewUserWpt("USR99");
+  A(P.perspWpt("USR99") === uw, "slice27 user waypoint stored");
+  const g = P.navGuidance();
+  A(g && g.dtk >= 0 && g.dis > 0, "slice27 guidance DTK/DIS");
+  const html27 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html27.includes("Slice 27"), "slice27 page note");
+  S.sim = P.SIM0(); S.nav.active = []; S.nav.standby = [];
+  S.nav.catalog = []; S.nav.proc = { APR: null, ARR: null, DEP: null };
+  S.nav.vnv = { wpt: null, alt: null, offset: 0, fpa: 3.0, active: false };
+  S.userWpts = []; P.perspSetMFD("Map", "Navigation Map");
 }
 console.log("ALL PASS (perspective)");

@@ -302,8 +302,309 @@ const S = { // interaction state
   nav: { active: [], standby: [], catalog: [], activeLeg: 0,
          cursor: 0, proc: { APR: null, ARR: null, DEP: null },
          vnv: { wpt: null, alt: null, offset: 0, fpa: 3.0,
-                active: false }, atkOfs: 0 },
+                active: false }, atkOfs: 0, legAlt: {},
+         editTarget: "active", cursorOn: false, preview: null,
+         susp: false, missed: false, dtoFrom: null },
+  procWin: null,
 };
+
+// ---- Slice 27: FPL / PROC editing (real CIFP legs) ----
+// Active/standby/catalog flight plans over real FAA waypoints;
+// GCU QWERTY direct-to and waypoint entry with match list; PROC
+// approach/arrival/departure loading from CIFP (transitions,
+// missed legs); VNV profile; ATK OFS. Layouts candidate-labelled
+// (uncaptured); leg DTK/DIS/ETE and guidance are computed.
+function fplIds(target) {
+  return target === "standby" ? S.nav.standby : S.nav.active;
+}
+function fplLegStats(ids) {
+  const legs = []; let cum = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const w = perspWpt(ids[i]);
+    const prev = i > 0 ? perspWpt(ids[i - 1]) : null;
+    let dtk = null, dis = null;
+    if (w && prev) { dtk = Math.round(brgTo(prev, w));
+      dis = distNm(prev, w); cum += dis; }
+    else if (w && i === 0) {
+      dtk = Math.round(brgTo(S.sim, w)); dis = distNm(S.sim, w); }
+    legs.push({ id: ids[i], wpt: w, dtk, dis, cum,
+      alt: S.nav.legAlt[ids[i]] || null,
+      eteMin: dis !== null && S.sim.gs > 20 ? dis / S.sim.gs * 60 : null });
+  }
+  return legs;
+}
+function perspFplAdd(id, target, at) {
+  id = (id || "").toUpperCase().trim();
+  if (!id) return false;
+  const ids = fplIds(target || S.nav.editTarget);
+  const idx = at === undefined ? ids.length : clamp(at, 0, ids.length);
+  ids.splice(idx, 0, id);
+  S.nav.cursor = idx;
+  setStatus("FPL " + (target || S.nav.editTarget) + ": added " + id +
+    (perspWpt(id) ? "" : " (not in FAA subset — candidate leg)") + ".");
+  perspRender(); return true;
+}
+function perspFplDelete(target, at) {
+  const ids = fplIds(target || S.nav.editTarget);
+  const idx = at === undefined ? S.nav.cursor : at;
+  if (idx < 0 || idx >= ids.length) return false;
+  const [gone] = ids.splice(idx, 1);
+  S.nav.cursor = clamp(S.nav.cursor, 0, Math.max(0, ids.length - 1));
+  if ((target || S.nav.editTarget) === "active")
+    S.nav.activeLeg = clamp(S.nav.activeLeg, 0,
+      Math.max(0, ids.length - 1));
+  setStatus("FPL: deleted " + gone + ".");
+  perspRender(); return true;
+}
+function perspFplMove(dir, target) {
+  const ids = fplIds(target || S.nav.editTarget);
+  const i = S.nav.cursor, j = i + dir;
+  if (i < 0 || j < 0 || i >= ids.length || j >= ids.length) return false;
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  S.nav.cursor = j;
+  setStatus("FPL: moved " + ids[j] + " to position " + (j + 1) + ".");
+  perspRender(); return true;
+}
+function perspActivateLeg(i) {
+  const ids = S.nav.active;
+  if (!ids.length) return false;
+  S.nav.activeLeg = clamp(i === undefined ? S.nav.cursor : i,
+    0, ids.length - 1);
+  S.sim.dto = null; S.nav.susp = false;
+  navGuidance(true);
+  setStatus("Active leg -> " + ids[S.nav.activeLeg] + ".");
+  perspRender(); return true;
+}
+function perspActivateStandby() {
+  if (!S.nav.standby.length) { setStatus("Standby FPL empty."); return false; }
+  [S.nav.active, S.nav.standby] = [S.nav.standby, S.nav.active];
+  S.nav.activeLeg = 0; S.nav.editTarget = "active";
+  navGuidance(true);
+  setStatus("Standby flight plan activated.");
+  perspRender(); return true;
+}
+function perspCatalogStore(name) {
+  const ids = S.nav.active.length ? S.nav.active : S.nav.standby;
+  if (!ids.length) { setStatus("No flight plan to store."); return false; }
+  name = (name || "").toUpperCase().trim() ||
+    (ids[0] + "-" + ids[ids.length - 1]);
+  const ex = S.nav.catalog.findIndex(e => e.name === name);
+  const entry = { name, legs: ids.slice() };
+  if (ex >= 0) S.nav.catalog[ex] = entry; else S.nav.catalog.push(entry);
+  setStatus("Catalog stored " + name + " (" + ids.length + " legs).");
+  perspRender(); return true;
+}
+function perspCatalogActivate(i) {
+  const e = S.nav.catalog[i === undefined ? S.nav.cursor : i];
+  if (!e) return false;
+  S.nav.active = e.legs.slice(); S.nav.activeLeg = 0;
+  S.nav.preview = null; navGuidance(true);
+  setStatus("Catalog " + e.name + " activated.");
+  perspRender(); return true;
+}
+function perspCatalogDelete(i) {
+  const idx = i === undefined ? S.nav.cursor : i;
+  if (!S.nav.catalog[idx]) return false;
+  const [gone] = S.nav.catalog.splice(idx, 1);
+  S.nav.cursor = clamp(S.nav.cursor, 0,
+    Math.max(0, S.nav.catalog.length - 1));
+  setStatus("Catalog deleted " + gone.name + ".");
+  perspRender(); return true;
+}
+function perspDto(id) {
+  id = (id || "").toUpperCase().trim();
+  if (!id) return false;
+  const m = S.sim;
+  m.dto = id; m.entryKind = null; S.popup = null;
+  S.nav.dtoFrom = { lat: m.lat, lon: m.lon };
+  S.nav.susp = false;
+  const w = perspWpt(id);
+  if (w) { m.crs = Math.round(brgTo(m, w)); navGuidance(true); }
+  else { m.crs = Math.round(m.hdg); m.navXtk = 0; }
+  S.afcs.lat = S.afcs.lat || "NAV"; S.afcs.fd = true;
+  setStatus("Direct-to " + id + " active" +
+    (w ? " " + distNm(m, w).toFixed(1) + "NM" :
+     " (not in FAA subset — demo leg)") + ".");
+  perspRender(); return true;
+}
+function perspDtoCancel() {
+  S.sim.dto = null; S.nav.dtoFrom = null;
+  setStatus("Direct-to cancelled.");
+  perspRender(); return true;
+}
+// Guidance: desired course + cross-track from real leg geometry.
+// Returns {dest, dtk, dis, xtk, eteMin} or null.
+function navGuidance(force) {
+  const m = S.sim;
+  let from = null, to = null;
+  if (m.dto && perspWpt(m.dto)) {
+    from = S.nav.dtoFrom || { lat: m.lat, lon: m.lon };
+    to = perspWpt(m.dto);
+  } else if (S.nav.active.length && !S.nav.susp) {
+    const i = clamp(S.nav.activeLeg, 0, S.nav.active.length - 1);
+    to = perspWpt(S.nav.active[i]);
+    from = i > 0 ? perspWpt(S.nav.active[i - 1])
+      : { lat: m.lat, lon: m.lon };
+    if (!from) from = { lat: m.lat, lon: m.lon };
+  }
+  if (!to) return null;
+  const dtk = brgTo(from, to);
+  const dis = distNm(m, to);
+  // Cross-track: perpendicular distance from leg line (NM, +right).
+  const d13 = distNm(from, m) / 3440;
+  const th13 = brgTo(from, m) * Math.PI / 180;
+  const th12 = dtk * Math.PI / 180;
+  let xtk = Math.asin(clamp(Math.sin(d13) *
+    Math.sin(th13 - th12), -1, 1)) * 3440;
+  if (S.nav.atkOfs) xtk -= S.nav.atkOfs;
+  m.crs = Math.round(dtk);
+  m.navXtk = xtk;
+  return { dest: to.id, dtk: Math.round(dtk), dis, xtk,
+    eteMin: m.gs > 20 ? dis / m.gs * 60 : null };
+}
+function navSequence() {
+  // Sequence active leg when close to / abeam the destination.
+  const m = S.sim;
+  if (m.dto || S.nav.susp || !S.nav.active.length) return false;
+  const i = S.nav.activeLeg;
+  const to = perspWpt(S.nav.active[i]);
+  if (!to || i >= S.nav.active.length - 1) return false;
+  const dis = distNm(m, to);
+  const brg = brgTo(m, to);
+  const abeam = Math.abs(angDiff(brg, m.crs)) > 100;
+  if (dis < 0.6 || (dis < 2 && abeam)) {
+    S.nav.activeLeg = i + 1;
+    setStatus("Sequenced -> " + S.nav.active[S.nav.activeLeg] + ".");
+    return true;
+  }
+  return false;
+}
+// VNV profile: TOD distance / VS required / vertical deviation.
+function vnvCalc() {
+  const v = S.nav.vnv;
+  if (!v.wpt || v.alt === null || !perspWpt(v.wpt)) return null;
+  const w = perspWpt(v.wpt);
+  const dis = Math.max(0, distNm(S.sim, w) - (v.offset || 0));
+  const drop = S.sim.alt - v.alt;
+  const gradFtNm = Math.tan(v.fpa * Math.PI / 180) * 6076;
+  const todDis = gradFtNm > 0 ? drop / gradFtNm : null;
+  const vsReq = S.sim.gs > 20 ? -gradFtNm * S.sim.gs / 60 : null;
+  const profileAlt = v.alt + dis * gradFtNm;
+  const vdev = S.sim.alt - profileAlt;
+  const todMin = todDis !== null && S.sim.gs > 20
+    ? Math.max(0, (dis - todDis)) / S.sim.gs * 60 : null;
+  return { wpt: v.wpt, alt: v.alt, dis, todDis, vsReq, vdev,
+           todMin, fpa: v.fpa, active: v.active };
+}
+function perspVnvSet(wptId, alt, offset, fpa) {
+  const v = S.nav.vnv;
+  if (wptId) v.wpt = wptId.toUpperCase();
+  if (alt !== undefined && alt !== null) v.alt = alt;
+  if (offset !== undefined && offset !== null) v.offset = offset;
+  if (fpa) v.fpa = clamp(fpa, 0.5, 6);
+  v.active = true;
+  setStatus("VNV profile " + v.wpt + " " + v.alt + "FT FPA " +
+    v.fpa.toFixed(1) + "° (candidate layout).");
+  perspRender(); return vnvCalc();
+}
+// PROC window over CIFP procedures.
+function perspProcOpen(kind, apt) {
+  kind = kind || "APR";
+  apt = (apt || S.wptSel ||
+    S.nav.active[S.nav.active.length - 1] ||
+    (perspNearest("APT", 1)[0] || {}).id || "KCDW").toUpperCase();
+  S.procWin = { kind, apt, idx: 0, transIdx: 0, stage: "proc" };
+  S.popup = "proc";
+  const list = perspProcs(apt, kind);
+  setStatus("PROC " + kind + " " + apt + ": " + list.length +
+    " CIFP procedures — FMS scroll, ENT select (candidate window).");
+  perspRender(); return S.procWin;
+}
+function perspProcCycleKind() {
+  if (!S.procWin) return perspProcOpen("APR");
+  const kinds = ["APR", "ARR", "DEP"];
+  return perspProcOpen(
+    kinds[(kinds.indexOf(S.procWin.kind) + 1) % 3], S.procWin.apt);
+}
+function perspProcLoad(transName) {
+  const pw = S.procWin; if (!pw) return false;
+  const list = perspProcs(pw.apt, pw.kind);
+  const pr = list[pw.idx]; if (!pr) return false;
+  const trans = transName ||
+    (pr.trans && pr.trans[pw.transIdx]) || null;
+  let legs = pr.legs.slice();
+  if (trans && trans !== "VECTORS" && pr.transLegs &&
+      pr.transLegs[trans]) {
+    const tl = pr.transLegs[trans];
+    // Transition legs lead into the procedure legs; drop overlap.
+    legs = tl.concat(legs.filter(id => !tl.includes(id)));
+  }
+  if (pw.kind === "DEP") {
+    S.nav.active = legs.concat(
+      S.nav.active.filter(id => !legs.includes(id)));
+    S.nav.activeLeg = 0;
+  } else {
+    const base = S.nav.active.filter(id => !legs.includes(id) &&
+      id !== pw.apt);
+    S.nav.active = base.concat(legs);
+    if (pw.kind === "APR")
+      S.nav.activeLeg = Math.max(0, S.nav.active.length - legs.length);
+  }
+  S.nav.proc[pw.kind] = { apt: pw.apt, name: pr.name, trans,
+    rwy: pr.rwy, freq: pr.freq || null,
+    missed: (pr.missed || []).slice(), legs };
+  S.popup = null; S.procWin = null;
+  navGuidance(true);
+  setStatus("Loaded " + pw.kind + " " + pr.name +
+    (trans ? " via " + trans : "") + " (" + legs.length +
+    " legs, CIFP).");
+  perspRender(); return true;
+}
+function perspProcActivate() {
+  const apr = S.nav.proc.APR;
+  if (!apr) { setStatus("No approach loaded."); return false; }
+  const idx = S.nav.active.indexOf(apr.legs[apr.legs.length - 2] ||
+    apr.legs[0]);
+  S.nav.activeLeg = idx >= 0 ? idx : S.nav.active.length - 1;
+  S.nav.missed = false; S.nav.susp = false;
+  S.cdi = "GPS"; S.afcs.lat = "APR"; S.afcs.fd = true;
+  navGuidance(true);
+  setStatus("Approach active: " + apr.name + " (candidate).");
+  perspRender(); return true;
+}
+function perspProcRemove(kind) {
+  kind = kind || "APR";
+  const pr = S.nav.proc[kind];
+  if (!pr) return false;
+  S.nav.active = S.nav.active.filter(id => !pr.legs.includes(id));
+  S.nav.proc[kind] = null;
+  S.nav.activeLeg = clamp(S.nav.activeLeg, 0,
+    Math.max(0, S.nav.active.length - 1));
+  setStatus("Removed " + kind + " " + pr.name + ".");
+  perspRender(); return true;
+}
+function perspMissed() {
+  const apr = S.nav.proc.APR;
+  if (!apr || !apr.missed.length) {
+    setStatus("No missed-approach legs loaded."); return false; }
+  S.nav.missed = true; S.nav.susp = false;
+  apr.missed.forEach(id => {
+    if (!S.nav.active.includes(id)) S.nav.active.push(id); });
+  S.nav.activeLeg = S.nav.active.indexOf(apr.missed[0]);
+  navGuidance(true);
+  setStatus("Missed approach -> " + apr.missed.join(" ") + ".");
+  perspRender(); return true;
+}
+function perspNewUserWpt(id) {
+  id = (id || "").toUpperCase().trim() ||
+    ("USR" + String(S.userWpts.length + 1).padStart(2, "0"));
+  const w = { id, name: "User waypoint", lat: S.sim.lat,
+    lon: S.sim.lon, kind: "USER", freq: null };
+  const ex = S.userWpts.findIndex(x => x.id === id);
+  if (ex >= 0) S.userWpts[ex] = w; else S.userWpts.push(w);
+  setStatus("User waypoint " + id + " stored at present position.");
+  perspRender(); return w;
+}
 // ---- Slice 18 demo flight dynamics + control coupling ----
 // Slice 24 dynamics depth: plausible trainer demo model (not
 // flight-model fidelity, no captured thresholds): state starts at
@@ -688,8 +989,12 @@ function perspSimStep(dt) {
   else if (a.vert === "VS") pitchT = pitchForVs(m.vsSel);
   else if (a.vert === "FLC")
     pitchT = clamp((m.ias - m.flcIas) * 0.4, -8, 12);
-  else if (a.vert === "VNV")
-    pitchT = pitchForVs(clamp((m.altSel - m.alt) * 0.8, -900, 500));
+  else if (a.vert === "VNV") {
+    const vc = vnvCalc();
+    pitchT = pitchForVs(vc && vc.dis <= (vc.todDis || 0) + 0.1 &&
+      vc.vsReq !== null ? clamp(vc.vsReq, -1500, 0)
+      : clamp((m.altSel - m.alt) * 0.8, -900, 500));
+  }
   else if (a.lat === "APR") pitchT = pitchForVs(-m.gs * 5.3); // ~3deg path
   m.fdRoll = rollT; m.fdPitch = pitchT;
   // Attitude: AP servos drive to FD targets; FD alone only
@@ -818,8 +1123,13 @@ function perspSimStep(dt) {
   m.lat += Math.cos(tr) * m.gs * dt / 216000;
   m.lon += Math.sin(tr) * m.gs * dt /
     (216000 * Math.cos(m.lat * D2R));
-  if (a.lat === "NAV" || a.lat === "APR" || m.dto)
-    m.navXtk += Math.sin(angDiff(m.trk, m.crs) * D2R) * m.gs * dt / 3600;
+  if (a.lat === "NAV" || a.lat === "APR" || m.dto ||
+      S.nav.active.length) {
+    if (!navGuidance()) // demo leg without real waypoint
+      m.navXtk += Math.sin(angDiff(m.trk, m.crs) * D2R) *
+        m.gs * dt / 3600;
+    navSequence();
+  }
   // Traffic: own velocity (GS/track) vs traffic velocity/alt.
   const ownE = Math.sin(tr) * m.gs, ownN = Math.cos(tr) * m.gs;
   m.traffic.forEach((t, i) => {
@@ -884,6 +1194,30 @@ function perspKnob(name, dir, opts) {
     m.rangeNm = ranges[clamp(i + dir, 0, ranges.length - 1)];
   }
   else if (name === "FMS" || name === "GCU FMS") {
+    if (S.popup === "proc" && S.procWin) {
+      const pw = S.procWin;
+      if (pw.stage === "trans") {
+        const pr = perspProcs(pw.apt, pw.kind)[pw.idx];
+        const n = pr && pr.trans ? pr.trans.length : 1;
+        pw.transIdx = clamp(pw.transIdx + dir, 0, n - 1);
+      } else {
+        const n = perspProcs(pw.apt, pw.kind).length;
+        pw.idx = clamp(pw.idx + dir, 0, Math.max(0, n - 1));
+      }
+      perspRender(); return true;
+    }
+    if (S.nav.cursorOn && !coarse) {
+      const max = S.mfdPage === "Flight Plan Catalog"
+        ? S.nav.catalog.length
+        : S.mfdGroup === "NRST" ? 8
+        : S.mfdPage === "IFR/VFR Charts" ? 14
+        : fplIds(S.nav.editTarget).length;
+      S.nav.cursor = clamp(S.nav.cursor + dir, 0,
+        Math.max(0, max - 1));
+      if (S.mfdGroup === "NRST") S.nrstSel = S.nav.cursor;
+      if (S.mfdPage === "IFR/VFR Charts") S.chartSel = S.nav.cursor;
+      perspRender(); return true;
+    }
     if (coarse) { const g = PERSP.mfdGroups;
       perspSetMFD(g[(g.indexOf(S.mfdGroup) + dir + g.length) % g.length]); }
     else { const pages = PERSP.mfdPages[S.mfdGroup];
@@ -928,8 +1262,15 @@ function perspKnobPush(name) {
       : "Map PAN off — map centred on ownship.");
   }
   else if (name === "FMS" || name === "GCU FMS") {
-    m.panE = 0; m.panN = 0; m.mapPan = false;
-    setStatus("Map recentred on ownship.");
+    if (["FPL", "NRST", "WPT"].includes(S.mfdGroup) ||
+        S.mfdPage === "IFR/VFR Charts") {
+      S.nav.cursorOn = !S.nav.cursorOn;
+      setStatus("FMS cursor " + (S.nav.cursorOn ? "on — turn to " +
+        "select, ENT activates (candidate)" : "off") + ".");
+    } else {
+      m.panE = 0; m.panN = 0; m.mapPan = false;
+      setStatus("Map recentred on ownship.");
+    }
   }
   else setStatus(name + " push — behaviour not modelled.");
   perspRender(); return true;
@@ -1101,16 +1442,69 @@ function perspPressGCU(k) {
     S.popup = "dto"; setStatus("Direct-to: type waypoint on GCU keyboard, ENT accepts."); }
   else if (k === "MENU") perspBezelKey("PFD MENU");
   else if (k === "FPL") perspBezelKey("PFD FPL");
-  else if (k === "PROC") { S.popup = "proc";
-    setStatus("PROC window — procedure list not captured (candidate)."); }
+  else if (k === "PROC") {
+    if (S.popup === "proc" && S.procWin) perspProcCycleKind();
+    else perspProcOpen("APR");
+  }
   else if (k === "CLR") {
     if (m.entry) m.entry = m.entry.slice(0, -1);
+    else if (S.popup === "proc" && S.procWin &&
+             S.procWin.stage === "trans") S.procWin.stage = "proc";
+    else if (S.popup === "proc") { S.popup = null; S.procWin = null;
+      setStatus("PROC window closed."); }
+    else if (m.dto && !m.entryKind) perspDtoCancel();
     else { m.entryKind = null; perspBezelKey("PFD CLR"); } }
   else if (k === "ENT") {
-    if (m.entryKind === "dto" && m.entry) { m.dto = m.entry; m.entryKind = null;
-      S.popup = null; S.afcs.lat = S.afcs.lat || "NAV";
-      S.afcs.fd = true; m.crs = Math.round(m.hdg); m.navXtk = 0;
-      setStatus("Direct-to " + m.dto + " active (demo leg)."); }
+    if (S.popup === "proc" && S.procWin) {
+      const pw = S.procWin;
+      const pr = perspProcs(pw.apt, pw.kind)[pw.idx];
+      if (pr && pw.stage === "proc" && pr.trans && pr.trans.length > 1) {
+        pw.stage = "trans"; pw.transIdx = 0;
+        setStatus("PROC transition for " + pr.name +
+          " — FMS scroll, ENT loads.");
+      } else perspProcLoad();
+    }
+    else if (m.entryKind === "dto" && m.entry) {
+      const match = perspSearch(m.entry, 1)[0];
+      perspDto(match && match.id.startsWith(m.entry.toUpperCase())
+        ? match.id : m.entry);
+      m.entry = "";
+    }
+    else if (m.entryKind === "fpl-add" && m.entry) {
+      const match = perspSearch(m.entry, 1)[0];
+      perspFplAdd(match && match.id.startsWith(m.entry.toUpperCase())
+        ? match.id : m.entry);
+      m.entry = ""; m.entryKind = null; S.popup = null;
+    }
+    else if (m.entryKind === "proc-apt" && m.entry) {
+      const apt = m.entry.toUpperCase(); m.entry = "";
+      m.entryKind = null; perspProcOpen("APR", apt);
+    }
+    else if (m.entryKind === "catalog-name") {
+      perspCatalogStore(m.entry); m.entry = "";
+      m.entryKind = null; S.popup = null;
+    }
+    else if (m.entryKind === "user-wpt") {
+      perspNewUserWpt(m.entry); m.entry = "";
+      m.entryKind = null; S.popup = null;
+    }
+    else if (m.entryKind === "vnv-alt" && m.entry) {
+      const alt = parseInt(m.entry, 10);
+      if (!isNaN(alt)) perspVnvSet(null, alt);
+      m.entry = ""; m.entryKind = null; S.popup = null;
+    }
+    else if (m.entryKind === "atk-ofs" && m.entry) {
+      S.nav.atkOfs = clamp(parseFloat(m.entry) || 0, -20, 20);
+      setStatus("ATK OFS " + S.nav.atkOfs + "NM (candidate).");
+      m.entry = ""; m.entryKind = null; S.popup = null;
+    }
+    else if (S.nav.cursorOn && S.mfdGroup === "FPL") {
+      if (S.mfdPage === "Flight Plan Catalog")
+        perspCatalogActivate();
+      else if (S.mfdPage === "Standby Flight Plan")
+        perspActivateStandby();
+      else perspActivateLeg();
+    }
     else if (m.entryKind) { setStatus("Entry " + (m.entry || "(empty)") + " accepted."); m.entryKind = null; S.popup = null; }
     else setStatus("ENT — no active entry."); }
   else if (["COM", "NAV", "CRS", "XPDR"].includes(k)) {
@@ -1170,9 +1564,6 @@ function perspPressMFD(i) {
            ["Chart","Info","1","DP","STAR","APR","WX"].includes(label)) {
     S.airportSub = label;
     setStatus("Airport " + label + " subpage — candidate, not captured (manual pp173-192).");
-  } else if (S.mfdPage === "Active Flight Plan" && label === "View") {
-    S.fplView = S.fplView === "Wide" ? "Narrow" : "Wide";
-    setStatus("FPL View " + S.fplView + " — manual Wide/Narrow, candidate layout.");
   }
   else if (S.mfdPage === "IFR/VFR Charts" &&
            ["DP", "STAR", "APR", "Info"].includes(label)) {
@@ -1198,7 +1589,75 @@ function perspPressMFD(i) {
         " — auto-tune in radio slice (candidate).");
     else if (label === "APR" && sel) { S.wptSel = sel.id;
       S.airportSub = "APR"; perspSetMFD("WPT", "Airport Info"); }
-    else setStatus(label + " — candidate (PROC slice).");
+    else if (label === "LD APR" && sel) perspProcOpen("APR", sel.id);
+    else setStatus(label + " — candidate.");
+  }
+  else if (S.mfdGroup === "FPL" && !S.mfdRow) {
+    const m2 = S.sim;
+    S.nav.editTarget = S.mfdPage === "Standby Flight Plan"
+      ? "standby" : "active";
+    if (label === "New WPT") {
+      m2.entryKind = "fpl-add"; m2.entry = ""; S.popup = "entry";
+      setStatus("FPL add waypoint: type on GCU, ENT adds at cursor end.");
+    } else if (label === "View") {
+      S.fplView = S.fplView === "Wide" ? "Narrow" : "Wide";
+      setStatus("FPL View " + S.fplView + " — manual Wide/Narrow, candidate layout.");
+    } else if (label === "VNV Prof") {
+      const dest = S.nav.active[S.nav.active.length - 1];
+      if (dest && !S.nav.vnv.wpt) S.nav.vnv.wpt = dest;
+      m2.entryKind = "vnv-alt"; m2.entry = ""; S.popup = "entry";
+      setStatus("VNV Prof: type target altitude FT for " +
+        (S.nav.vnv.wpt || "----") + ", ENT sets (candidate).");
+    } else if (label === "Cncl VNV") {
+      S.nav.vnv.active = false; S.nav.vnv.wpt = null;
+      S.nav.vnv.alt = null; setStatus("VNV profile cancelled.");
+    } else if (label === "VNV D->") {
+      if (S.nav.vnv.wpt) perspDto(S.nav.vnv.wpt);
+      else setStatus("VNV D->: no VNV waypoint set.");
+    } else if (label === "ATK OFS") {
+      m2.entryKind = "atk-ofs"; m2.entry = ""; S.popup = "entry";
+      setStatus("ATK OFS: type offset NM, ENT sets (candidate).");
+    } else if (label === "ACT Leg") {
+      if (S.mfdPage === "Standby Flight Plan") perspActivateStandby();
+      else perspActivateLeg();
+    } else if (label === "New") {
+      S.nav.standby = []; S.nav.editTarget = "standby";
+      perspSetMFD("FPL", "Standby Flight Plan");
+      setStatus("New standby flight plan — New WPT / GCU entry to build.");
+    } else if (label === "Store") {
+      m2.entryKind = "catalog-name"; m2.entry = ""; S.popup = "entry";
+      setStatus("Store FPL: type catalog name, ENT stores.");
+    } else if (label === "Preview") {
+      const e = S.nav.catalog[S.nav.cursor];
+      S.nav.preview = e ? e.legs.slice() : null;
+      setStatus(e ? "Preview " + e.name + ": " + e.legs.join(" ")
+        : "Catalog empty — nothing to preview.");
+      if (e) perspSetMFD("Map", "Navigation Map");
+    } else if (label === "Activate") perspCatalogActivate();
+    else if (label === "Delete") {
+      if (S.mfdPage === "Flight Plan Catalog") perspCatalogDelete();
+      else perspFplDelete();
+    } else if (label === "Charts") perspSetMFD("Map", "IFR/VFR Charts");
+    else if (label === "Map Opt") {
+      S.mfdRow = "Map Opt";
+      setStatus("Map Opt sublevel — manual labels, candidate slots.");
+    } else setStatus(label + " — candidate (FPL slice).");
+  }
+  else if (S.mfdGroup === "WPT" && label === "LD APR") {
+    const apt = S.wptSel ||
+      (perspNearest("APT", 1)[0] || {}).id;
+    perspProcOpen("APR", apt);
+  } else if (S.mfdPage === "User Waypoint" &&
+             ["New", "Edit", "Delete"].includes(label)) {
+    if (label === "New") {
+      S.sim.entryKind = "user-wpt"; S.sim.entry = "";
+      S.popup = "entry";
+      setStatus("New user waypoint at present position: type ID, ENT stores.");
+    } else if (label === "Delete" && S.userWpts.length) {
+      const gone = S.userWpts.splice(
+        clamp(S.nav.cursor, 0, S.userWpts.length - 1), 1)[0];
+      setStatus("Deleted user waypoint " + gone.id + ".");
+    } else setStatus(label + " user waypoint — candidate.");
   }
   else if (S.mfdPage === "Engine" && label === "Anti-Ice") S.mfdRow = "Anti-Ice";
   else if (S.mfdPage === "Engine" && label === "Assist") S.assist = !S.assist;
@@ -1611,10 +2070,15 @@ function topBarPFD(c, af) {
     ptxt(c, String(Math.round(S.sim.hdgBug)).padStart(3, "0") + "°", X(0.335), h * 0.28, 19, CYAN, "center");
     ptxt(c, String(S.sim.altSel), X(0.455), h * 0.28, 19, CYAN, "center");
   }
+  const guid = (S.sim.dto || S.nav.active.length) ? navGuidance() : null;
   ptxt(c, "DIS", X(0.529), h * 0.28, 20, "#ccc");
-  ptxt(c, "___NM", X(0.566), h * 0.28, 20, MAG);
+  ptxt(c, guid ? guid.dis.toFixed(1) + "NM" : "___NM",
+    X(0.566), h * 0.28, 20, MAG);
   ptxt(c, "ETE", X(0.649), h * 0.28, 20, "#ccc");
-  ptxt(c, "__:__", X(0.690), h * 0.28, 20, MAG);
+  ptxt(c, guid && guid.eteMin !== null
+    ? Math.floor(guid.eteMin / 60) + ":" +
+      String(Math.round(guid.eteMin % 60)).padStart(2, "0")
+    : "__:__", X(0.690), h * 0.28, 20, MAG);
   prect(c, X(0.756), 0, X(0.244), h - 2, "#070714", "#444");
   ptxt(c, fmtFreq(S.sim.com1), X(0.790), h * 0.28, 29, "#fff");
   ptxt(c, "↔" + fmtFreq(S.sim.com1Stby), X(0.875), h * 0.28, 22, CYAN);
@@ -1915,7 +2379,10 @@ function drawPFDInner(c) {
     c.beginPath(); c.ellipse(hx, hyy, rLabX * 0.72, rLabY * 0.72, 0, Math.PI * 0.85, Math.PI * 2.15); c.stroke();
     c.setLineDash([]);
     prect(c, hx - 150, hyy - rLabY - 58, 300, 30, "#000");
-    ptxt(c, "GPS | NO DTK | ENR", hx, hyy - rLabY - 43, 22, MAG, "center");
+    const g2 = navGuidance();
+    ptxt(c, g2 ? "GPS | DTK " + String(g2.dtk).padStart(3, "0") +
+      "° | ENR" : "GPS | NO DTK | ENR",
+      hx, hyy - rLabY - 43, 22, MAG, "center");
     ptxt(c, "HDG 357°", hx - 150, hyy - rLabY - 1, 22, "#fff", "center");
     ptxt(c, "TA OFF SCALE", hx, hyy + rLabY - 18, 20, YEL, "center");
   }
@@ -2079,13 +2546,48 @@ function drawPFDInner(c) {
      "Key Backlight|Auto (candidate)", "MENU again: Demo POS/VEL"]);
   if (S.popup === "demo") popupBox(c, "Demo Mode", ["Group|POS/VEL", "TRK Mode|TRK FPL+V", "Heading|" + Math.round(S.sim.hdg) + "°  Air Speed " + Math.round(S.sim.ias) + "KT",
     "Position|N 38°49.85'", "|W094°53.49'", "Waypoint|C", "Altitude|" + Math.round(S.sim.alt) + "FT  VS " + Math.round(S.sim.vs) + "FPM"]);
-  if (S.popup === "fpl") popupBox(c, "Flight Plan", ["Active Flight Plan", "KIXD / " + (S.sim.dto || "------")]);
-  if (S.popup === "dto") popupBox(c, "Direct-to",
-    ["Waypoint|" + (S.sim.entry || "____"), "GCU QWERTY entry, ENT accepts",
-     "Fields candidate — not captured"]);
-  if (S.popup === "proc") popupBox(c, "Procedures",
-    ["DP / STAR / APR lists", "not captured — candidate window"]);
-  if (S.popup === "entry") popupBox(c, "GCU Entry", ["|" + S.sim.entry]);
+  if (S.popup === "fpl") popupBox(c, "Flight Plan",
+    S.nav.active.length
+      ? fplLegStats(S.nav.active).slice(0, 6).map((l, i) =>
+          (i === S.nav.activeLeg ? "➔ " : "") + l.id + "|" +
+          (l.dtk === null ? "---°" : String(l.dtk).padStart(3, "0") + "°") +
+          " " + (l.dis === null ? "--.-" : l.dis.toFixed(1)) + "NM")
+      : ["Active Flight Plan", "KIXD / " + (S.sim.dto || "------")]);
+  if (S.popup === "dto") {
+    const matches = S.sim.entry ? perspSearch(S.sim.entry, 4) : [];
+    popupBox(c, "Direct-to",
+      ["Waypoint|" + (S.sim.entry || "____")]
+        .concat(matches.map(w => w.id + "|" + (w.name || "").slice(0, 18) +
+          " " + distNm(S.sim, w).toFixed(0) + "NM"))
+        .concat(["GCU QWERTY, ENT accepts best match",
+                 "Fields candidate — not captured"]));
+  }
+  if (S.popup === "proc" && S.procWin) {
+    const pw = S.procWin;
+    const list = perspProcs(pw.apt, pw.kind);
+    const pr = list[pw.idx];
+    popupBox(c, "Procedures " + pw.kind + " " + pw.apt,
+      pw.stage === "trans" && pr
+        ? ["Transition|" + pr.name.slice(0, 20)]
+            .concat((pr.trans || []).map((t, i) =>
+              (i === pw.transIdx ? "➔ " : "") + t + "|"))
+            .concat(["ENT loads, CLR back"])
+        : (list.length
+            ? list.slice(Math.max(0, pw.idx - 2), pw.idx + 4)
+                .map((x, i) => {
+                  const gi = Math.max(0, pw.idx - 2) + i;
+                  return (gi === pw.idx ? "➔ " : "") +
+                    x.name.slice(0, 24) + "|RW" + (x.rwy || "__") +
+                    (x.freq ? " " + x.freq : ""); })
+            : ["No CIFP " + pw.kind + " for " + pw.apt + "|"])
+          .concat(["PROC cycles APR/ARR/DEP, ENT select",
+                   "Candidate window — not captured"]));
+  }
+  if (S.popup === "entry") popupBox(c, "GCU Entry",
+    ["|" + S.sim.entry]
+      .concat(S.sim.entryKind === "fpl-add" && S.sim.entry
+        ? perspSearch(S.sim.entry, 4).map(w =>
+            w.id + "|" + (w.name || "").slice(0, 18)) : []));
   softRow(c, pfdRowLabels(), (i, s) =>
     (s === "TFC Map" && S.tfcInset) || (s === "Engine" && S.engineWindow) ||
     (S.pfdRow === "layout" && s === S.layout) || (S.pfdRow === "wind" && s === S.wind) ||
@@ -3200,24 +3702,118 @@ function drawFPL(c) {
     prect(c, 314, 368, 56, 22, "#fff", "#333");
     mtxt(c, "KIXD", 342, 379, 17, "#000", "center"); }
   const fpx = S.fplView === "Narrow" ? 360 : 482;
-  nPanel(c, fpx, 52, 833, 372, "Active Flight Plan" + (S.fplView === "Narrow" ? " (Narrow candidate)" : ""));
-  mtxt(c, "KIXD / -------", 540, 76, 18, CYAN);
-  ["DTK","DIS","ALT"].forEach((t, i) => mtxt(c, t, 680 + i * 62, 102, 15, "#ccc", "center"));
-  pline(c, [[490, 118], [825, 118]], "#555", 1.5);
-  mtxt(c, "Origin – KIXD – RW__", 500, 146, 19, CYAN);
-  c.fillStyle = YEL; c.beginPath(); c.moveTo(792, 132); c.lineTo(808, 132); c.lineTo(800, 148); c.closePath(); c.fill();
-  mtxt(c, "KIXD", 512, 182, 19, CYAN);
-  c.fillStyle = YEL; c.beginPath(); c.moveTo(600, 168); c.lineTo(616, 168); c.lineTo(608, 184); c.closePath(); c.fill();
-  mtxt(c, "Enroute", 500, 218, 19, CYAN);
-  mtxt(c, "-------", 512, 254, 18, CYAN);
-  mtxt(c, "Destination – ----- – RW__", 500, 290, 19, CYAN);
-  c.strokeStyle = CYAN; c.lineWidth = 2; c.setLineDash([5, 4]);
-  c.strokeRect(500, 306, 190, 24); c.setLineDash([]);
+  const isStandby = S.mfdPage === "Standby Flight Plan";
+  const ids = isStandby ? S.nav.standby : S.nav.active;
+  nPanel(c, fpx, 52, 833, 372,
+    (isStandby ? "Standby Flight Plan" : "Active Flight Plan") +
+    (S.fplView === "Narrow" ? " (Narrow candidate)" : ""));
+  if (!ids.length && !perspInCoverage()) {
+    mtxt(c, "KIXD / -------", 540, 76, 18, CYAN);
+    ["DTK","DIS","ALT"].forEach((t, i) => mtxt(c, t, 680 + i * 62, 102, 15, "#ccc", "center"));
+    pline(c, [[490, 118], [825, 118]], "#555", 1.5);
+    mtxt(c, "Origin – KIXD – RW__", 500, 146, 19, CYAN);
+    mtxt(c, "KIXD", 512, 182, 19, CYAN);
+    mtxt(c, "Enroute", 500, 218, 19, CYAN);
+    mtxt(c, "-------", 512, 254, 18, CYAN);
+    mtxt(c, "Destination – ----- – RW__", 500, 290, 19, CYAN);
+    c.strokeStyle = CYAN; c.lineWidth = 2; c.setLineDash([5, 4]);
+    c.strokeRect(500, 306, 190, 24); c.setLineDash([]);
+  } else {
+    const legs = fplLegStats(ids);
+    mtxt(c, (ids[0] || "-----") + " / " +
+      (ids[ids.length - 1] || "-------"), fpx + 18, 76, 18, CYAN);
+    ["DTK", "DIS", "ALT"].forEach((t, i) =>
+      mtxt(c, t, 680 + i * 62, 102, 15, "#ccc", "center"));
+    pline(c, [[fpx + 8, 118], [825, 118]], "#555", 1.5);
+    if (!legs.length)
+      mtxt(c, "No legs — New WPT / GCU entry", fpx + 18, 150, 16, "#fa8");
+    legs.slice(0, 8).forEach((leg, i) => {
+      const y = 146 + i * 27;
+      if (S.nav.cursorOn && i === S.nav.cursor)
+        prect(c, fpx + 8, y - 12, 825 - fpx - 8, 24, "rgba(0,240,241,.18)");
+      if (!isStandby && i === S.nav.activeLeg)
+        mtxt(c, "➔", fpx + 14, y, 16, MAG);
+      mtxt(c, leg.id, fpx + 38, y, 18,
+           !isStandby && i === S.nav.activeLeg ? MAG : CYAN);
+      mtxt(c, leg.dtk === null ? "---°" :
+        String(leg.dtk).padStart(3, "0") + "°", 680, y, 16, "#fff", "center");
+      mtxt(c, leg.dis === null ? "--.-" : leg.dis.toFixed(1),
+        742, y, 16, "#fff", "center");
+      mtxt(c, leg.alt ? leg.alt + "FT" : "-----", 804, y, 16, "#fff", "center");
+    });
+    const proc = S.nav.proc.APR;
+    if (proc && !isStandby)
+      mtxt(c, "APR " + proc.name.slice(0, 30) +
+        (S.nav.missed ? " MISSED" : ""), fpx + 18, 362, 14, MAG);
+    if (S.sim.dto)
+      mtxt(c, "D→ " + S.sim.dto, 826, 76, 17, MAG, "right");
+  }
   nPanel(c, 482, 382, 833, 462, "Active VNV Profile");
-  mtxt(c, "WPT  -------  -----FT     TOD __:__", 492, 404, 16, "#ddd");
-  mtxt(c, "VS TGT  -----FPM    FPA  -----°", 492, 428, 16, "#ddd");
-  mtxt(c, "VS REQ  -----FPM    V DEV  -----FT", 492, 452, 16, "#ddd");
+  const vc = vnvCalc();
+  if (vc) {
+    mtxt(c, "WPT  " + vc.wpt + "  " + vc.alt + "FT     TOD " +
+      (vc.todMin === null ? "__:__" :
+       Math.floor(vc.todMin) + ":" +
+       String(Math.round(vc.todMin % 1 * 60)).padStart(2, "0")),
+      492, 404, 16, "#ddd");
+    mtxt(c, "VS TGT  " + (vc.vsReq === null ? "-----" :
+      Math.round(vc.vsReq)) + "FPM    FPA  " + vc.fpa.toFixed(1) + "°",
+      492, 428, 16, "#ddd");
+    mtxt(c, "VS REQ  " + (vc.vsReq === null ? "-----" :
+      Math.round(vc.vsReq)) + "FPM    V DEV  " +
+      Math.round(vc.vdev) + "FT", 492, 452, 16, "#ddd");
+  } else {
+    mtxt(c, "WPT  -------  -----FT     TOD __:__", 492, 404, 16, "#ddd");
+    mtxt(c, "VS TGT  -----FPM    FPA  -----°", 492, 428, 16, "#ddd");
+    mtxt(c, "VS REQ  -----FPM    V DEV  -----FT", 492, 452, 16, "#ddd");
+  }
   nPanel(c, 482, 472, 833, 562, "Selected Waypoint Weather");
+  const selId = ids[clamp(S.nav.cursor, 0, Math.max(0, ids.length - 1))];
+  const wx2 = perspData().wx;
+  if (selId && wx2 && wx2.metars[selId]) {
+    mtxt(c, selId + " " + wx2.metars[selId].cat + " " +
+      (wx2.live.METAR ? "LIVE" : "SAMPLE"), 492, 500, 16, CYAN);
+    mtxt(c, wx2.metars[selId].raw.slice(0, 44), 492, 526, 14, "#ddd");
+  } else mtxt(c, selId ? selId + " METAR ----" : "----",
+    492, 500, 16, "#ddd");
+}
+
+function drawCatalog(c) {
+  if (perspInCoverage())
+    drawRealMap(c, 302, 400, 128 / S.sim.rangeNm, [122, 43, 482, 569],
+      { route: false });
+  else mapBase(c, 122, 482, [["DESOT",0.36,62],["EUDORA",0.20,215],
+    ["OLATH",0.72,292],["SPRNT",0.44,492]]);
+  mapChrome(c, 122); cellBox(c, 366, 50);
+  rangeArc(c, 302, 400, 128); ownship(c, 302, 400, 19);
+  // Preview route dashed white (candidate).
+  const prev = S.nav.preview ||
+    (S.nav.catalog[S.nav.cursor] || {}).legs;
+  if (prev && perspInCoverage()) {
+    const pts = prev.map(id => perspWpt(id)).filter(Boolean)
+      .map(w => { const [e, n] = perspOffsetNm(w.lat, w.lon);
+        const rot = -S.sim.hdg * Math.PI / 180;
+        const rx = e * Math.cos(rot) - n * Math.sin(rot);
+        const ry = e * Math.sin(rot) + n * Math.cos(rot);
+        const sc = 128 / S.sim.rangeNm;
+        return [302 + rx * sc, 400 - ry * sc]; });
+    if (pts.length > 1) { c.setLineDash([7, 6]);
+      pline(c, pts, "#fff", 2.5); c.setLineDash([]); }
+  }
+  nPanel(c, 482, 52, 833, 562, "Flight Plan Catalog");
+  if (!S.nav.catalog.length) {
+    mtxt(c, "Catalog empty", 500, 92, 17, "#fa8");
+    mtxt(c, "Store softkey saves active/standby FPL", 500, 120, 15, "#ddd");
+  }
+  S.nav.catalog.slice(0, 12).forEach((e, i) => {
+    const y = 92 + i * 38;
+    if (S.nav.cursorOn && i === S.nav.cursor)
+      prect(c, 490, y - 14, 335, 34, "rgba(0,240,241,.18)");
+    mtxt(c, e.name, 500, y, 17, CYAN);
+    mtxt(c, e.legs.join(" ").slice(0, 38), 500, y + 18, 13, "#ddd");
+  });
+  mtxt(c, "layout candidate · FMS cursor + ENT activates",
+    500, 545, 13, "#fa8");
 }
 function drawChecklist(c) {
   prect(c, 122, 43, 718, 526, "#000");
@@ -3739,7 +4335,10 @@ function drawMFD(c) {
     else if ((!S.mfdRow || S.mfdRow === "Map Opt") && S.mfdPage === "Navigation Map") drawNavMap(c);
     else if (!S.mfdRow && S.mfdPage === "Airport Info") { drawWPT(c); drawAirportSub(c); }
     else if (!S.mfdRow && S.mfdPage === "Weight and Balance") drawAuxWB(c);
-    else if (!S.mfdRow && S.mfdPage === "Active Flight Plan") drawFPL(c);
+    else if (!S.mfdRow && ["Active Flight Plan",
+             "Standby Flight Plan"].includes(S.mfdPage)) drawFPL(c);
+    else if (!S.mfdRow && S.mfdPage === "Flight Plan Catalog")
+      drawCatalog(c);
     else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
     else if (!S.mfdRow && S.mfdPage === "Nearest Airports") drawNRST(c);
     else if (!S.mfdRow && perspInCoverage() &&
@@ -4336,6 +4935,11 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
   perspSearch, perspProcs, perspCharts, perspSetPosition,
   perspGoDataArea, drawRealMap, nrstRows, dataAttribution,
-  distNm, brgTo,
+  distNm, brgTo, fplLegStats, perspFplAdd, perspFplDelete,
+  perspFplMove, perspActivateLeg, perspActivateStandby,
+  perspCatalogStore, perspCatalogActivate, perspCatalogDelete,
+  perspDto, perspDtoCancel, navGuidance, navSequence, vnvCalc,
+  perspVnvSet, perspProcOpen, perspProcCycleKind, perspProcLoad,
+  perspProcActivate, perspProcRemove, perspMissed, perspNewUserWpt,
   get airframe() { return perspAirframe; },
 };

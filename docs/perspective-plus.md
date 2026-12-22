@@ -605,3 +605,29 @@ airways (not in subset — candidate label), chart coverage only
 3 airports in the shared subset, radar tiles not heading-rotated
 (candidate), airspace/symbology styling candidate. Local only,
 no push/deploy.
+
+## Slice 27 FPL/PROC editing (Dec 22, 2026, parity phase A item 2)
+Full flight-plan editing over real CIFP waypoints: active and
+standby plans (add via New WPT + GCU QWERTY with match list and
+match-completion on ENT, delete, move legs, ACT Leg, standby
+activate swap), catalog store (GCU name entry) / preview (dashed
+route on map) / activate / delete, user waypoints at present
+position, direct-to with real DTK/DIS/ETE guidance, cross-track
+from leg geometry, leg sequencing (close/abeam), ATK OFS parallel
+offset, VNV profile (waypoint/altitude/FPA, TOD distance+time,
+VS required, vertical deviation; AFCS VNV flies the profile VS
+inside TOD; Cncl VNV / VNV D->). PROC window (GCU/PFD PROC key,
+cycles APR/ARR/DEP, FMS scroll, ENT select, transition stage,
+ENT load) loads CIFP approaches/arrivals/departures with
+transition legs and missed-approach legs into the active plan;
+approach activate (APR annunciation, GPS CDI), missed approach,
+procedure remove; NRST/WPT LD APR opens the window for that
+airport. FPL pages draw real DTK/DIS/ALT leg tables with cursor
+(FMS push toggles cursor on FPL/NRST/WPT/Charts, ENT activates),
+active-leg marker, loaded-procedure line, VNV panel and selected
+waypoint METAR; PFD FPL/DTO/PROC popups and top-bar DIS/ETE and
+HSI DTK strip are real. Candidate-labelled: all layouts, PROC
+window form, VNV/ATK entry forms, catalog preview form.
+Residuals: altitude constraints not in the CIFP subset (ALT
+----), airway entry not in subset, holding patterns not modelled,
+minimums ? (not in subset). Local only, no push/deploy.

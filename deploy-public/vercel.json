@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node ../tools/build-demo.mjs index.html --variant=public",
+  "buildCommand": "node ../tools/build-demo.mjs index.html --variant=public && node ../tools/build-perspective.mjs perspective/index.html --variant=public",
   "framework": null,
   "headers": [
     {
@@ -26,6 +26,23 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=86400"
+        }
+      ]
+    },
+    {
+      "source": "/perspective/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     }

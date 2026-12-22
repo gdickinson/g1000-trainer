@@ -5,3 +5,4 @@ deploy-public/og.png
 deploy-public/favicon.png
 node_modules/
 *.muse-github-snapshot-sync.json
+deploy-public/perspective/index.html

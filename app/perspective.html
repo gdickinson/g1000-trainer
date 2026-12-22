@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perspective+ Trainer (Unofficial) — Cirrus SR2x</title>
+<meta name="description" content="Unofficial browser trainer for Cirrus Perspective+ (Garmin G1000 NXi). Clean-room redraw, not for navigation.">
+<meta property="og:title" content="Perspective+ Trainer, Right in the Browser">
+<meta property="og:description" content="Unofficial Cirrus Perspective+ trainer. Not affiliated with Garmin or Cirrus. Not for navigation.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#111111">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:Arial,sans-serif}
+header,footer{max-width:1500px;margin:auto;padding:14px 18px}
+header h1{font-size:22px;margin:4px 0}header p,footer p{color:#bbb;font-size:14px}
+a{color:#7cf}
+#stage{position:relative;max-width:1500px;margin:auto;padding:0 10px}
+#units{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.unit{align-items:flex-start;background:#222;border:2px solid #444;border-radius:14px;padding:10px;display:flex;gap:8px}
+.strip{display:flex;flex-direction:column;gap:8px;justify-content:flex-start;padding-top:6px}
+.knob{width:58px;height:58px;border-radius:50%;background:#333;border:3px solid #666;
+ color:#ddd;font-size:10px;display:flex;align-items:center;justify-content:center;text-align:center}
+.key{background:#333;border:1px solid #666;color:#eee;border-radius:6px;padding:8px 4px;
+ font-size:11px;min-width:58px;cursor:pointer}
+.key.pressed{background:#0af;color:#000}
+canvas{flex:none;width:min(560px,calc(100vw - 120px));height:auto;background:#000;display:block}
+.panel{max-width:1500px;margin:14px auto;background:#1c1c1c;border:1px solid #444;
+ border-radius:12px;padding:12px 16px}
+.panel h2{font-size:16px;margin:2px 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+#persp-status{color:#fd6;font-size:14px;min-height:20px}
+#persp-start{position:absolute;inset:0;background:rgba(0,0,0,.72);color:#fff;
+ display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;z-index:5}
+.note{color:#fa8;font-size:13px}
+</style></head><body>
+<header>
+<h1>Perspective+ Trainer, Right in the Browser</h1>
+<p>Unofficial clean-room trainer for the Cirrus SR20/SR22/SR22T Perspective+
+(Garmin G1000 NXi). Not affiliated with or endorsed by Garmin or Cirrus.
+Not for navigation. <a href="../">Legacy G1000 trainer</a></p>
+<p class="note">First slice: static PFD+MFD prototype at 1024×768 (measured
+from manual figures; native raster unknown), softkey/page inventory from the
+Pilot's Guide. Map depiction and sublevel softkey positions are explicit
+placeholders pending oracle captures — see docs/perspective-plus.md.</p>
+<div class="row" role="group" aria-label="Airframe">
+<button class="key" data-airframe="SR20">SR20</button>
+<button class="key" data-airframe="SR22">SR22</button>
+<button class="key" data-airframe="SR22T">SR22T</button>
+</div>
+<p id="persp-status">SR22 selected.</p>
+</header>
+<main id="stage">
+<div id="persp-start">Click to start</div>
+<div id="units">
+ <section class="unit" aria-label="PFD">
+  <canvas id="persp-pfd" width="1024" height="768"></canvas>
+  <div class="strip">
+   <div class="knob">COM VOL/SQ</div><div class="knob">COM</div>
+   <div class="knob">BARO</div><div class="knob">RANGE/PAN</div>
+   <button class="key" data-soft="PFD MENU">MENU</button>
+   <button class="key" data-soft="PFD PROC">PROC</button>
+   <button class="key" data-soft="PFD ENT">ENT</button>
+   <button class="key" data-soft="PFD CLR">CLR</button>
+   <button class="key" data-soft="PFD FPL">FPL</button>
+   <button class="key" data-soft="PFD Direct-to">D→</button>
+   <div class="knob">FMS</div>
+  </div>
+ </section>
+ <section class="unit" aria-label="MFD">
+  <div class="strip">
+   <div class="knob">NAV VOL/ID</div><div class="knob">NAV</div>
+  </div>
+  <canvas id="persp-mfd" width="1024" height="768"></canvas>
+  <div class="strip">
+   <div class="knob">RANGE/PAN</div>
+   <button class="key" data-soft="MFD MENU">MENU</button>
+   <button class="key" data-soft="MFD PROC">PROC</button>
+   <button class="key" data-soft="MFD ENT">ENT</button>
+   <button class="key" data-soft="MFD CLR">CLR</button>
+   <button class="key" data-soft="MFD FPL">FPL</button>
+   <button class="key" data-soft="MFD Direct-to">D→</button>
+   <div class="knob">FMS</div>
+  </div>
+ </section>
+</div>
+<section class="panel"><h2>GMC 707 AFCS controller</h2>
+<div class="row">
+<button class="key" data-soft="GMC APR">APR</button><button class="key" data-soft="GMC HDG">HDG</button>
+<button class="key" data-soft="GMC NAV">NAV</button><button class="key" data-soft="GMC AP">AP</button>
+<button class="key" data-soft="GMC LVL">LVL</button><button class="key" data-soft="GMC FD">FD</button>
+<button class="key" data-soft="GMC FLC">FLC</button><button class="key" data-soft="GMC VNV">VNV</button>
+<button class="key" data-soft="GMC VS">VS</button><button class="key" data-soft="GMC ALT">ALT</button>
+<div class="knob">HDG</div><div class="knob">ALT SEL</div><div class="knob">NOSE UP/DN</div>
+</div></section>
+<section class="panel"><h2>GCU 479 display controller</h2>
+<div class="row">
+<button class="key" data-soft="GCU DRCT TO">DRCT TO</button><button class="key" data-soft="GCU MENU">MENU</button>
+<button class="key" data-soft="GCU FPL">FPL</button><button class="key" data-soft="GCU PROC">PROC</button>
+<button class="key" data-soft="GCU CLR">CLR</button><button class="key" data-soft="GCU ENT">ENT</button>
+<button class="key" data-soft="GCU HOME">HOME</button><button class="key" data-soft="GCU COM">COM</button>
+<button class="key" data-soft="GCU NAV">NAV</button><button class="key" data-soft="GCU CRS">CRS</button>
+<button class="key" data-soft="GCU XPDR">XPDR</button><button class="key" data-soft="GCU IDENT">IDENT</button>
+<div class="knob">FMS</div><div class="knob">VOL</div>
+</div>
+<p class="note">Full alphanumeric keypad inventoried in docs; not yet drawn.</p>
+</section>
+</main>
+<footer><p>Original redrawn symbology; labels/layout facts from the Garmin
+Pilot's Guide 190-02183-03 Rev. A. No Garmin/Cirrus assets. SIL OFL 1.1
+font credit applies to the legacy app font system reused later.</p></footer>
+<script src="perspective.js"></script>
+</body></html>

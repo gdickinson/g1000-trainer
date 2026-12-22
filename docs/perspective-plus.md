@@ -1,5 +1,9 @@
 # Cirrus Perspective+ (G1000 NXi) — spec, inventory, provenance
 
+"Perspective+" is Cirrus's name for its G1000 NXi installation, including
+the extra keyboard rig and controls (GCU 479 keypad, GMC 707 autopilot
+panel) — not a separate Garmin product line (Guy, Dec 22, 2026).
+
 Additive second app (`/perspective/`), legacy G1000 untouched. Zero-invention
 rule: every value below is labelled extracted / measured / unknown.
 Placeholders in the build are labelled as placeholders on screen.

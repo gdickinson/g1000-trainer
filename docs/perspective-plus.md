@@ -26,8 +26,17 @@ Placeholders in the build are labelled as placeholders on screen.
 
 ## Known (manual-cited)
 - Displays: two 12" GDU 1250A (10" GDU 1050A optional), p1. Resolution
-  stated nowhere; embedded figure captures are 1024×768 / 4:3 (Fig 3-1
-  p95) — build uses 1024×768 as measured-from-figure placeholder.
+  stated nowhere in the manual. **Measured Dec 22, 2026 from oracle
+  screenshots** (slice 3): display rect 1046×746, aspect 1.402; build
+  adopts raster 1280×912 with normalized measured geometry (top bar
+  h 0.079, horizon y 0.371, softkey row y 0.960–1.000 12 cells bg
+  #191919 inverted selected, ASI x 0.152–0.233, ALT 0.687–0.788,
+  VSI 0.788–0.840, HSI centre (0.448, 0.790) r 0.143w, inset map
+  x 0–0.233 y 0.620–0.925 land #6e7e30, MFD EIS strip w 0.146, sky
+  gradient #130c59→#2c2886→#4745b3, ground #444c1b, runway #323232,
+  bezel #343434 asymmetric: PFD knobs right, MFD knobs left + right
+  blank). Colours median-sampled from JPEG captures (±~8/255), edges
+  ±3px. Native raster exact value still unknown.
 - Bezels asymmetric (Fig 1-2 p4): COM+BARO PFD right strip; NAV MFD left
   strip; joystick/MENU/PROC/ENT/CLR/FPL/Direct-to/FMS right strips;
   12 bottom softkeys; 2 SD slots/bezel. No HDG/ALT/CRS bezel knobs:
@@ -66,7 +75,7 @@ Placeholders in the build are labelled as placeholders on screen.
   Connext weather, split-screen charts, checklists, Connext/Bluetooth.
 
 ## Unknowns (do not invent)
-Native raster/geometry/fonts/colours; map/page symbology depiction;
+Native raster exact value, font face; map/page symbology depiction;
 SR22 EIS/softkeys; Anti-Ice 12th key; rows for Map pages other than
 Nav Map and Aux pages other than W&B; full Engine-page gauge layout;
 gauge band thresholds; AFCS annunciations with modes engaged; Demo Mode
@@ -92,8 +101,8 @@ ENGINE-on-PFD lesson), click-to-start, selection guard, press feedback.
 ## Capture checklist — remaining (WebGPU Chrome, oracle trainer)
 Done Dec 22, 2026: PFD L1+sublevels, MFD groups/pages/rows listed above,
 EIS SR20+SR22T, GMC/GCU labels, boot flow.
-Still to capture: Ctrl+S PNG dimensions (native raster); SR22 everything;
-remaining Map/Aux page rows; Engine page layout; AFCS modes engaged;
+Still to capture: Ctrl+S PNG dimensions (native raster exact); SR22
+everything; remaining Map/Aux page rows; AFCS modes engaged;
 Demo POS/VEL defaults; bezel close-ups.
 
 ## Plan
@@ -101,8 +110,15 @@ Slice 1: inventory + static prototype + build/test seam.
 Slice 2 (Dec 22, 2026): interactive softkey state machine PFD+MFD with
 verbatim captured rows/sublevels/Back/toggles/popups, MFD page-group
 tabs, per-airframe EIS (SR22 placeholder), GMC/GCU label panels.
-Next: measured geometry from captures → page contents, data/weather
-reuse, mobile/fullscreen. No deploy without maintainer go-ahead.
+Slice 3 (Dec 22, 2026): rendering rebuilt to measured geometry/colours
+(above): SVT sky/ground/runway, tapes, roll arc/pitch ladder, HSI,
+inset + MFD nav-map styled placeholders, top bars/bottom info strip,
+MFD Engine page (5 round gauges, CHT/EGT panels, electrical/fuel/TKS/
+oxygen/air-data boxes, captured SR20 values; SR22 placeholder, SR22T
+captured values), EIS strip measured layout, bezel #343434 asymmetric.
+State machine/labels unchanged from slice 2.
+Next: page contents, data/weather reuse, mobile/fullscreen. No deploy
+without maintainer go-ahead.
 
 ## Maintainer decisions (Dec 22, 2026)
 - `/perspective` may be public (indexable/linked, unlike the legacy

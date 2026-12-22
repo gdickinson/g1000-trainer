@@ -50,4 +50,17 @@ A(html.includes("Not affiliated with or endorsed by Garmin"), "disclaimer presen
 A(!html.includes("/full"), "no private-variant link");
 A(html.includes('id="persp-start"') && html.includes('id="persp-groups"'), "click-to-start + page tabs");
 A(html.includes("MFD right bezel blank"), "MFD right bezel blank per capture");
+// Slice 3 measured geometry (Dec 22, 2026 capture; aspect 1.402)
+const g = PERSP.geom;
+A(PERSP.raster.w === 1280 && PERSP.raster.h === 912 &&
+  Math.abs(PERSP.raster.w / PERSP.raster.h - g.aspect) < 0.003, "raster 1280x912, aspect ~1.402");
+A(g.topBarH === 0.079 && g.horizonY === 0.371 && g.softY === 0.960, "top bar/horizon/softkey y measured");
+A(JSON.stringify(g.asiX) === "[0.152,0.233]" && JSON.stringify(g.altX) === "[0.687,0.788]" &&
+  JSON.stringify(g.vsiX) === "[0.788,0.84]", "ASI/ALT/VSI x spans measured");
+A(g.hsi.x === 0.448 && g.hsi.y === 0.79 && g.hsi.rW === 0.143, "HSI centre/radius measured");
+A(g.eisW === 0.146 && g.inset.y[0] === 0.62 && g.inset.y[1] === 0.925, "EIS strip + inset measured");
+A(g.sky[0] === "#130c59" && g.land === "#6e7e30" && g.softBg === "#191919" && g.bezel === "#343434",
+  "measured colours sky/land/softkey/bezel");
+A((html.match(/width="1280" height="912"/g) || []).length === 2, "both canvases 1280x912");
+A(html.includes("#343434"), "bezel colour in HTML");
 console.log("ALL PASS (perspective)");

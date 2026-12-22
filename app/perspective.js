@@ -1,4 +1,4 @@
-// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 5.
+// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 6.
 // Clean-room original drawing code. Softkey rows, EIS values, page groups
 // and panel labels are verbatim from the Dec 22, 2026 oracle capture
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
@@ -8,19 +8,22 @@
 "use strict";
 const B = "";
 const PERSP = {
-  raster: { w: 1280, h: 912, provenance: "adopted; measured display aspect 1.402, native exact unknown" },
+  raster: { w: 1280, h: 902, provenance: "native Screen Capture PNG display 840x592 aspect 1.419, Dec 22 2026" },
   // Normalized geometry measured Dec 22, 2026 oracle capture (fraction of
   // display w/h). Colours median-sampled from capture (JPEG, approx).
   // SVT-off re-measure Dec 22, 2026 (PFD capture display x436-1483,
   // y155-865): horizon 430, HSI centre (905,690) r~145, softkey 838.
-  geom: { aspect: 1.402, topBarH: 0.073, horizonY: 0.364,
-    softY: 0.962, infoY: 0.915, asiX: [0.152, 0.233], altX: [0.687, 0.788],
-    vsiX: [0.788, 0.840], tapeY: [0.105, 0.615],
-    hsi: { x: 0.448, y: 0.754, rW: 0.138 },
-    inset: { x: [0, 0.233], y: [0.640, 0.915] }, eisW: 0.146,
-    sky: ["#1d1a6e", "#343091", "#5554cb", "#7a7acd"],
-    ground: ["#9a421e", "#823718", "#542511", "#26120b", "#160b09"],
-    land: "#77802e", softBg: "#191919", bezel: "#343434", svtLocked: true },
+  // Native PNG display crop 840x592: top bar 43, horizon y219,
+  // info y525, softkeys y569, ASI x127-197, ALT x578-663, VSI x664-708,
+  // inset x0-196 y389-548, HSI centre (377,454) r131.
+  geom: { aspect: 1.419, topBarH: 0.0726, horizonY: 0.370,
+    softY: 0.961, infoY: 0.887, asiX: [0.151, 0.235], altX: [0.688, 0.789],
+    vsiX: [0.789, 0.843], tapeY: [0.152, 0.627],
+    hsi: { x: 0.449, y: 0.767, rW: 0.156 },
+    inset: { x: [0, 0.233], y: [0.657, 0.926] }, eisW: 0.146,
+    sky: ["#191166", "#2c2886", "#423daf", "#6a69f7"],
+    ground: ["#a93a0e", "#92320d", "#542511", "#26120b", "#190a0a"],
+    land: "#6c8421", softBg: "#191919", bezel: "#343434", svtLocked: true },
   airframes: {
     SR20: { cyl: 4, fuelGal: 56, tit: false, captured: true,
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 3.5, oilF: 169,
@@ -238,7 +241,7 @@ function softRow(c, labels, active) {
     grad.addColorStop(1, inv ? "#ccc" : "#050505");
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
     c.strokeStyle = "#555"; c.lineWidth = 1.5; c.strokeRect(i * w, y, w, h);
-    if (s) ptxt(c, s, i * w + w / 2, y + h / 2 - 2, s.length > 8 ? 19 : 22,
+    if (s) ptxt(c, s, i * w + w / 2, y + h / 2 - 2, s.length > 8 ? 18 : 20,
       inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center");
     const under = (active && active(i, s)) || (S.pfdRow === "svt" && s === "Wire") ||
       (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
@@ -254,45 +257,48 @@ function softRow(c, labels, active) {
 function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
   const g = PERSP.geom, x = X(x0), w = X(x1 - x0), y = Y(g.tapeY[0]), h = Y(g.tapeY[1] - g.tapeY[0]);
   const per = h / (span || step * 7), hy = Y(g.horizonY);
-  c.fillStyle = "rgba(18,16,80,.72)"; c.fillRect(x, y, w, Math.max(0, hy - y));
-  c.fillStyle = "rgba(60,26,10,.78)"; c.fillRect(x, hy, w, y + h - hy);
-  if (side !== "alt") { c.fillStyle = "#fff"; c.fillRect(x + w - 7, y, 7, h); }
+  c.fillStyle = "rgba(24,20,92,.62)"; c.fillRect(x, y, w, Math.max(0, hy - y));
+  c.fillStyle = "rgba(70,30,10,.66)"; c.fillRect(x, hy, w, y + h - hy);
+  if (side !== "alt") { c.fillStyle = "#fff"; c.fillRect(x + w - 14, y, 12, h); }
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
   for (let v = Math.ceil((value - span) / step) * step; v <= value + span; v += step) {
     const yy = hy - (v - value) * per;
     if (yy < y - 24 || yy > y + h + 24 || v < 0) continue;
     if (side === "alt") {
-      pline(c, [[x, yy], [x + 20, yy]], "#fff", 3);
+      pline(c, [[x, yy], [x + 18, yy]], "#fff", 3);
       for (let m = 1; m < 5; m++) { const my = yy - m * step * per / 5;
         if (my > y) pline(c, [[x, my], [x + 12, my]], "#ddd", 2); }
-      ptxt(c, fmt(v), x + w * 0.58, yy, 34, "#fff", "center");
+      // Native: ALT numbers right edge 5px inside tape right (x658/663),
+      // cap height 13px @840 wide. Right-aligned, not centred (slice 6).
+      ptxt(c, fmt(v), x + w - 8, yy, 29, "#fff", "right");
     } else {
-      pline(c, [[x + w - 20, yy], [x + w - 7, yy]], "#fff", 3);
+      pline(c, [[x + w - 38, yy], [x + w - 14, yy]], "#fff", 3);
       for (let m = 1; m < 5; m++) { const my = yy - m * step * per / 5;
-        if (my > y) pline(c, [[x + w - 15, my], [x + w - 7, my]], "#ddd", 1.5); }
-      if (v >= 30) ptxt(c, fmt(v), x + w - 30, yy, 34, "#fff", "right");
+        if (my > y) pline(c, [[x + w - 30, my], [x + w - 14, my]], "#ddd", 1.5); }
+      // Native: ASI numbers right edge x168, spine x188-195 (tape 127-197)
+      if (v >= 30) ptxt(c, fmt(v), x + 63, yy, 29, "#fff", "right");
     }
   }
   c.restore();
   if (side === "alt") {
     // Drum box: main section left of tape + taller tens drum at tape edge,
     // small left-pointing tip on the left (oracle crop).
-    prect(c, x - 64, hy - 27, 96, 54, "#000", "#fff");
-    prect(c, x + 32, hy - 42, 52, 84, "#000", "#fff");
+    prect(c, x + 9, hy - 25, 64, 50, "#000", "#fff");
+    prect(c, x + 75, hy - 37, 49, 75, "#000", "#fff");
     c.fillStyle = "#000"; c.beginPath();
-    c.moveTo(x - 80, hy); c.lineTo(x - 62, hy - 13); c.lineTo(x - 62, hy + 13);
+    c.moveTo(x - 2, hy); c.lineTo(x + 11, hy - 12); c.lineTo(x + 11, hy + 12);
     c.closePath(); c.fill(); c.strokeStyle = "#fff"; c.stroke();
     const cur = (curFmt || fmt)(value);
-    ptxt(c, cur.slice(0, -2), x + 28, hy, 40, "#fff", "right");
-    ptxt(c, cur.slice(-2), x + 58, hy - 6, 36, "#fff", "center");
-    ptxt(c, String((value - 20) % 100).padStart(2, "0"), x + 58, hy + 34, 30, "#bbb", "center");
+    ptxt(c, cur.slice(0, -2), x + 71, hy, 34, "#fff", "right");
+    ptxt(c, cur.slice(-2), x + 100, hy - 8, 32, "#fff", "center");
+    ptxt(c, String((value - 20) % 100).padStart(2, "0"), x + 100, hy + 26, 28, "#bbb", "center");
   } else {
-    prect(c, x - 34, hy - 27, w + 6, 54, "#000", "#fff");
-    prect(c, x + w - 42, hy - 42, 34, 84, "#000", "#fff");
+    prect(c, x - 29, hy - 25, 96, 50, "#000", "#fff");
+    prect(c, x + 69, hy - 37, 29, 75, "#000", "#fff");
     c.fillStyle = "#000"; c.beginPath();
-    c.moveTo(x + w + 16, hy); c.lineTo(x + w - 8, hy - 13); c.lineTo(x + w - 8, hy + 13);
+    c.moveTo(x + w + 2, hy); c.lineTo(x + w - 12, hy - 12); c.lineTo(x + w - 12, hy + 12);
     c.closePath(); c.fill(); c.strokeStyle = "#fff"; c.stroke();
-    ptxt(c, (curFmt || fmt)(value), x + w - 52, hy, 36, "#fff", "right");
+    ptxt(c, (curFmt || fmt)(value), x + 63, hy, 30, "#fff", "right");
   }
 }
 function popupBox(c, title, lines) {
@@ -310,23 +316,23 @@ function popupBox(c, title, lines) {
 function topBarPFD(c, af) {
   const g = PERSP.geom, h = Y(g.topBarH);
   prect(c, 0, 0, X(1), h, "#000");
-  prect(c, 2, 2, X(0.242), h - 4, "#0d0a06", "#444");
-  ptxt(c, af.eis ? af.eis.pwr + "% Power" : "% Power ?", X(0.121), h / 2, 36, "#fff", "center");
-  prect(c, X(0.248), 2, X(0.498), h - 4, "#070714", "#444");
+  prect(c, 0, 0, X(0.243), h - 2, "#0d0a06", "#444");
+  ptxt(c, af.eis ? af.eis.pwr + "% Power" : "% Power ?", X(0.124), h / 2, 30, "#fff", "center");
+  prect(c, X(0.254), 0, X(0.492), h - 2, "#070714", "#444");
   // AFCS annunciation cells (blank at capture) + DIS/ETE right
   [0.30, 0.40, 0.50].forEach(f => pline(c, [[X(f), h * 0.52], [X(f), h - 3]], "#333", 2));
   pline(c, [[X(0.248), h * 0.52], [X(0.575), h * 0.52]], "#333", 2);
-  ptxt(c, "DIS", X(0.555), h * 0.28, 21, "#ccc", "right");
-  ptxt(c, "___NM", X(0.562), h * 0.28, 21, MAG);
-  ptxt(c, "ETE", X(0.660), h * 0.28, 21, "#ccc", "right");
-  ptxt(c, "__:__", X(0.667), h * 0.28, 21, MAG);
-  prect(c, X(0.752), 2, X(0.246), h - 4, "#070714", "#444");
-  ptxt(c, "136.975", X(0.758), h * 0.28, 33, "#fff");
-  ptxt(c, "↔118.175", X(0.860), h * 0.28, 24, CYAN);
-  ptxt(c, "1C", X(0.962), h * 0.28, 22, "#fff");
-  ptxt(c, "136.975", X(0.758), h * 0.74, 33, "#bbb");
-  ptxt(c, "118.000", X(0.885), h * 0.74, 28, "#bbb");
-  ptxt(c, "2M", X(0.962), h * 0.74, 22, "#bbb");
+  ptxt(c, "DIS", X(0.529), h * 0.28, 20, "#ccc");
+  ptxt(c, "___NM", X(0.566), h * 0.28, 20, MAG);
+  ptxt(c, "ETE", X(0.649), h * 0.28, 20, "#ccc");
+  ptxt(c, "__:__", X(0.690), h * 0.28, 20, MAG);
+  prect(c, X(0.756), 0, X(0.244), h - 2, "#070714", "#444");
+  ptxt(c, "136.975", X(0.790), h * 0.28, 29, "#fff");
+  ptxt(c, "↔118.175", X(0.875), h * 0.28, 22, CYAN);
+  ptxt(c, "1C", X(0.988), h * 0.28, 20, "#fff");
+  ptxt(c, "136.975", X(0.790), h * 0.74, 29, "#bbb");
+  ptxt(c, "118.000", X(0.898), h * 0.74, 25, "#bbb");
+  ptxt(c, "2M", X(0.988), h * 0.74, 20, "#bbb");
 }
 function topBarMFD(c, title) {
   const g = PERSP.geom, h = Y(g.topBarH);
@@ -366,95 +372,96 @@ function drawPFD(c) {
   c.fillStyle = gr; c.fillRect(0, hy, X(1), Y(g.infoY) - hy);
   pline(c, [[0, hy], [X(1), hy]], "#fff", 3);
   // Pitch ladder: measured ~0.0092h/deg; 10/20/30 labelled, 5 minor.
-  const ppd = Y(0.0098);
-  [[20, 104], [10, 74], [-10, 74]].forEach(([d, half]) => {
+  const ppd = Y(0.0090); // native 5.3px/deg @592h
+  [[20, 72], [10, 69], [-10, 69]].forEach(([d, half]) => {
     const y = hy - d * ppd;
     pline(c, [[cx - half, y], [cx + half, y]], "#fff", 3);
-    ptxt(c, String(Math.abs(d)), cx - half - 26, y, 27, "#fff", "center");
-    ptxt(c, String(Math.abs(d)), cx + half + 26, y, 27, "#fff", "center");
+    ptxt(c, String(Math.abs(d)), cx - half - 24, y, 24, "#fff", "center");
+    ptxt(c, String(Math.abs(d)), cx + half + 24, y, 24, "#fff", "center");
   });
   // Minor pitch lines every 2.5 deg (oracle: 12.5/17.5 short, 15/5/-5 medium)
-  [[17.5,36],[15,58],[12.5,36],[7.5,36],[5,58],[2.5,36],[-2.5,36],[-5,58],[-7.5,36],[-15,58],[-17.5,36]]
+  [[17.5,18],[15,34],[12.5,18],[7.5,18],[5,34],[2.5,18],[-2.5,18],[-5,34],[-7.5,18],[-15,34],[-17.5,18]]
     .forEach(([d, half]) => pline(c, [[cx - half, hy - d * ppd], [cx + half, hy - d * ppd]], "#fff", 2.5));
   // Roll arc + ticks + pointers
-  const rr = X(0.172);
+  const rr = X(0.181); // native arc r152 @840w, top y67
   c.strokeStyle = "#fff"; c.lineWidth = 3;
-  c.beginPath(); c.arc(cx, hy, rr, Math.PI * 1.10, Math.PI * 1.90); c.stroke();
+  c.beginPath(); c.arc(cx, hy, rr, Math.PI * 1.167, Math.PI * 1.833); c.stroke();
   // Roll ticks point OUTWARD from arc (oracle crop), long at 30/45/60
   [-60, -45, -30, -20, -10, 10, 20, 30, 45, 60].forEach(d => {
-    const a = (-90 + d) * Math.PI / 180, r2 = rr + (Math.abs(d) >= 30 ? 30 : 19);
+    const a = (-90 + d) * Math.PI / 180, r2 = rr + (Math.abs(d) >= 30 ? 26 : 17);
     pline(c, [[cx + rr * Math.cos(a), hy + rr * Math.sin(a)],
               [cx + r2 * Math.cos(a), hy + r2 * Math.sin(a)]], "#fff", 3);
   });
   // Fixed index: INVERTED triangle above arc, tip down against arc top.
   // Moving pointer: up triangle below arc + trapezoid base (oracle crop).
   c.fillStyle = "#fff";
-  c.beginPath(); c.moveTo(cx, hy - rr - 2); c.lineTo(cx - 17, hy - rr - 34); c.lineTo(cx + 17, hy - rr - 34); c.closePath(); c.fill();
-  c.beginPath(); c.moveTo(cx, hy - rr + 6); c.lineTo(cx - 17, hy - rr + 38); c.lineTo(cx + 17, hy - rr + 38); c.closePath(); c.fill();
-  c.beginPath(); c.moveTo(cx - 22, hy - rr + 56); c.lineTo(cx + 22, hy - rr + 56);
-  c.lineTo(cx + 15, hy - rr + 42); c.lineTo(cx - 15, hy - rr + 42); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(cx, hy - rr - 1); c.lineTo(cx - 11, hy - rr - 22); c.lineTo(cx + 11, hy - rr - 22); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(cx, hy - rr + 9); c.lineTo(cx - 11, hy - rr + 29); c.lineTo(cx + 11, hy - rr + 29); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(cx - 19, hy - rr + 42); c.lineTo(cx + 19, hy - rr + 42);
+  c.lineTo(cx + 13, hy - rr + 33); c.lineTo(cx - 13, hy - rr + 33); c.closePath(); c.fill();
   // Flight-director chevron (yellow wings) + fixed aircraft symbol bars
   c.fillStyle = YEL; c.strokeStyle = "#7a6a00"; c.lineWidth = 2;
   [[-1], [1]].forEach(([sgn]) => {
-    c.beginPath(); c.moveTo(cx, hy + 1); c.lineTo(cx + sgn * 182, hy + 32);
-    c.lineTo(cx + sgn * 118, hy + 34); c.lineTo(cx + sgn * 16, hy + 14); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(cx, hy + 2); c.lineTo(cx + sgn * 136, hy + 30);
+    c.lineTo(cx + sgn * 92, hy + 33); c.lineTo(cx + sgn * 10, hy + 12); c.closePath(); c.fill(); c.stroke();
   });
-  c.fillRect(cx - 252, hy - 4, 74, 10); c.fillRect(cx + 178, hy - 4, 74, 10);
-  prect(c, X(0.902), Y(0.112), X(0.096), 32, "#000");
-  ptxt(c, "ID N8568S", X(0.95), Y(0.112) + 16, 24, "#fff", "center");
+  c.fillRect(cx - 262, hy - 3, 55, 6); c.fillRect(cx + 207, hy - 3, 55, 6);
+  prect(c, X(0.906), Y(0.091), X(0.077), 25, "#000");
+  ptxt(c, "ID N8568S", X(0.945), Y(0.091) + 13, 20, "#fff", "center");
   topBarPFD(c, af);
-  tape(c, g.asiX[0], g.asiX[1], 12, 10, v => String(v), () => "---", 72, "asi");
-  tape(c, g.altX[0], g.altX[1], 1100, 100, v => String(v), null, 700, "alt");
+  tape(c, g.asiX[0], g.asiX[1], 20, 10, v => String(v), () => "---", 65, "asi");
+  tape(c, g.altX[0], g.altX[1], 1100, 100, v => String(v), null, 640, "alt");
   // VSI (oracle crop): tape right of ALT with notched left edge at
   // horizon, ticks on left, 2/1/-1/-2 labels, black arrow pointing
   // LEFT into the notch with rectangular shaft extending right.
-  const vx = X(g.vsiX[0]), vw = X(0.868 - g.vsiX[0]);
+  const vx = X(g.vsiX[0]), vw = X(g.vsiX[1] - g.vsiX[0]);
   const vsiPath = () => { c.beginPath();
-    c.moveTo(vx, Y(0.140)); c.lineTo(vx + vw, Y(0.140)); c.lineTo(vx + vw, Y(0.560));
-    c.lineTo(vx, Y(0.560)); c.lineTo(vx, hy + 26); c.lineTo(vx + 24, hy); c.lineTo(vx, hy - 26);
+    c.moveTo(vx, Y(0.171)); c.lineTo(vx + vw, Y(0.171)); c.lineTo(vx + vw, Y(0.574));
+    c.lineTo(vx, Y(0.574)); c.lineTo(vx, hy + 20); c.lineTo(vx + 18, hy); c.lineTo(vx, hy - 20);
     c.closePath(); };
   c.save(); vsiPath(); c.clip();
-  c.fillStyle = "rgba(18,16,80,.65)"; c.fillRect(vx, Y(0.140), vw, hy - Y(0.140));
-  c.fillStyle = "rgba(60,26,10,.7)"; c.fillRect(vx, hy, vw, Y(0.560) - hy);
+  c.fillStyle = "rgba(18,16,80,.65)"; c.fillRect(vx, Y(0.171), vw, hy - Y(0.171));
+  c.fillStyle = "rgba(60,26,10,.7)"; c.fillRect(vx, hy, vw, Y(0.574) - hy);
   [2, 1, -1, -2].forEach(v => {
-    const y = hy - v * Y(0.071);
-    pline(c, [[vx + 4, y], [vx + 30, y]], "#fff", 3);
-    ptxt(c, String(Math.abs(v)), vx + vw - 22, y, 30, "#fff", "center");
+    const y = hy - v * Y(0.0743);
+    pline(c, [[vx + 2, y], [vx + 24, y]], "#fff", 3);
+    ptxt(c, String(Math.abs(v)), vx + vw - 27, y, 26, "#fff", "center");
   });
   [1.5, 0.5, -0.5, -1.5].forEach(v => {
-    const y = hy - v * Y(0.071);
-    pline(c, [[vx + 4, y], [vx + 22, y]], "#ddd", 2.5);
+    const y = hy - v * Y(0.0743);
+    pline(c, [[vx + 2, y], [vx + 18, y]], "#ddd", 2.5);
   });
   c.restore();
   c.fillStyle = "#000"; c.beginPath();
-  c.moveTo(vx + 10, hy); c.lineTo(vx + 44, hy - 16); c.lineTo(vx + vw + 8, hy - 16);
-  c.lineTo(vx + vw + 8, hy + 16); c.lineTo(vx + 44, hy + 16); c.closePath(); c.fill();
+  c.moveTo(vx + 1, hy); c.lineTo(vx + 30, hy - 12); c.lineTo(vx + vw + 16, hy - 12);
+  c.lineTo(vx + vw + 16, hy + 12); c.lineTo(vx + 30, hy + 12); c.closePath(); c.fill();
   // Selected-alt bug: black strip at ALT tape top, cyan bracket + dashes
-  prect(c, X(g.altX[0]), Y(g.tapeY[0]), X(g.altX[1] - g.altX[0]), 44, "#000");
-  ptxt(c, "⌐", X(g.altX[0]) + 16, Y(g.tapeY[0]) + 17, 30, CYAN, "center");
-  ptxt(c, "-----", X(g.altX[0]) + 78, Y(g.tapeY[0]) + 17, 26, CYAN, "center");
+  prect(c, X(g.altX[0]), Y(0.110), X(g.altX[1] - g.altX[0]), 37, "#000");
+  ptxt(c, "⌐", X(g.altX[0]) + 14, Y(0.110) + 18, 26, CYAN, "center");
+  ptxt(c, "-----", X(g.altX[0]) + 72, Y(0.110) + 18, 22, CYAN, "center");
   if (af.v) [[af.v.vglide, "G"], [af.v.vy, "Y"], [af.v.vx, "X"], [af.v.vrotate, "R"]]
     .forEach(([v, l], i) => {
-      ptxt(c, String(v), X(g.asiX[1]) - 24, Y(0.470 + i * 0.028), 30, CYAN, "right");
+      ptxt(c, String(v), X(g.asiX[1]) - 9, Y(0.488 + i * 0.0287), 26, CYAN, "right");
       c.fillStyle = "#000"; c.beginPath();
-      const bx = X(g.asiX[1]) + 18, by = Y(0.470 + i * 0.028);
-      c.moveTo(bx, by); c.lineTo(bx + 14, by - 13); c.lineTo(bx + 34, by - 13);
-      c.lineTo(bx + 34, by + 13); c.lineTo(bx + 14, by + 13); c.closePath(); c.fill();
-      ptxt(c, l, bx + 24, by, 21, "#9f9", "center");
+      const bx = X(g.asiX[1]) + 5, by = Y(0.488 + i * 0.0287);
+      c.moveTo(bx, by); c.lineTo(bx + 10, by - 11); c.lineTo(bx + 27, by - 11);
+      c.lineTo(bx + 27, by + 11); c.lineTo(bx + 10, by + 11); c.closePath(); c.fill();
+      ptxt(c, l, bx + 19, by, 18, "#9f9", "center");
     });
   else ptxt(c, "V-speeds ?", X(0.19), Y(0.58), 22, "#fa8", "center");
-  prect(c, X(g.altX[0]) + 18, Y(0.578), X(g.altX[1] - g.altX[0]) - 18, Y(0.078), "#000");
-  ptxt(c, "FEET", X(0.748), Y(0.600), 23, CYAN, "center");
-  ptxt(c, "29.92IN", X(0.742), Y(0.638), 31, CYAN, "center");
+  prect(c, X(0.707), Y(0.569), X(0.082), Y(0.053), "#000");
+  ptxt(c, "FEET", X(0.748), Y(0.583), 20, CYAN, "center");
+  ptxt(c, "29.92IN", X(0.742), Y(0.610), 27, CYAN, "center");
   // Inset map + GS/TAS + wind + DME (measured rects)
   if (S.layout !== "Map Off") {
     const ix = 0, iw = X(g.inset.x[1]), iy = Y(g.inset.y[0]), ih = Y(g.inset.y[1] - g.inset.y[0]);
-    prect(c, ix, iy - 40, iw, 40, "#000");
-    ptxt(c, "GS", ix + 22, iy - 20, 22, "#ccc"); ptxt(c, "0KT", ix + 92, iy - 20, 28, "#fff", "center");
-    ptxt(c, "TAS", ix + 140, iy - 20, 22, "#ccc"); ptxt(c, "0KT", ix + 225, iy - 20, 28, "#fff", "center");
-    prect(c, iw + 2, iy - 40, 112, 78, "#000");
-    ptxt(c, "NO WIND", iw + 58, iy - 18, 25, "#fff", "center");
-    ptxt(c, "DATA", iw + 58, iy + 14, 25, "#fff", "center");
+    prect(c, ix + 79, iy - 59, 107, 31, "#000");
+    prect(c, ix + 194, iy - 59, 107, 31, "#000");
+    ptxt(c, "GS", ix + 92, iy - 43, 19, "#ccc"); ptxt(c, "0KT", ix + 158, iy - 43, 25, "#fff", "center");
+    ptxt(c, "TAS", ix + 207, iy - 43, 19, "#ccc"); ptxt(c, "0KT", ix + 273, iy - 43, 25, "#fff", "center");
+    prect(c, iw + 3, iy - 58, 93, 44, "#000");
+    ptxt(c, "NO WIND", iw + 49, iy - 44, 22, "#fff", "center");
+    ptxt(c, "DATA", iw + 49, iy - 20, 22, "#fff", "center");
     prect(c, ix, iy, iw, ih, S.tfcInset || S.layout.includes("Trfc") ? "#101820" : g.land, "#666");
     c.strokeStyle = "#2470d8"; c.lineWidth = 3; c.setLineDash([6, 6]);
     c.beginPath(); c.arc(ix + iw * 0.62, iy + ih * 0.58, iw * 0.40, 0, 7); c.stroke();
@@ -469,69 +476,69 @@ function drawPFD(c) {
     ownship(c, ix + iw * 0.52, iy + ih * 0.70, 22);
     prect(c, ix + iw * 0.58, iy + ih * 0.60, 76, 32, "#fff", "#333");
     ptxt(c, "KIXD", ix + iw * 0.58 + 38, iy + ih * 0.60 + 16, 25, "#000", "center");
-    prect(c, ix + 3, iy + 3, 92, 28, "#000");
-    ptxt(c, "HDG UP", ix + 49, iy + 17, 22, CYAN, "center");
-    prect(c, ix + 3, iy + 34, 86, 54, "#000", CYAN);
-    ptxt(c, "AUTO", ix + 46, iy + 50, 20, CYAN, "center");
-    ptxt(c, "7.5NM", ix + 46, iy + 76, 23, "#fff", "center");
+    prect(c, ix + 5, iy + 5, 72, 22, "#000");
+    ptxt(c, "HDG UP", ix + 41, iy + 16, 19, CYAN, "center");
+    prect(c, ix + 5, iy + 29, 68, 40, "#000", CYAN);
+    ptxt(c, "AUTO", ix + 39, iy + 42, 17, CYAN, "center");
+    ptxt(c, "7.5NM", ix + 39, iy + 60, 20, "#fff", "center");
     c.fillStyle = "#fff"; c.strokeStyle = "#333"; c.beginPath();
     c.moveTo(ix + 30, iy + 96); c.lineTo(ix + 16, iy + 140); c.lineTo(ix + 30, iy + 128);
     c.lineTo(ix + 44, iy + 140); c.closePath(); c.fill(); c.stroke();
     ptxt(c, "N", ix + 30, iy + 120, 20, "#000", "center");
-    prect(c, ix, iy + ih - 32, iw * 0.60, 32, "#000");
-    ptxt(c, "TA OFF SCALE", ix + iw * 0.30, iy + ih - 16, 22, YEL, "center");
-    prect(c, ix + iw * 0.62, iy + ih - 32, iw * 0.38, 32, "#000");
-    ptxt(c, "UNRES ◆", ix + iw * 0.81, iy + ih - 16, 21, "#fff", "center");
-    prect(c, iw + 2, Y(0.755), 108, Y(0.135), "rgba(0,0,0,.88)");
-    ptxt(c, "DME", iw + 12, Y(0.782), 23, "#fff");
-    ptxt(c, S.bearing1, iw + 12, Y(0.815), 26, CYAN);
-    ptxt(c, "117.95", iw + 12, Y(0.848), 26, CYAN);
-    ptxt(c, "---NM", iw + 12, Y(0.882), 23, "#fff");
+    prect(c, ix + 5, iy + ih - 26, 148, 24, "#000");
+    ptxt(c, "TA OFF SCALE", ix + 79, iy + ih - 14, 19, YEL, "center");
+    prect(c, ix + 195, iy + ih - 26, 100, 24, "#000");
+    ptxt(c, "UNRES ◆", ix + 245, iy + ih - 14, 18, "#fff", "center");
+    prect(c, iw + 3, Y(0.752), 92, Y(0.102), "rgba(0,0,0,.88)");
+    ptxt(c, "DME", iw + 10, Y(0.770), 20, "#fff");
+    ptxt(c, S.bearing1, iw + 10, Y(0.796), 23, CYAN);
+    ptxt(c, "117.95", iw + 10, Y(0.822), 23, CYAN);
+    ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff");
   }
-  // HSI rose (centre re-measured y 0.754, r 0.138w)
+  // HSI rose native centre (377,454) r131 @840x592
   const hx = cx, hyy = Y(g.hsi.y), r = X(g.hsi.rW);
   c.fillStyle = "rgba(8,4,4,.82)"; c.beginPath(); c.arc(hx, hyy, r, 0, 7); c.fill();
   for (let d = 0; d < 360; d += 5) {
-    const a = (d - 355 - 90) * Math.PI / 180, r1 = d % 30 === 0 ? r - 30 : r - 16;
+    const a = (d - 355 - 90) * Math.PI / 180, r1 = d % 30 === 0 ? r - 24 : r - 14;
     pline(c, [[hx + r1 * Math.cos(a), hyy + r1 * Math.sin(a)],
               [hx + r * Math.cos(a), hyy + r * Math.sin(a)]], "#fff", 2.5);
     if (d % 30 === 0) {
       const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
-      ptxt(c, lab, hx + (r - 40) * Math.cos(a), hyy + (r - 40) * Math.sin(a), 29, "#fff", "center");
+      ptxt(c, lab, hx + (r - 29) * Math.cos(a), hyy + (r - 29) * Math.sin(a), 24, "#fff", "center");
     }
   }
-  pline(c, [[hx - r - 26, hyy], [hx - r - 4, hyy]], "#fff", 3);
-  pline(c, [[hx + r + 4, hyy], [hx + r + 26, hyy]], "#fff", 3);
+  pline(c, [[hx - r - 20, hyy], [hx - r - 3, hyy]], "#fff", 3);
+  pline(c, [[hx + r + 3, hyy], [hx + r + 20, hyy]], "#fff", 3);
   const cc = S.cdi === "GPS" ? MAG : GRN;
-  pline(c, [[hx, hyy + r * 0.52], [hx, hyy - r * 0.70]], cc, 6);
+  pline(c, [[hx, hyy - r * 0.27], [hx, hyy - r * 0.62]], cc, 6);
   c.fillStyle = cc; c.beginPath();
-  c.moveTo(hx, hyy - r * 0.94); c.lineTo(hx - 17, hyy - r * 0.68); c.lineTo(hx + 17, hyy - r * 0.68);
+  c.moveTo(hx, hyy - r * 0.80); c.lineTo(hx - 18, hyy - r * 0.60); c.lineTo(hx + 18, hyy - r * 0.60);
   c.closePath(); c.fill();
-  pline(c, [[hx, hyy + r * 0.60], [hx, hyy + r * 0.98]], cc, 6);
-  ptxt(c, S.cdi, hx - r * 0.36, hyy - r * 0.30, 29, cc, "center");
-  ptxt(c, "ENR", hx + r * 0.36, hyy - r * 0.30, 29, cc, "center");
+  pline(c, [[hx, hyy + r * 0.32], [hx, hyy + r * 0.70]], cc, 6);
+  ptxt(c, S.cdi, hx - 52, hyy - 52, 24, cc, "center");
+  ptxt(c, "ENR", hx + 53, hyy - 52, 24, cc, "center");
   pline(c, [[hx - 26, hyy], [hx + 26, hyy]], "#fff", 4); pline(c, [[hx, hyy - 16], [hx, hyy + 18]], "#fff", 4); pline(c, [[hx - 11, hyy + 14], [hx + 11, hyy + 14]], "#fff", 3);
   [-0.55, -0.3, 0.3, 0.55].forEach(f => {
     c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.arc(hx + r * f, hyy, 7, 0, 7); c.stroke();
   });
-  prect(c, hx - 58, hyy - r - 68, 116, 48, "#000", "#fff");
-  ptxt(c, "355°", hx, hyy - r - 44, 38, "#fff", "center");
+  prect(c, hx - 50, hyy - r - 25, 101, 37, "#000", "#fff");
+  ptxt(c, "355°", hx, hyy - r - 6, 34, "#fff", "center");
   // White down-triangle under heading box + cyan bug bowtie on rose top
   c.fillStyle = "#fff"; c.beginPath();
-  c.moveTo(hx, hyy - r + 2); c.lineTo(hx - 15, hyy - r - 20); c.lineTo(hx + 15, hyy - r - 20);
+  c.moveTo(hx, hyy - r + 12); c.lineTo(hx - 12, hyy - r - 8); c.lineTo(hx + 12, hyy - r - 8);
   c.closePath(); c.fill();
   c.fillStyle = CYAN; c.beginPath();
-  c.moveTo(hx - 20, hyy - r + 4); c.lineTo(hx + 20, hyy - r + 4); c.lineTo(hx + 12, hyy - r + 22);
-  c.lineTo(hx - 12, hyy - r + 22); c.closePath(); c.fill();
+  c.moveTo(hx - 14, hyy - r + 14); c.lineTo(hx + 14, hyy - r + 14); c.lineTo(hx + 8, hyy - r + 26);
+  c.lineTo(hx - 8, hyy - r + 26); c.closePath(); c.fill();
   // Bottom info strip
   prect(c, 0, Y(g.infoY), X(1), Y(g.softY - g.infoY), "#000");
-  ptxt(c, "OAT", X(0.006), Y(0.938), 24, "#fff"); ptxt(c, "13°C", X(0.055), Y(0.938), 28, "#fff");
-  ptxt(c, "OAT", X(0.125), Y(0.938), 24, "#fff"); ptxt(c, "55°F", X(0.175), Y(0.938), 28, "#fff");
-  ptxt(c, "XPDR", X(0.735), Y(0.938), 24, "#fff");
+  ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
+  ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
+  ptxt(c, "XPDR", X(0.732), Y(0.944), 20, "#fff");
   ptxt(c, `${S.pfdRow === "xpdrCode" ? (S.codeEntry + "____").slice(0, 4) : S.xpdrCode}  ${S.xpdrMode}`,
-       X(0.795), Y(0.938), 27, "#fff");
-  ptxt(c, "FLT", X(0.905), Y(0.928), 19, "#fff"); ptxt(c, "0:19:48", X(0.995), Y(0.928), 22, "#fff", "right");
-  ptxt(c, "UTC", X(0.905), Y(0.950), 19, "#fff"); ptxt(c, "19:25:24", X(0.995), Y(0.950), 22, "#fff", "right");
+       X(0.769), Y(0.944), 24, "#fff");
+  ptxt(c, "FLT", X(0.846), Y(0.910), 18, "#fff"); ptxt(c, "0:35:37", X(0.954), Y(0.910), 22, "#fff", "right");
+  ptxt(c, "UTC", X(0.846), Y(0.944), 18, "#fff"); ptxt(c, "19:41:13", X(0.954), Y(0.944), 22, "#fff", "right");
   if (S.engineWindow) drawEIS(c, 0, Y(g.topBarH), X(g.eisW), Y(g.softY - g.topBarH));
   if (S.popup === "dme") popupBox(c, "DME", ["Mode|NAV1"]);
   if (S.popup === "tmr") popupBox(c, "References", af.v ?

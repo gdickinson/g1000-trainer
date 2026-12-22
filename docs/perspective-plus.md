@@ -148,3 +148,21 @@ up-triangle + trapezoid below, roll ticks outward, arc extent/radius,
 pitch minors every 2.5deg, horizon y0.364 / tape top 0.105 / top bar
 0.073, ASI/ALT/VSI scales, HSI label radius + heading bug, top-bar
 DIS/ETE, ID/baro/V-speed/info-strip positions. SVT remains locked out.
+
+## Slice 6 native-PNG rebuild (Dec 22, 2026)
+Ground truth: trainer Screen Capture PNG (1110x751 unit, display crop
+840x592, aspect 1.419; trainer presentation, ~6% wider than native
+1024x768 LCD). Raster adopted 1280x902. Element-internal geometry
+measured pixel-exact from native crop: top bar 43, horizon y219, info
+strip y525-568, softkeys y569-591 pitch 70, ASI x127-197 (numbers
+right edge x168, spine x188-195, parked value 20, 44px/10kt), ALT
+x578-663 (numbers right-aligned x658, ticks left, 44px/100ft, drum
+x627-659 y195-244), VSI x664-708 (arrow x665-718 y211-226), roll arc
+centre (377,219) r152 extent +-60deg, pitch 5.3px/deg, FD wing tips
+x288/466, HSI centre (377,454) r131, inset x0-196 y389-548, GS/TAS
+y350-370, NO WIND/DME boxes, top-bar boxes 0-204/213-626/635-839.
+Rendered at exactly 840x592 and diffed vs native crop (blend +
+difference); key label bboxes align within ~2px. Remaining deltas:
+inset map symbology density placeholder, Arial font face approx,
+tape translucency/gradient approx, SR22 placeholder, MFD not yet
+native-PNG measured. SVT remains locked out. No push/deploy.

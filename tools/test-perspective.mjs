@@ -58,7 +58,7 @@ A(P.perspSetMFD("FPL") && P.mfdRowLabels()[5] === "VNV Prof", "FPL page row");
 A(!P.perspSetMFD("BOGUS") && !P.perspSetAirframe("C172"), "rejects non-Cirrus");
 const html = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
 A(html.includes("Not affiliated with or endorsed by Garmin"), "disclaimer present");
-A(!html.includes("/full"), "no private-variant link");
+A(!html.includes("perspective/full"), "no private gated path literal");
 A(html.includes('id="persp-start"') && html.includes('id="persp-groups"'), "click-to-start + page tabs");
 A(html.includes("MFD right bezel blank"), "MFD right bezel blank per capture");
 // Slice 3 measured geometry (Dec 22, 2026 capture; aspect 1.402)
@@ -199,4 +199,51 @@ A(html13.includes('name="viewport"') && html13.includes("@media (max-width:600px
   html13.includes("left:12.13%") && html13.includes("width:75.74%"),
   "mobile viewport + responsive bezel geometry");
 A(html13.includes('id="persp-start"'), "click-to-start retained (mobile)");
+
+// Slice 14 private/full seam: markers, placeholder, synthetic fixture
+const html14 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+A(html14.includes("<!--@persp-overlay-->") && html14.includes("__VARIANT__") &&
+  html14.includes("<!--@full-only-->") && html14.includes("<!--@public-only-->"),
+  "variant markers + overlay placeholder in HTML");
+A(!js9.includes("std_hsi_") && !js9.includes("font-persp") &&
+  !js9.includes("textures-persp"), "no private stems in perspective.js");
+A(P.PERSP_ASSETS === null && P.drawPart({}, "hsiTicks", 0, 0, 10, 10) === false,
+  "absent assets: drawPart no-op fallback");
+// Synthetic data-only fixture atlas/part (generated in-test, no assets)
+const fixture = {
+  font: { pages: ["data:,fixture"], families: { cond: { 15: { cap: 15,
+    baseline: 15, glyphs: { 65: [0, 0, 0, 10, 15, 12, 0],
+                            66: [0, 10, 0, 9, 15, 9, 0] } } },
+    reg: { 15: { cap: 15, baseline: 15, glyphs: { 65: [0, 0, 0, 10, 15, 14, 0] } } } } },
+  parts: { hsiTicks: { src: "data:,part", w: 8, h: 16, anchor: [4, 16],
+                       tintable: true } } };
+const ctx2 = { console, Image: class { constructor() {
+    this.complete = true; this.naturalWidth = 64; this.naturalHeight = 64; } },
+  document: { addEventListener() {}, createElement: () => ({ width: 0, height: 0,
+    getContext: () => ({ drawImage() {}, fillRect() {} }) }) },
+  __PERSP_ASSETS__: fixture };
+vm.createContext(ctx2); vm.runInContext(js, ctx2);
+const P2 = ctx2.__PERSP;
+A(P2.PERSP_ASSETS === fixture && P2.perspFontRow(true, 14).cap === 15,
+  "fixture assets visible, nearest cap row");
+const calls = [];
+const stub = { save() {}, restore() {}, translate() {}, rotate() {},
+  scale() {}, fillText(t) { calls.push(["fillText", t]); },
+  drawImage(...a) { calls.push(["drawImage", a.length]); },
+  measureText: () => ({ width: 10 }) };
+A(P2.drawPart(stub, "hsiTicks", 100, 100, 28, 14) === true &&
+  calls.some(c => c[0] === "drawImage"), "drawPart draws fixture part");
+calls.length = 0;
+// capGuest = fontPx*0.66/1.25 = 15 -> fontPx = 15*1.25/0.66
+const wAB = P2.gtxt(stub, "AB", 0, 0, 15 * 1.25 / 0.66, "#fff",
+                    "left", 1.25, true, "Arial", 700, 15);
+A(wAB === P.advWidth("AB", 15, true) * 1.25 &&
+  calls.filter(c => c[0] === "drawImage").length === 2 &&
+  !calls.some(c => c[0] === "fillText"),
+  "atlas text: 2 glyph blits, advance-sum width unchanged");
+calls.length = 0;
+P2.gtxt(stub, "A◆", 0, 0, 15 * 1.25 / 0.66, "#fff", "left", 1.25,
+        true, "Arial", 700, 15);
+A(calls.some(c => c[0] === "fillText") && ctx2.__PERSP_FALLBACKS__ === 1,
+  "missing glyph per-glyph fallback counted");
 console.log("ALL PASS (perspective)");

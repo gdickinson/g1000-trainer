@@ -421,8 +421,130 @@ function advWidth(s, capGuest, condensed) {
 // for width only (softkey labels: cap-15 advance row, so TMR/REF is
 // 65 guest px inside the 85.33 guest softkey pitch).
 const CAP_RATIO = 0.66; // OFL stack cap height / em, approx
+
+// ---- Generic private-overlay asset seam (slice 14) ----
+// Data-only overlay (injected at build time, absent in public build):
+// globalThis.__PERSP_ASSETS__ = { font:{pages:[dataURI],families:
+// {reg|cond:{cap:{cap,baseline,glyphs:{code:[page,x,y,w,h,advance,top,bearing]}}}}},
+// parts:{name:{src,w,h,anchor:[x,y],tintable}} }. No asset names, stems
+// or origins are known here; absent assets = current vector/OFL drawing.
+const PERSP_ASSETS = (typeof globalThis !== "undefined" &&
+  globalThis.__PERSP_ASSETS__) || null;
+const _perspImg = {}, _perspTint = {};
+function perspImage(src) {
+  if (typeof Image === "undefined" || !src) return null;
+  let im = _perspImg[src];
+  if (!im) { im = new Image(); im.onload = () => {
+    if (typeof perspRender === "function") perspRender(); };
+    im.src = src; _perspImg[src] = im; }
+  return (im.complete && im.naturalWidth) ? im : null;
+}
+function perspTinted(img, color, key) {
+  if (!color || color === "#fff" || color === "#ffffff") return img;
+  const k = key + "|" + color;
+  let cv = _perspTint[k]; if (cv) return cv;
+  if (typeof document === "undefined") return img;
+  cv = document.createElement("canvas");
+  cv.width = img.naturalWidth || img.width;
+  cv.height = img.naturalHeight || img.height;
+  const g = cv.getContext("2d");
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "multiply";
+  g.fillStyle = color; g.fillRect(0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = "destination-in";
+  g.drawImage(img, 0, 0);
+  _perspTint[k] = cv; return cv;
+}
+// Draw a named overlay part with its anchor at (x,y), dest size w x h.
+// opts: {rotate (rad), tint, flipX, flipY, crop:[sx,sy,sw,sh],
+// anchor:[x,y] in source px}. Returns false if absent /
+// not yet decoded, so callers keep their vector fallback.
+function drawPart(c, name, x, y, w, h, opts) {
+  const part = PERSP_ASSETS && PERSP_ASSETS.parts &&
+    PERSP_ASSETS.parts[name];
+  if (!part) return false;
+  const img = perspImage(part.src); if (!img) return false;
+  const asp = (opts && opts.crop) ? opts.crop[2] / opts.crop[3]
+                                  : part.w / part.h;
+  if (w == null) w = h * asp;
+  if (h == null) h = w / asp;
+  const o = opts || {};
+  const crop = o.crop || [0, 0, part.w, part.h];
+  const ax = o.anchor ? o.anchor[0] :
+        (part.anchor ? part.anchor[0] : part.w / 2);
+  const ay = o.anchor ? o.anchor[1] :
+        (part.anchor ? part.anchor[1] : part.h / 2);
+  const src = (o.tint && part.tintable) ?
+    perspTinted(img, o.tint, "part:" + name) : img;
+  c.save(); c.translate(x, y);
+  if (o.rotate) c.rotate(o.rotate);
+  c.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
+  c.imageSmoothingEnabled = true;
+  c.drawImage(src, crop[0], crop[1], crop[2], crop[3],
+    -(ax - crop[0]) * w / crop[2], -(ay - crop[1]) * h / crop[3], w, h);
+  c.restore(); return true;
+}
+function perspFontRow(condensed, capGuest) {
+  const fam = PERSP_ASSETS && PERSP_ASSETS.font &&
+    PERSP_ASSETS.font.families &&
+    PERSP_ASSETS.font.families[condensed ? "cond" : "reg"];
+  if (!fam) return null;
+  const caps = Object.keys(fam).map(Number);
+  if (!caps.length) return null;
+  const cap = caps.reduce((a, b) =>
+    Math.abs(b - capGuest) < Math.abs(a - capGuest) ? b : a);
+  return fam[cap];
+}
+// Atlas text path behind gtxt(): glyph-by-glyph blit, pen advance =
+// overlay advance (proven equal to the ADV row), ink sized by cap
+// height. Missing glyphs fall back per-glyph to fillText and are
+// counted on globalThis.__PERSP_FALLBACKS__ for the private harness.
+function perspAtlasText(c, s, x, y, fontPx, color, align, unit,
+                        condensed, stack, weight, advCap, capGuest, target) {
+  const row = perspFontRow(condensed, advCap || capGuest);
+  if (!row || !row.glyphs) return false;
+  const pages = PERSP_ASSETS.font.pages || [];
+  const imgs = pages.map(perspImage);
+  if (imgs.some(im => !im)) return false;
+  const str = String(s);
+  let pen = align === "center" ? x - target / 2 :
+            align === "right" ? x - target : x;
+  const capTop = y - capGuest * unit / 2;
+  const inkScale = capGuest / row.cap * unit;
+  const penScale = (advCap || capGuest) / row.cap * unit;
+  c.save(); c.imageSmoothingEnabled = true;
+  for (const ch of str) {
+    const g = row.glyphs[ch.codePointAt(0)];
+    if (!g) {
+      globalThis.__PERSP_FALLBACKS__ =
+        (globalThis.__PERSP_FALLBACKS__ || 0) + 1;
+      const fc = globalThis.__PERSP_FALLBACK_CHARS__ =
+        globalThis.__PERSP_FALLBACK_CHARS__ || {};
+      fc[ch] = (fc[ch] || 0) + 1;
+      c.fillStyle = color || "#fff";
+      c.font = `${weight} ${fontPx}px ${stack}`;
+      c.textAlign = "left"; c.textBaseline = "middle";
+      c.fillText(ch, pen, y);
+      pen += advWidth(ch, advCap || capGuest, condensed) * unit;
+      continue;
+    }
+    const [pg, gx, gy, gw, gh, adv, top] = g;
+    if (gw > 0 && gh > 0) {
+      const src = perspTinted(imgs[pg], color || "#fff", "font:" + pg);
+      c.drawImage(src, gx, gy, gw, gh,
+        pen + (g[7] || 0) * inkScale, capTop + top * inkScale,
+        gw * inkScale, gh * inkScale);
+    }
+    pen += adv * penScale;
+  }
+  c.restore(); return true;
+}
 function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, advCap) {
   const capGuest = fontPx * CAP_RATIO / unit;
+  const target0 = advWidth(s, advCap || capGuest, condensed) * unit;
+  if (PERSP_ASSETS && perspAtlasText(c, s, x, y, fontPx, color, align,
+      unit, condensed, stack, weight, advCap, capGuest, target0))
+    return target0;
   c.save(); c.translate(x, y);
   c.fillStyle = color || "#fff";
   c.font = `${weight} ${fontPx}px ${stack}`;
@@ -804,6 +926,28 @@ function drawPFDInner(c) {
     ptxt(c, "HDG 357°", hx - 150, hyy - rLabY - 1, 22, "#fff", "center");
     ptxt(c, "TA OFF SCALE", hx, hyy + rLabY - 18, 20, YEL, "center");
   }
+  // Overlay tick pairs (private build): one pair covers short(d-5) +
+  // long(d); pair width spans 10deg at tick-outer radius, height =
+  // long-tick length. Absent parts keep the vector tick loop below.
+  let ticksDrawn = false;
+  if (PERSP_ASSETS && PERSP_ASSETS.parts && PERSP_ASSETS.parts.hsiTicks) {
+    // Tick-pair part: left half = short tick, right half = long tick.
+    // Instance each half at its own 5deg position at native tick
+    // width (4 guest px); stretching the pair across 10deg of arc
+    // would make ticks ~3x native thickness (overlay-diff checked).
+    const tickW = 4 * 1.25;
+    const longH = (PERSP.guest.hsi.tickOuter - PERSP.guest.hsi.r) * 1.25;
+    for (let d = 0; d < 360; d += 5) {
+      const a = (d - 355 - 90) * Math.PI / 180;
+      const long = d % 10 === 0;
+      c.save(); c.translate(hx, hyy); c.scale(1, sq); c.rotate(a + Math.PI / 2);
+      ticksDrawn = drawPart(c, "hsiTicks", 0, -rOutX, tickW,
+        long ? longH : longH * PERSP.guest.hsiTickRatio,
+        { crop: long ? [4, 2, 4, 14] : [0, 8, 4, 8],
+          anchor: long ? [6, 16] : [2, 16] }) || ticksDrawn;
+      c.restore();
+    }
+  }
   for (let d = 0; d < 360; d += 5) {
     const a = (d - 355 - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const long = d % 10 === 0;
@@ -811,8 +955,9 @@ function drawPFDInner(c) {
     // short = 0.57 x long (instanced tick pair ratio).
     const rInG = PERSP.guest.hsi.tickOuter -
       (PERSP.guest.hsi.tickOuter - PERSP.guest.hsi.r) * (long ? 1 : PERSP.guest.hsiTickRatio);
-    pline(c, [[hx + rInG * 1.25 * ca, hyy + rInG * 1.25 * sq * sa],
-              [hx + rOutX * ca, hyy + rOutY * sa]], "#fff", d % 30 === 0 ? 4 : 3);
+    if (!ticksDrawn)
+      pline(c, [[hx + rInG * 1.25 * ca, hyy + rInG * 1.25 * sq * sa],
+                [hx + rOutX * ca, hyy + rOutY * sa]], "#fff", d % 30 === 0 ? 4 : 3);
     if (d % 30 === 0) {
       const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
       const cardinal = lab.length === 1 && isNaN(+lab);
@@ -827,17 +972,28 @@ function drawPFDInner(c) {
   // Course arrow spans the rose diameter (shaft segments with centre
   // gap, head tip at the 146 label radius).
   const rShipY = PERSP.guest.hsi.r * 0.25 * 1.25 * sq;
-  pline(c, [[hx, hyy - rShipY], [hx, hyy - rLabY * 0.78]], cc, 7);
-  c.fillStyle = cc; c.beginPath();
-  c.moveTo(hx, hyy - rLabY); c.lineTo(hx - 18, hyy - rLabY * 0.75); c.lineTo(hx + 18, hyy - rLabY * 0.75);
-  c.closePath(); c.fill();
-  pline(c, [[hx, hyy + rShipY], [hx, hyy + rLabY]], cc, 7);
+  // Overlay course arrow: full-diameter part rotated as a whole,
+  // tinted by CDI source; vector arrow is the absent-assets fallback.
+  const arrowDrawn = drawPart(c, "hsiArrow", hx, hyy + rLabY * 0.04,
+    null, 1.84 * rLabY, { tint: cc });
+  if (!arrowDrawn) {
+    pline(c, [[hx, hyy - rShipY], [hx, hyy - rLabY * 0.78]], cc, 7);
+    c.fillStyle = cc; c.beginPath();
+    c.moveTo(hx, hyy - rLabY); c.lineTo(hx - 18, hyy - rLabY * 0.75); c.lineTo(hx + 18, hyy - rLabY * 0.75);
+    c.closePath(); c.fill();
+    pline(c, [[hx, hyy + rShipY], [hx, hyy + rLabY]], cc, 7);
+  }
   ptxt(c, S.cdi, hx - 62, hyy - 72, 27, cc, "center");
   ptxt(c, "ENR", hx + 63, hyy - 72, 27, cc, "center");
-  // Ownship + deviation dots (native offsets +-37/+-71px @840w)
-  pline(c, [[hx - r * 0.25, hyy], [hx + r * 0.25, hyy]], "#fff", 5);
-  pline(c, [[hx, hyy - 18], [hx, hyy + 20]], "#fff", 5);
-  pline(c, [[hx - 14, hyy + 17], [hx + 14, hyy + 17]], "#fff", 4);
+  // Ownship + deviation dots (native offsets +-37/+-71px @840w).
+  // Overlay plane part replaces the vector cross when present.
+  const planeDrawn = drawPart(c, "hsiPlane", hx, hyy,
+    rLabX * 0.30, rLabY * 0.30);
+  if (!planeDrawn) {
+    pline(c, [[hx - r * 0.25, hyy], [hx + r * 0.25, hyy]], "#fff", 5);
+    pline(c, [[hx, hyy - 18], [hx, hyy + 20]], "#fff", 5);
+    pline(c, [[hx - 14, hyy + 17], [hx + 14, hyy + 17]], "#fff", 4);
+  }
   [-0.54, -0.28, 0.28, 0.54].forEach(f => { // deviation dots, PNG-measured
     c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
   });
@@ -846,11 +1002,15 @@ function drawPFDInner(c) {
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(hx, hyy - rLabY + 17); c.lineTo(hx - 12, hyy - rLabY - 3); c.lineTo(hx + 12, hyy - rLabY - 3);
   c.closePath(); c.fill();
-  // Cyan heading bug: bowtie (two triangles point-to-point, native crop)
-  c.fillStyle = CYAN; c.beginPath();
-  c.moveTo(hx - 20, hyy - rLabY + 18); c.lineTo(hx - 20, hyy - rLabY + 35); c.lineTo(hx, hyy - rLabY + 26);
-  c.lineTo(hx + 20, hyy - rLabY + 35); c.lineTo(hx + 20, hyy - rLabY + 18); c.lineTo(hx, hyy - rLabY + 26);
-  c.closePath(); c.fill();
+  // Cyan heading bug: bowtie (two triangles point-to-point, native
+  // crop); overlay desired-bug part tinted cyan when present.
+  if (!drawPart(c, "desiredBug", hx, hyy - rLabY + 26, 48, 18,
+                { tint: CYAN })) {
+    c.fillStyle = CYAN; c.beginPath();
+    c.moveTo(hx - 20, hyy - rLabY + 18); c.lineTo(hx - 20, hyy - rLabY + 35); c.lineTo(hx, hyy - rLabY + 26);
+    c.lineTo(hx + 20, hyy - rLabY + 35); c.lineTo(hx + 20, hyy - rLabY + 18); c.lineTo(hx, hyy - rLabY + 26);
+    c.closePath(); c.fill();
+  }
   // Bottom info strip
   prect(c, 0, Y(g.infoY), X(1), Y(g.softY - g.infoY), "#000");
   ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
@@ -1743,6 +1903,7 @@ if (typeof document !== "undefined") {
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
-  pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity,
+  pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
+  perspFontRow, PERSP_ASSETS, gtxt,
   get airframe() { return perspAirframe; },
 };

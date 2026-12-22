@@ -103,10 +103,15 @@ adapter, not by forcing Cirrus into Cessna shapes), input/fullscreen/
 mobile patterns (selection guard, tap-release knob push, click-to-start).
 Must be new: PFD/MFD rendering, softkey/page trees, EIS, bezel+GCU/GMC,
 airframes/engine model, startup pages, textures.
-Private seam: `--variant=full --overlay=DIR` requires
-`textures-persp-full.js` in the private overlay (not yet created; real
-extracted assets only ever live there). Public build fails on private
-references/PNG data URIs, same as legacy.
+Private seam (slice 14): `--variant=full --overlay=DIR` requires the
+private data-only overlay (font + HSI texture files; real extracted
+assets only ever live there, never in this repo). The shared renderer
+has a generic asset seam (atlas text behind `gtxt()`, named-part
+`drawPart()` for the HSI) that is a no-op/fallback when overlay assets
+are absent. Public build fails on private references, overlay
+canaries, gated-path links and PNG/WebP data URIs; full build
+hard-fails without both overlay files and positive-controls on
+overlay assets + noindex chrome. Legacy build stays byte-identical.
 Backport lessons applied day one: no invented softkey rows (legacy
 ENGINE-on-PFD lesson), click-to-start, selection guard, press feedback.
 
@@ -146,8 +151,9 @@ maintainer go-ahead.
 ## Maintainer decisions (Dec 22, 2026)
 - `/perspective` may be public (indexable/linked, unlike the legacy
   private build which stays unlinked).
-- `/perspective/full` private gated equivalent: yes, build it (same
-  pattern as legacy `/full`; never linked from public pages).
+- Private gated equivalent of this page: yes, build it (same pattern
+  as the legacy private build; never linked from public pages, and
+  its path is not spelled out in public docs).
 
 ## Slice 5 overlay-diff (Dec 22, 2026)
 True 50% blend + difference overlay vs SVT-off oracle PFD capture
@@ -326,3 +332,12 @@ Nav 22.53, EIS 29.09, WPT 29.74, W&B 29.53, FPL 25.69, CHKLST
 Residuals: font face, map symbology placeholder density (not
 chart data), inset black coverage still high (traffic tags).
 Local only, no push/deploy.
+
+## Slice 14 private/full seam (Dec 22, 2026)
+Build-time variant stripping + `__VARIANT__`, overlay placeholder
+injection, generic atlas-text/`drawPart` seam with vector/OFL
+fallback, leak-audit denylist/canary/base64 heuristic, and scrub of
+the gated path literal from public docs. No deploy in this slice;
+private overlay generation and gated deploy wiring live in the
+private repo. Public rendering is unchanged when assets are absent
+(synthetic-fixture seam test in `tools/test-perspective.mjs`).

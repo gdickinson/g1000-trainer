@@ -6,3 +6,9 @@ deploy-public/favicon.png
 node_modules/
 *.muse-github-snapshot-sync.json
 deploy-public/perspective/index.html
+font-persp-full.js
+textures-persp-full.js
+deploy-public/perspective/full/
+*.rgba
+*.tga
+*.dds

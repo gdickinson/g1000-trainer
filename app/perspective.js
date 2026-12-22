@@ -1,4 +1,4 @@
-// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 9.
+// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 10.
 // Clean-room original drawing code. Softkey rows, EIS values, page groups
 // and panel labels are verbatim from the Dec 22, 2026 oracle capture
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
@@ -9,21 +9,30 @@
 const B = "";
 const PERSP = {
   raster: { w: 1280, h: 902, provenance: "native Screen Capture PNG display 840x592 aspect 1.419, Dec 22 2026" },
-  // Slice 9 guest-coordinate model. Logical display 1024x768 guest px;
-  // native 840x592 presentation is a uniform width scale s=840/1024=
-  // 0.8203125 with a vertical crop (592/s=721.68 guest px shown, 46.32
-  // cropped), NOT an anisotropic squash, so circles stay circular in
-  // guest coords. Crop origin y0 derivation from measured native
-  // anchors (guest y = nativeY/s + y0): top bar y0-42 and softkey row
-  // y569-591 are both fully visible, so the crop cannot be pinned to
-  // either edge alone; horizon native y219 and HSI centre native
-  // (377,454) r131 (guest cx 377/s=460 exactly) bracket a centred
-  // crop: horizon guest 290, HSI cy guest 577 at y0=23.16 (half the
-  // 46.32 excluded), symmetric top/bottom margins. Adopted y0=23.16.
-  // Raster presentation is then exactly guest*1.25 horizontally
-  // (1280/1024) and 1.25*(guestY-y0) vertically (902/1.25=721.6).
-  guest: { w: 1024, h: 768, s: 0.8203125, y0: 23.16, cropH: 721.68,
+  // Slice 10 guest-coordinate model (corrects slice 9 crop model).
+  // Logical display 1024x768 guest px. The native 840x592 trainer
+  // presentation is ANISOTROPIC FULL-FRAME, no crop: sx=840/1024=
+  // 0.8203125, sy=592/768=0.7708333, y0=0 exactly. Nine measured
+  // anchors fit to <=1.3 display px; the slice-9 uniform-scale-plus-
+  // crop model implied a different crop top per anchor (spread 40
+  // guest px) and is rejected. Guest circles therefore render as
+  // ellipses in the 840x592 raster (ry/rx=sy/sx=0.9396) — a property
+  // of the presentation raster, reproduced here, not "fixed".
+  // Raster 1280x902 = guest x1.25 horizontally, x(902/768)=1.17448
+  // vertically. Field rects / centres / tick scales below are the
+  // decoded canvas-table constants, PNG-verified (docs slice 10).
+  guest: { w: 1024, h: 768, s: 0.8203125, sx: 0.8203125, sy: 592 / 768, y0: 0,
+    display: { w: 840, h: 592 },
     softPitch: 1024 / 12,
+    horizon: { cx: 460, cy: 285 },
+    hsi: { cx: 460, cy: 582, r: 146, tickOuter: 160.3 },
+    fields: { asi: [154, 115, 87, 340], alt: [703, 114, 106, 342],
+              vsi: [808, 131, 55, 307] },
+    // Tick/pitch scales, guest px: ALT 57.0/100ft (=342/600ft range),
+    // ASI ~56.4/10kt (candidate exact 340/60kt visible), VSI
+    // ~67.6/1000fpm (candidate 270 usable/4), pitch ~6.92px/deg
+    // (3D-projected; candidate exact 7.0).
+    tick: { alt100: 57.0, asi10: 56.4, vsi1000: 67.6, pitchDeg: 6.92 },
     // Arc-gauge model: centre=rect centre, r=w/2, default sweep
     // 150->375 deg (225), needle 0.4778w x 0.1194h, arc 49 segments,
     // ticks outer r inner r(1+lenFrac) lenFrac=-0.2, tick-label
@@ -36,7 +45,7 @@ const PERSP = {
     // Tapes: column centre x34 field-local, width 70-71 guest px;
     // ALT scale = fieldH/range, range table ft; drum digits thirds.
     tape: { colCx: 34, w: [71, 70], altRanges: [200, 400, 600, 800, 1000, 1100],
-            altRange: 600, altFieldH: 322 } },
+            altRange: 600, altFieldH: 342 } },
   // Normalized geometry measured Dec 22, 2026 oracle capture (fraction of
   // display w/h). Colours median-sampled from capture (JPEG, approx).
   // SVT-off re-measure Dec 22, 2026 (PFD capture display x436-1483,
@@ -44,10 +53,11 @@ const PERSP = {
   // Native PNG display crop 840x592: top bar 43, horizon y219,
   // info y525, softkeys y569, ASI x127-197, ALT x578-663, VSI x664-708,
   // inset x0-196 y389-548, HSI centre (377,454) r131.
-  geom: { aspect: 1.419, topBarH: 0.0726, horizonY: 0.370,
-    softY: 0.961, infoY: 0.887, asiX: [0.151, 0.235], altX: [0.688, 0.789],
-    vsiX: [0.789, 0.843], tapeY: [0.152, 0.627],
-    hsi: { x: 0.449, y: 0.767, rW: 0.156 },
+  geom: { aspect: 1.419, topBarH: 0.0726, horizonY: 285 / 768,
+    softY: 0.961, infoY: 0.887, asiX: [154 / 1024, 241 / 1024],
+    altX: [703 / 1024, 809 / 1024], vsiX: [808 / 1024, 863 / 1024],
+    tapeY: [115 / 768, 455 / 768],
+    hsi: { x: 460 / 1024, y: 582 / 768, rW: 160.3 / 1024 },
     inset: { x: [0, 0.233], y: [0.657, 0.926] }, eisW: 0.146,
     sky: ["#191166", "#2c2886", "#423daf", "#6a69f7"],
     ground: ["#a93a0e", "#92320d", "#542511", "#26120b", "#190a0a"],
@@ -293,13 +303,14 @@ function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, 
   c.restore();
   return target;
 }
-// ---- Slice 3 rendering: normalized measured geometry (PERSP.geom) ----
-// X/Y: display fractions via guest coords. X: guest x=f*1024, raster
-// =1.25*guestX. Y: guest y=y0+f*cropH, raster=1.25*(guestY-y0).
-// (Numerically f*1280 / f*902, but guest-anchored, no squash.)
+// ---- Rendering: guest fractions, anisotropic full-frame ----
+// X(f): f of guest width, raster =1.25*guestX. Y(f): f of guest
+// height, raster =(902/768)*guestY. Guest->display is sx x sy with
+// y0=0 (slice 10); inner drawing units are raster px.
+const RY = 902 / 768; // raster px per guest px, vertical
 const X = f => 1.25 * (f * PERSP.guest.w);
-const Y = f => 1.25 * ((PERSP.guest.y0 + f * PERSP.guest.cropH) - PERSP.guest.y0);
-const gX = gx => 1.25 * gx, gY = gy => 1.25 * (gy - PERSP.guest.y0);
+const Y = f => RY * (f * PERSP.guest.h);
+const gX = gx => 1.25 * gx, gY = gy => RY * gy;
 const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00ff00", YEL = "#ffe600";
 function ptxt(c, s, x, y, size, color, align, advCap) {
   const f = PERSP.geom.font; // condensed OFL stack, PFD
@@ -353,14 +364,12 @@ function softRow(c, labels, active) {
 // protruding left with left-pointing tip + taller drum section right.
 function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
   const g = PERSP.geom, x = X(x0), w = X(x1 - x0), y = Y(g.tapeY[0]), h = Y(g.tapeY[1] - g.tapeY[0]);
-  // Guest tape model: column centre x34 field-local, width 70-71
-  // guest px (measured tape rects are wider: they include the value
-  // box/spine margins). ALT scale = fieldH/range guest px per ft
-  // (range from the 200..1100 table; 600 selected, fieldH 322 gives
-  // the measured 44 native px per 100 ft). ASI span as before.
+  // Guest tape model: field rects ASI (154,115,87,340) / ALT
+  // (703,114,106,342); column centre x34 field-local, width 70-71.
+  // ALT 57.0 guest px/100ft (=fieldH 342/600ft), ASI 56.4/10kt.
   const per = side === "alt"
-    ? (PERSP.guest.tape.altFieldH / PERSP.guest.tape.altRange) * 1.25
-    : h / (span || step * 7);
+    ? (PERSP.guest.tick.alt100 / 100) * RY
+    : (PERSP.guest.tick.asi10 / 10) * RY;
   const hy = Y(g.horizonY);
   c.fillStyle = "rgba(24,20,92,.62)"; c.fillRect(x, y, w, Math.max(0, hy - y));
   c.fillStyle = "rgba(70,30,10,.66)"; c.fillRect(x, hy, w, y + h - hy);
@@ -441,13 +450,12 @@ function topBarPFD(c, af) {
   ptxt(c, "2M", X(0.988), h * 0.74, 20, "#bbb");
 }
 function drawPFD(c) {
-  // Guest-coordinate transform: raster = 1.25*(guestX, guestY-y0).
-  // Inner PFD drawing units are raster px (=guest*1.25, y shifted by
-  // y0); the inverse transform below maps them into the guest frame
-  // established here, so all geometry is guest-anchored (X/Y/gX/gY).
+  // Guest-coordinate transform, anisotropic full-frame (slice 10):
+  // raster = (1.25*guestX, (902/768)*guestY), y0=0, no crop. Inner
+  // PFD units are raster px; inverse maps them into the guest frame.
   c.save();
-  c.setTransform(1.25, 0, 0, 1.25, 0, -1.25 * PERSP.guest.y0);
-  c.transform(0.8, 0, 0, 0.8, 0, PERSP.guest.y0);
+  c.setTransform(1.25, 0, 0, 902 / 768, 0, 0);
+  c.transform(0.8, 0, 0, 768 / 902, 0, 0);
   drawPFDInner(c);
   c.restore();
 }
@@ -466,7 +474,7 @@ function drawPFDInner(c) {
   c.fillStyle = gr; c.fillRect(0, hy, X(1), Y(g.infoY) - hy);
   pline(c, [[0, hy], [X(1), hy]], "#fff", 3);
   // Pitch ladder: measured ~0.0092h/deg; 10/20/30 labelled, 5 minor.
-  const ppd = Y(0.0090); // native 5.3px/deg @592h
+  const ppd = PERSP.guest.tick.pitchDeg * RY; // 6.92 guest px/deg
   [[20, 72], [10, 69], [-10, 69]].forEach(([d, half]) => {
     const y = hy - d * ppd;
     pline(c, [[cx - half, y], [cx + half, y]], "#fff", 3);
@@ -477,22 +485,24 @@ function drawPFDInner(c) {
   [[17.5,18],[15,34],[12.5,18],[7.5,18],[5,34],[2.5,18],[-2.5,18],[-5,34],[-7.5,18],[-15,34],[-17.5,18]]
     .forEach(([d, half]) => pline(c, [[cx - half, hy - d * ppd], [cx + half, hy - d * ppd]], "#fff", 2.5));
   // Roll arc + ticks + pointers
-  const rr = X(0.181); // native arc r152 @840w, top y67
+  const rr = X(0.181), rry = rr; // roll arc is 3D-projected: display
+  // circle r~152 native px both axes (top y67, horizon y219.5),
+  // not a guest circle, so no anisotropic squash here.
   c.strokeStyle = "#fff"; c.lineWidth = 3;
   c.beginPath(); c.arc(cx, hy, rr, Math.PI * 1.167, Math.PI * 1.833); c.stroke();
   // Roll ticks point OUTWARD from arc (oracle crop), long at 30/45/60
   [-60, -45, -30, -20, -10, 10, 20, 30, 45, 60].forEach(d => {
     const a = (-90 + d) * Math.PI / 180, r2 = rr + (Math.abs(d) >= 30 ? 26 : 17);
-    pline(c, [[cx + rr * Math.cos(a), hy + rr * Math.sin(a)],
-              [cx + r2 * Math.cos(a), hy + r2 * Math.sin(a)]], "#fff", 3);
+    pline(c, [[cx + rr * Math.cos(a), hy + rry * Math.sin(a)],
+              [cx + r2 * Math.cos(a), hy + r2 * (rry / rr) * Math.sin(a)]], "#fff", 3);
   });
   // Fixed index: INVERTED triangle above arc, tip down against arc top.
   // Moving pointer: up triangle below arc + trapezoid base (oracle crop).
   c.fillStyle = "#fff";
-  c.beginPath(); c.moveTo(cx, hy - rr - 1); c.lineTo(cx - 11, hy - rr - 22); c.lineTo(cx + 11, hy - rr - 22); c.closePath(); c.fill();
-  c.beginPath(); c.moveTo(cx, hy - rr + 9); c.lineTo(cx - 11, hy - rr + 29); c.lineTo(cx + 11, hy - rr + 29); c.closePath(); c.fill();
-  c.beginPath(); c.moveTo(cx - 19, hy - rr + 42); c.lineTo(cx + 19, hy - rr + 42);
-  c.lineTo(cx + 13, hy - rr + 33); c.lineTo(cx - 13, hy - rr + 33); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(cx, hy - rry - 1); c.lineTo(cx - 11, hy - rry - 22); c.lineTo(cx + 11, hy - rry - 22); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(cx, hy - rry + 9); c.lineTo(cx - 11, hy - rry + 29); c.lineTo(cx + 11, hy - rry + 29); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(cx - 19, hy - rry + 42); c.lineTo(cx + 19, hy - rry + 42);
+  c.lineTo(cx + 13, hy - rry + 33); c.lineTo(cx - 13, hy - rry + 33); c.closePath(); c.fill();
   // Flight-director chevron (yellow wings) + fixed aircraft symbol bars
   c.fillStyle = YEL; c.strokeStyle = "#7a6a00"; c.lineWidth = 2;
   [[-1], [1]].forEach(([sgn]) => {
@@ -510,19 +520,20 @@ function drawPFDInner(c) {
   // LEFT into the notch with rectangular shaft extending right.
   const vx = X(g.vsiX[0]), vw = X(g.vsiX[1] - g.vsiX[0]);
   const vsiPath = () => { c.beginPath();
-    c.moveTo(vx, Y(0.171)); c.lineTo(vx + vw, Y(0.171)); c.lineTo(vx + vw, Y(0.574));
-    c.lineTo(vx, Y(0.574)); c.lineTo(vx, hy + 20); c.lineTo(vx + 18, hy); c.lineTo(vx, hy - 20);
+    c.moveTo(vx, Y(131 / 768)); c.lineTo(vx + vw, Y(131 / 768)); c.lineTo(vx + vw, Y(438 / 768));
+    c.lineTo(vx, Y(438 / 768)); c.lineTo(vx, hy + 20); c.lineTo(vx + 18, hy); c.lineTo(vx, hy - 20);
     c.closePath(); };
   c.save(); vsiPath(); c.clip();
-  c.fillStyle = "rgba(18,16,80,.65)"; c.fillRect(vx, Y(0.171), vw, hy - Y(0.171));
-  c.fillStyle = "rgba(60,26,10,.7)"; c.fillRect(vx, hy, vw, Y(0.574) - hy);
+  c.fillStyle = "rgba(18,16,80,.65)"; c.fillRect(vx, Y(131 / 768), vw, hy - Y(131 / 768));
+  c.fillStyle = "rgba(60,26,10,.7)"; c.fillRect(vx, hy, vw, Y(438 / 768) - hy);
+  const vsiPer = PERSP.guest.tick.vsi1000 * RY; // 67.6 guest px/1000fpm
   [2, 1, -1, -2].forEach(v => {
-    const y = hy - v * Y(0.0743);
+    const y = hy - v * vsiPer;
     pline(c, [[vx + 2, y], [vx + 24, y]], "#fff", 3);
     ptxt(c, String(Math.abs(v)), vx + vw - 27, y, 26, "#fff", "center");
   });
   [1.5, 0.5, -0.5, -1.5].forEach(v => {
-    const y = hy - v * Y(0.0743);
+    const y = hy - v * vsiPer;
     pline(c, [[vx + 2, y], [vx + 18, y]], "#ddd", 2.5);
   });
   c.restore();
@@ -616,66 +627,65 @@ function drawPFDInner(c) {
     ptxt(c, "117.95", iw + 10, Y(0.822), 23, CYAN);
     ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff");
   }
-  // HSI rose native centre (377,454) r131 @840x592. Slice 7 measured:
-  // solid dark-brown disc #1c1314 (likely pre-rendered raster in oracle:
-  // fixed anti-aliased ticks/labels rotate as one image), tick lengths
-  // 5deg=7px 10deg=10px 30deg=14px @840w, labels cap 13px at r-27,
-  // cardinals cap 16px. Clean-room original drawing to those metrics.
-  const hx = cx, hyy = Y(g.hsi.y), r = X(g.hsi.rW);
-  // Instanced parts by radius fraction of R (guest): ticks outer
-  // 1.0R, long tick inner 0.8R, short tick 0.57x long, labels at
-  // 0.8R-10 guest px, ring annulus 0.44R, ownship 0.25R, centre
-  // hub 0.055R. Rose centre guest (460,577) r160 from PNG inverse
-  // mapping (cx snaps to the 460 canvas centre).
-  const [rOut, rTick, rRing, rShip, rHub] = PERSP.guest.hsiR.map(f => f * r);
-  c.fillStyle = g.hsiDisc; c.beginPath(); c.arc(hx, hyy, rOut, 0, 7); c.fill();
-  // 0.44R ring annulus is not visible on the captured disc (plain
-  // dark fill), so rRing is retained as a constant, not stroked.
+  // HSI: centre guest (460,582), ring/label radius 146 guest px,
+  // long-tick outer ~160.3 guest px (decoded canvas table, PNG-
+  // verified). Anisotropic presentation: guest circles are ellipses
+  // in raster (ry/rx=sy/sx=0.9396). Disc = tick-outer ellipse.
+  const hx = gX(PERSP.guest.hsi.cx), hyy = gY(PERSP.guest.hsi.cy);
+  const sq = PERSP.guest.sy / PERSP.guest.sx;
+  const rOutX = PERSP.guest.hsi.tickOuter * 1.25, rOutY = rOutX * sq;
+  const rLabX = PERSP.guest.hsi.r * 1.25, rLabY = rLabX * sq;
+  const r = rOutX;
+  // Disc/ring is the 146 guest radius; long ticks extend beyond it
+  // to 160.3 (horizontal tick extent), ring vertical extent 146.
+  c.fillStyle = g.hsiDisc; c.beginPath();
+  c.ellipse(hx, hyy, rLabX, rLabY, 0, 0, 7); c.fill();
   for (let d = 0; d < 360; d += 5) {
-    const a = (d - 355 - 90) * Math.PI / 180;
+    const a = (d - 355 - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const long = d % 10 === 0;
-    // Tick length reconciled to PNG (long ~14 native px = 0.11R);
-    // 0.8R is the label/tick-base radius, short = 0.57 x long.
-    const tickLen = rOut * 0.11 * (long ? 1 : PERSP.guest.hsiTickRatio);
-    const rIn = rOut - tickLen;
-    pline(c, [[hx + rIn * Math.cos(a), hyy + rIn * Math.sin(a)],
-              [hx + rOut * Math.cos(a), hyy + rOut * Math.sin(a)]], "#fff", d % 30 === 0 ? 4 : 3);
+    // Long ticks span label radius 146 -> outer 160.3 guest px;
+    // short = 0.57 x long (instanced tick pair ratio).
+    const rInG = PERSP.guest.hsi.tickOuter -
+      (PERSP.guest.hsi.tickOuter - PERSP.guest.hsi.r) * (long ? 1 : PERSP.guest.hsiTickRatio);
+    pline(c, [[hx + rInG * 1.25 * ca, hyy + rInG * 1.25 * sq * sa],
+              [hx + rOutX * ca, hyy + rOutY * sa]], "#fff", d % 30 === 0 ? 4 : 3);
     if (d % 30 === 0) {
       const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
       const cardinal = lab.length === 1 && isNaN(+lab);
-      const lr = rTick; // 0.8R label radius (PNG label centre ~0.79R)
-      ptxt(c, lab, hx + lr * Math.cos(a), hyy + lr * Math.sin(a),
+      // Labels inside the 146 ring (PNG label centre ~0.87 x 146).
+      ptxt(c, lab, hx + rLabX * 0.87 * ca, hyy + rLabY * 0.87 * sa,
            cardinal ? 31 : 28, "#fff", "center");
     }
   }
   pline(c, [[hx - r - 30, hyy], [hx - r - 4, hyy]], "#fff", 4);
   pline(c, [[hx + r + 4, hyy], [hx + r + 30, hyy]], "#fff", 4);
   const cc = S.cdi === "GPS" ? MAG : GRN;
-  // Course arrow spans the full rose diameter (shaft segments with
-  // centre gap inside the 0.25R ownship radius, head tip at 0.8R).
-  pline(c, [[hx, hyy - rShip], [hx, hyy - r * 0.62]], cc, 7);
+  // Course arrow spans the rose diameter (shaft segments with centre
+  // gap, head tip at the 146 label radius).
+  const rShipY = PERSP.guest.hsi.r * 0.25 * 1.25 * sq;
+  pline(c, [[hx, hyy - rShipY], [hx, hyy - rLabY * 0.78]], cc, 7);
   c.fillStyle = cc; c.beginPath();
-  c.moveTo(hx, hyy - rTick); c.lineTo(hx - 18, hyy - r * 0.60); c.lineTo(hx + 18, hyy - r * 0.60);
+  c.moveTo(hx, hyy - rLabY); c.lineTo(hx - 18, hyy - rLabY * 0.75); c.lineTo(hx + 18, hyy - rLabY * 0.75);
   c.closePath(); c.fill();
-  pline(c, [[hx, hyy + rShip], [hx, hyy + rTick]], cc, 7);
+  pline(c, [[hx, hyy + rShipY], [hx, hyy + rLabY]], cc, 7);
   ptxt(c, S.cdi, hx - 62, hyy - 72, 27, cc, "center");
   ptxt(c, "ENR", hx + 63, hyy - 72, 27, cc, "center");
   // Ownship + deviation dots (native offsets +-37/+-71px @840w)
-  pline(c, [[hx - rShip, hyy], [hx + rShip, hyy]], "#fff", 5);
+  pline(c, [[hx - r * 0.25, hyy], [hx + r * 0.25, hyy]], "#fff", 5);
   pline(c, [[hx, hyy - 18], [hx, hyy + 20]], "#fff", 5);
   pline(c, [[hx - 14, hyy + 17], [hx + 14, hyy + 17]], "#fff", 4);
   [-0.54, -0.28, 0.28, 0.54].forEach(f => { // deviation dots, PNG-measured
     c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
   });
-  prect(c, hx - 50, hyy - r - 25, 101, 37, "#000", "#fff");
-  ptxt(c, "355°", hx, hyy - r - 6, 34, "#fff", "center");
+  prect(c, hx - 50, hyy - rLabY - 20, 101, 37, "#000", "#fff");
+  ptxt(c, "355°", hx, hyy - rLabY - 1, 34, "#fff", "center");
   c.fillStyle = "#fff"; c.beginPath();
-  c.moveTo(hx, hyy - r + 12); c.lineTo(hx - 12, hyy - r - 8); c.lineTo(hx + 12, hyy - r - 8);
+  c.moveTo(hx, hyy - rLabY + 17); c.lineTo(hx - 12, hyy - rLabY - 3); c.lineTo(hx + 12, hyy - rLabY - 3);
   c.closePath(); c.fill();
   // Cyan heading bug: bowtie (two triangles point-to-point, native crop)
   c.fillStyle = CYAN; c.beginPath();
-  c.moveTo(hx - 20, hyy - r + 13); c.lineTo(hx - 20, hyy - r + 30); c.lineTo(hx, hyy - r + 21);
-  c.lineTo(hx + 20, hyy - r + 30); c.lineTo(hx + 20, hyy - r + 13); c.lineTo(hx, hyy - r + 21);
+  c.moveTo(hx - 20, hyy - rLabY + 18); c.lineTo(hx - 20, hyy - rLabY + 35); c.lineTo(hx, hyy - rLabY + 26);
+  c.lineTo(hx + 20, hyy - rLabY + 35); c.lineTo(hx + 20, hyy - rLabY + 18); c.lineTo(hx, hyy - rLabY + 26);
   c.closePath(); c.fill();
   // Bottom info strip
   prect(c, 0, Y(g.infoY), X(1), Y(g.softY - g.infoY), "#000");
@@ -912,8 +922,8 @@ function drawEISStrip(c) {
 // centre=rect centre, r=w/2, sweep 150->375 deg, ticks outer r inner
 // r(1+tickLenFrac), label radius 0.8r-10 guest, needle quad
 // 0.4778w x 0.1194h, arc drawn as 49-segment polyline. cx/cy/r here
-// are native px (=guest*s, y offset by y0); geometry ratios are
-// guest-exact so the gauge is circular in guest coords. SR20 page
+// are native display px; geometry ratios are guest-exact, so
+// the gauge is circular in guest coords, elliptical on display. SR20 page
 // gauges measured native centres x80+170i (guest cx 98, pitch 207,
 // matching the 188px rect family pitch) cy130 r66 (guest cy 182,
 // r 80.5): rect family pitch snapped, radius/centre from PNG, not
@@ -922,8 +932,9 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
   const G = PERSP.guest.gauge, s = PERSP.guest.s, rg = r / s;
   const a0 = G.sweep[0] * Math.PI / 180, sweep = (G.sweep[1] - G.sweep[0]) * Math.PI / 180;
   const ang = v => a0 + sweep * Math.min(1, Math.max(0, (v - min) / (max - min)));
+  const ry = r * (PERSP.guest.sy / PERSP.guest.sx); // guest circle, display ellipse
   c.fillStyle = "#000"; c.strokeStyle = "#555"; c.lineWidth = 2;
-  c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(cx, cy, r, ry, 0, 0, 7); c.fill(); c.stroke();
   // Colour band arc: 49-segment polyline at 0.93r (measured band
   // radial extent), green to 92% of sweep then red.
   const band = (f0, f1, col) => {
@@ -931,26 +942,27 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
     const n = Math.max(2, Math.round(G.arcSeg * (f1 - f0)));
     for (let i = 0; i <= n; i++) {
       const a = a0 + sweep * (f0 + (f1 - f0) * i / n);
-      const px = cx + r * 0.95 * Math.cos(a), py = cy + r * 0.95 * Math.sin(a);
+      const px = cx + r * 0.95 * Math.cos(a), py = cy + ry * 0.95 * Math.sin(a);
       i ? c.lineTo(px, py) : c.moveTo(px, py);
     }
     c.stroke();
   };
   band(0, 0.92, GRN); band(0.92, 1, "#c00");
   for (let i = 0; i <= 30; i++) { const a = a0 + sweep * i / 30;
-    pline(c, [[cx + r * 0.88 * Math.cos(a), cy + r * 0.88 * Math.sin(a)],
-              [cx + r * Math.cos(a), cy + r * Math.sin(a)]],
+    pline(c, [[cx + r * 0.88 * Math.cos(a), cy + ry * 0.88 * Math.sin(a)],
+              [cx + r * Math.cos(a), cy + ry * Math.sin(a)]],
           i > 27 ? "#c00" : GRN, G.tickW * s); }
   const labelR = (G.labelR[0] * rg + G.labelR[1]) * s;
   ticks.forEach(v => { const a = ang(v);
-    pline(c, [[cx + r * (1 + G.tickLenFrac) * Math.cos(a), cy + r * (1 + G.tickLenFrac) * Math.sin(a)],
-              [cx + r * Math.cos(a), cy + r * Math.sin(a)]], "#fff", G.tickW * s);
-    mtxt(c, String(v), cx + labelR * Math.cos(a), cy + labelR * Math.sin(a), r > 60 ? 15 : 12, "#fff", "center"); });
+    pline(c, [[cx + r * (1 + G.tickLenFrac) * Math.cos(a), cy + ry * (1 + G.tickLenFrac) * Math.sin(a)],
+              [cx + r * Math.cos(a), cy + ry * Math.sin(a)]], "#fff", G.tickW * s);
+    mtxt(c, String(v), cx + labelR * Math.cos(a),
+         cy + labelR * (PERSP.guest.sy / PERSP.guest.sx) * Math.sin(a), r > 60 ? 15 : 12, "#fff", "center"); });
   if (value !== null && value !== undefined) {
     const a = ang(value), ca = Math.cos(a), sa = Math.sin(a);
     const len = G.needle[0] * 2 * r, wid = G.needle[1] * 2 * r * 0.38;
     c.fillStyle = "#fff"; c.beginPath();
-    c.moveTo(cx + len * ca, cy + len * sa);
+    c.moveTo(cx + len * ca, cy + len * (ry / r) * sa);
     c.lineTo(cx - wid * 0.5 * sa - r * 0.16 * ca, cy + wid * 0.5 * ca - r * 0.16 * sa);
     c.lineTo(cx + wid * 0.5 * sa - r * 0.16 * ca, cy - wid * 0.5 * ca - r * 0.16 * sa);
     c.closePath(); c.fill(); }
@@ -1340,11 +1352,12 @@ function drawMFD(c) {
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
                 S.mfdGroup + " – " + (S.mfdPage === "Airport Info" ? "Airport Information" : S.mfdPage));
   const engine = S.mfdPage === "Engine" && !S.mfdRow;
-  // Guest transform (raster=1.25*(guestX,guestY-y0)); inner MFD units
-  // are native px, mapped native->guest by (1/s, +y0) then to raster.
+  // Guest transform anisotropic full-frame (slice 10): inner MFD
+  // units are native display px, mapped display->guest by
+  // (1/sx, 1/sy) then guest->raster (1.25, 902/768); y0=0.
   c.save();
-  c.setTransform(1.25, 0, 0, 1.25, 0, -1.25 * PERSP.guest.y0);
-  c.transform(1 / PERSP.guest.s, 0, 0, 1 / PERSP.guest.s, 0, PERSP.guest.y0);
+  c.setTransform(1.25, 0, 0, 902 / 768, 0, 0);
+  c.transform(1 / PERSP.guest.sx, 0, 0, 1 / PERSP.guest.sy, 0, 0);
   if (engine) drawEnginePage(c);
   else {
     prect(c, 0, 43, 840, 526, "#000");

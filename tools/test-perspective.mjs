@@ -54,11 +54,14 @@ A(html.includes("MFD right bezel blank"), "MFD right bezel blank per capture");
 const g = PERSP.geom;
 A(PERSP.raster.w === 1280 && PERSP.raster.h === 902 &&
   Math.abs(PERSP.raster.w / PERSP.raster.h - g.aspect) < 0.003, "raster 1280x902, native PNG aspect 1.419");
-A(g.topBarH === 0.0726 && g.horizonY === 0.370 && g.softY === 0.961 && g.infoY === 0.887,
-  "top bar/horizon/info/softkey y native PNG slice6");
-A(JSON.stringify(g.asiX) === "[0.151,0.235]" && JSON.stringify(g.altX) === "[0.688,0.789]" &&
-  JSON.stringify(g.vsiX) === "[0.789,0.843]", "ASI/ALT/VSI x spans native PNG");
-A(g.hsi.x === 0.449 && g.hsi.y === 0.767 && g.hsi.rW === 0.156, "HSI centre/radius native PNG");
+A(g.topBarH === 0.0726 && g.horizonY === 285 / 768 && g.softY === 0.961 && g.infoY === 0.887,
+  "top bar/horizon(guest285)/info/softkey y slice10");
+A(JSON.stringify(g.asiX) === JSON.stringify([154 / 1024, 241 / 1024]) &&
+  JSON.stringify(g.altX) === JSON.stringify([703 / 1024, 809 / 1024]) &&
+  JSON.stringify(g.vsiX) === JSON.stringify([808 / 1024, 863 / 1024]),
+  "ASI/ALT/VSI x spans from guest field rects slice10");
+A(g.hsi.x === 460 / 1024 && g.hsi.y === 582 / 768 && g.hsi.rW === 160.3 / 1024,
+  "HSI centre guest(460,582) tick-outer 160.3 slice10");
 A(g.eisW === 0.146 && g.inset.y[0] === 0.657 && g.inset.y[1] === 0.926, "EIS strip + inset native PNG");
 A(g.sky[0] === "#191166" && g.ground[0] === "#a93a0e" && g.land === "#738421" && g.hsiDisc === "#1c1314" && g.font.xScale === 0.84 && g.softBg === "#191919",
   "SVT-off measured colours sky/ground/land/softkey");
@@ -77,10 +80,23 @@ A(js8.includes("nPanel(c, 613, 62, 833, 243") && js8.includes("nPanel(c, 142, 62
 A(js8.includes('"141.8IN"') && js8.includes('"18.3%"') && PERSP.airframes.SR20.eis.used === 7.6,
   "W&B/GAL Used capture values");
 
-// Slice 9 guest-coordinate model + advance text + gauge/HSI/tape facts
+// Slice 10 anisotropic full-frame transform (reverts slice 9 crop)
 const gst = PERSP.guest;
-A(gst.w === 1024 && gst.h === 768 && gst.s === 0.8203125 && gst.y0 === 23.16 &&
-  Math.abs(gst.cropH - 592 / gst.s) < 0.01, "guest 1024x768, s=0.8203125, centred crop y0=23.16");
+A(gst.w === 1024 && gst.h === 768 && gst.sx === 0.8203125 &&
+  Math.abs(gst.sy - 592 / 768) < 1e-12 && gst.y0 === 0 &&
+  gst.display.w === 840 && gst.display.h === 592,
+  "guest 1024x768 -> display 840x592 sx0.8203125 sy0.7708333 y0=0");
+A(Math.abs(gst.sy / gst.sx - 0.9396) < 0.0001, "guest circles ellipse ry/rx 0.9396");
+A(JSON.stringify(gst.fields.asi) === "[154,115,87,340]" &&
+  JSON.stringify(gst.fields.alt) === "[703,114,106,342]" &&
+  JSON.stringify(gst.fields.vsi) === "[808,131,55,307]",
+  "PFD field rects ASI/ALT/VSI guest");
+A(gst.horizon.cx === 460 && gst.horizon.cy === 285 &&
+  gst.hsi.cx === 460 && gst.hsi.cy === 582 && gst.hsi.r === 146 &&
+  gst.hsi.tickOuter === 160.3, "horizon (460,285), HSI (460,582) r146 tickOuter 160.3");
+A(gst.tick.alt100 === 57.0 && gst.tick.asi10 === 56.4 &&
+  gst.tick.vsi1000 === 67.6 && gst.tick.pitchDeg === 6.92,
+  "tick/pitch guest scales ALT57 ASI56.4 VSI67.6 pitch6.92");
 A(Math.abs(gst.softPitch - 85.333) < 0.001 &&
   P.advWidth("TMR/REF", 15, false) === 65 &&
   P.advWidth("TMR/REF", 15, false) < gst.softPitch,
@@ -96,11 +112,13 @@ A(JSON.stringify(gst.gauge.sweep) === "[150,375]" &&
 A(JSON.stringify(gst.hsiR) === "[1,0.8,0.44,0.25,0.055]" &&
   gst.hsiTickRatio === 0.57, "HSI radii fractions + tick ratio");
 A(gst.tape.colCx === 34 && JSON.stringify(gst.tape.w) === "[71,70]" &&
-  JSON.stringify(gst.tape.altRanges) === "[200,400,600,800,1000,1100]",
-  "tape column centre/width + ALT range table");
+  JSON.stringify(gst.tape.altRanges) === "[200,400,600,800,1000,1100]" &&
+  gst.tape.altFieldH === 342 && Math.abs(gst.tape.altFieldH / gst.tape.altRange * 100 - 57) < 1e-9,
+  "tape column/width + ALT range table, fieldH342/600=57px per100ft");
 const js9 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
-A(js9.includes("setTransform(1.25, 0, 0, 1.25, 0, -1.25 * PERSP.guest.y0)"),
-  "guest-coordinate ctx transform PFD+MFD");
+A(js9.includes("c.setTransform(1.25, 0, 0, 902 / 768, 0, 0)") &&
+  !js9.includes("cropH") && !js9.includes("y0: 23.16"),
+  "anisotropic guest transform, slice9 crop reverted");
 A(js9.includes("function nGauge") && js9.includes("G.labelR[0] * rg + G.labelR[1]"),
   "gauge label radius 0.8r-10 guest");
 A(!/garmin.*(font|texture|asset)|atlas_|\.rgba/.test(js9),

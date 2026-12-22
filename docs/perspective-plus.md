@@ -216,3 +216,28 @@ PFD field rects are canvas-table candidates (bytecode undecoded),
 VSI tick spacing unresolved, font-family/enum mapping unproven,
 map symbology placeholder density, SR22 placeholder. SVT locked
 out. Local only, no push/deploy.
+
+## Slice 10 anisotropic full-frame transform (Dec 22, 2026)
+Correction: the native 840x592 presentation is anisotropic
+full-frame, sx=840/1024=0.8203125, sy=592/768=0.7708333, crop
+y0=0 exactly — the slice-9 uniform-scale-plus-centred-crop model
+(y0=23.16) is rejected (it implied a different crop top per anchor,
+spread 40 guest px; nine anchors fit anisotropic to <=1.3 display
+px). Guest circles render as ellipses on the 840x592 raster
+(ry/rx=0.9396): HSI disc/ring and arc gauges are ellipses; the roll
+arc stays a display circle (3D-projected, r~152 native px both
+axes). PFD field rects (guest, decoded canvas table, PNG-verified):
+ASI (154,115,87,340), ALT (703,114,106,342), VSI (808,131,55,307);
+horizon centre (460,285); HSI centre (460,582), ring/label radius
+146, long-tick outer ~160.3 (ticks extend ~14 guest px beyond the
+ring; 146 is not tick-outer). Tick/pitch guest scales: ALT
+57.0px/100ft (=342/600ft), ASI ~56.4/10kt (candidate 340/60kt),
+VSI ~67.6/1000fpm (candidate 270 usable/4), pitch ~6.92px/deg
+(3D-projected, candidate 7.0). Mean-abs diff vs 840x592 native
+crops: PFD 26.10, Nav 22.75, EIS 29.09, WPT 29.71, W&B 29.50,
+FPL 25.90, CHKLST 29.18, NRST 34.45 (slice 9 re-rendered same
+harness: 26.16/22.74/29.06/29.69/29.48/25.88/29.17/34.43; HSI
+region 25.78->25.42, VSI/ALT 28.69->28.62). Residuals: font face,
+inset/map symbology density, ASI exact visible range, VSI usable
+height form, std/arc HSI variant ((460,641)/175 pair) unresolved.
+Local only, no push/deploy.

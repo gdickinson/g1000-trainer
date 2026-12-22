@@ -631,3 +631,28 @@ window form, VNV/ATK entry forms, catalog preview form.
 Residuals: altitude constraints not in the CIFP subset (ALT
 ----), airway entry not in subset, holding patterns not modelled,
 minimums ? (not in subset). Local only, no push/deploy.
+
+## Slice 28 radio/nav tuning (Dec 22, 2026, parity phase A item 3)
+COM/NAV 1+2 active/standby tuning via bezel knobs (fine 25 kHz /
+coarse MHz, PUSH 1-2 selects the radio, bezel flip key swaps),
+GCU COM/NAV/CRS/XPDR selection + MULTI knob (repeat COM/NAV
+press toggles 1/2, MULTI push flip-flops/centres/idents), GCU
+numeric direct frequency entry (11570→115.70, 118175→118.175,
+band-checked) and XPDR code entry, volume/squelch (COM VOL/SQ)
+and NAV ident audio (NAV VOL/ID) candidate state, NRST/WPT FREQ
+auto-tune into selected standby (candidate). CDI cycles
+GPS→VOR1→VOR2: VOR deviation/TO-FROM/station ID from the tuned
+FAA station, LOC label on the loaded approach frequency, GPS
+cross-track otherwise; HSI course arrow/deviation, CDI label and
+ENR/OBS/TO-FROM annunciations follow. OBS (GPS CDI + active leg)
+suspends sequencing and frees the CRS knob. DME window/box with
+NAV1/NAV2/GPS source cycling, real distance/closing GS/TTS.
+Bearing pointers 1/2 cycle NAV1/NAV2/GPS/OFF (GPS/OFF candidate)
+with HSI arrows and source boxes. XPDR STBY/ON/ALT, softkey and
+GCU code entry, ident SPI 18 s, reply indicator, VFR 1200 and
+EMERG 7700 as candidate-labelled values (not in capture/manual
+excerpts). PFD/MFD top bars show selected radio, frequency entry,
+real DTK/DIS/ETE/DEST. Residuals: audio panel/marker/ADF not
+modelled, LOC/GS deviation candidate (no glideslope geometry in
+subset), DME tuning-mode form candidate. Local only, no
+push/deploy.

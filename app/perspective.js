@@ -306,6 +306,10 @@ const S = { // interaction state
          editTarget: "active", cursorOn: false, preview: null,
          susp: false, missed: false, dtoFrom: null },
   procWin: null,
+  // Slice 28 radio/nav state.
+  radio: { comSel: 1, navSel: 1, comVol: [0.6, 0.6],
+           navVol: [0.6, 0.6], squelch: false, navId: [false, false],
+           dmeSrc: "NAV1", obs: false, freqEntry: "" },
 };
 
 // ---- Slice 27: FPL / PROC editing (real CIFP legs) ----
@@ -604,6 +608,209 @@ function perspNewUserWpt(id) {
   if (ex >= 0) S.userWpts[ex] = w; else S.userWpts.push(w);
   setStatus("User waypoint " + id + " stored at present position.");
   perspRender(); return w;
+}
+
+// ---- Slice 28: radio / nav tuning ----
+// COM/NAV 1+2 active/standby via bezel knobs (push 1-2 selects),
+// GCU COM/NAV/CRS/XPDR + MULTI knob, GCU numeric frequency/code
+// entry, flip-flop; CDI GPS/VOR1/VOR2 (+LOC on loaded approach
+// freq) driving HSI deviation/TO-FROM; OBS suspends sequencing;
+// DME window (NAV1/NAV2/GPS); bearing pointers NAV1/NAV2/GPS/OFF;
+// XPDR mode/code/ident/VFR/EMERG (VFR 1200 / EMERG 7700 are
+// candidate values — not in capture/manual excerpts, labelled).
+const radioFreqKey = (kind, sel, stby) =>
+  kind.toLowerCase() + sel + (stby ? "Stby" : "");
+function perspTune(kind, dir, coarse) {
+  const m = S.sim;
+  const sel = kind === "COM" ? S.radio.comSel : S.radio.navSel;
+  const key = radioFreqKey(kind, sel, true);
+  const bands = { COM: [118, 136.975], NAV: [108, 117.95] };
+  const step = coarse ? 1 : 0.025;
+  const [lo, hi] = bands[kind];
+  m[key] = clamp(Math.round((m[key] + dir * step) * 1000) / 1000, lo, hi);
+  setStatus(kind + sel + " standby " + fmtFreq(m[key]) +
+    " (flip-flop to swap).");
+  perspRender(); return m[key];
+}
+function perspFlipFlop(kind) {
+  const m = S.sim;
+  kind = kind || (m.tuneTarget === "NAV" ? "NAV" : "COM");
+  const sel = kind === "COM" ? S.radio.comSel : S.radio.navSel;
+  const a = radioFreqKey(kind, sel, false);
+  const b = radioFreqKey(kind, sel, true);
+  [m[a], m[b]] = [m[b], m[a]];
+  setStatus(kind + sel + " flip-flop: active " + fmtFreq(m[a]) + ".");
+  perspRender(); return m[a];
+}
+function perspSelectRadio(kind) {
+  // GCU COM/NAV: select for MULTI knob; repeat press toggles 1/2.
+  const m = S.sim;
+  if (m.tuneTarget === kind) {
+    if (kind === "COM") S.radio.comSel = S.radio.comSel === 1 ? 2 : 1;
+    else S.radio.navSel = S.radio.navSel === 1 ? 2 : 1;
+  }
+  m.tuneTarget = kind;
+  const sel = kind === "COM" ? S.radio.comSel : S.radio.navSel;
+  setStatus(kind + sel + " selected on GCU MULTI knob — turn to " +
+    "tune standby, type digits for direct entry, push flip-flop.");
+  perspRender(); return sel;
+}
+function perspFreqEntry(digit) {
+  // GCU numeric entry for COM/NAV standby or XPDR code.
+  const m = S.sim;
+  if (m.tuneTarget === "XPDR") {
+    if (!/^[0-7]$/.test(digit)) return false;
+    S.radio.freqEntry = (S.radio.freqEntry + digit).slice(-4);
+    if (S.radio.freqEntry.length === 4) {
+      S.xpdrCode = S.radio.freqEntry; S.radio.freqEntry = "";
+      setStatus("XPDR code " + S.xpdrCode + ".");
+    } else setStatus("XPDR code entry " +
+      (S.radio.freqEntry + "____").slice(0, 4));
+    perspRender(); return true;
+  }
+  if (m.tuneTarget !== "COM" && m.tuneTarget !== "NAV") return false;
+  if (!/^[0-9.]$/.test(digit)) return false;
+  S.radio.freqEntry = (S.radio.freqEntry + digit).slice(0, 7);
+  setStatus(m.tuneTarget + " freq entry " + S.radio.freqEntry +
+    " — ENT loads standby.");
+  perspRender(); return true;
+}
+function perspFreqEntryCommit() {
+  const m = S.sim, raw = S.radio.freqEntry;
+  if (!raw) return false;
+  let f = parseFloat(raw);
+  if (isNaN(f)) return false;
+  if (!raw.includes(".") && f > 1000)
+    f = f / Math.pow(10, raw.length - 3); // 11570->115.70, 118175->118.175
+  const kind = m.tuneTarget;
+  const bands = { COM: [118, 136.975], NAV: [108, 117.95] };
+  if (!bands[kind]) return false;
+  const [lo, hi] = bands[kind];
+  if (f < lo || f > hi) {
+    setStatus(kind + " freq " + f + " out of band " + lo + "-" + hi + ".");
+    return false;
+  }
+  const sel = kind === "COM" ? S.radio.comSel : S.radio.navSel;
+  m[radioFreqKey(kind, sel, true)] = Math.round(f * 1000) / 1000;
+  S.radio.freqEntry = "";
+  setStatus(kind + sel + " standby " + fmtFreq(f) + " loaded.");
+  perspRender(); return true;
+}
+function perspAutoTune(freq, kind) {
+  // NRST/WPT FREQ softkey: load into selected standby.
+  const m = S.sim;
+  kind = kind || (freq >= 118 ? "COM" : "NAV");
+  const sel = kind === "COM" ? S.radio.comSel : S.radio.navSel;
+  m[radioFreqKey(kind, sel, true)] = Math.round(freq * 1000) / 1000;
+  m.tuneTarget = kind;
+  setStatus(kind + sel + " standby auto-tuned " + fmtFreq(freq) +
+    " (candidate auto-tune).");
+  perspRender(); return true;
+}
+function navStation(sel) {
+  const f = S.sim[radioFreqKey("NAV", sel, false)];
+  return perspData().wpts.find(w =>
+    (w.kind === "VOR" || w.kind === "NDB") &&
+    Math.abs((+w.freq) - f) < 0.005) || null;
+}
+function cdiInfo() {
+  // {source, label, devDeg or xtkNm, toFrom, station, dis}
+  const m = S.sim;
+  if (S.cdi === "GPS") {
+    const g = navGuidance();
+    return { source: "GPS", label: "GPS",
+      xtk: g ? g.xtk : m.navXtk, dis: g ? g.dis : null,
+      dest: g ? g.dest : m.dto, obs: S.radio.obs };
+  }
+  const sel = S.cdi === "VOR2" ? 2 : 1;
+  const f = m[radioFreqKey("NAV", sel, false)];
+  const apr = S.nav.proc.APR;
+  const isLoc = apr && apr.freq && Math.abs(+apr.freq - f) < 0.005;
+  const stn = navStation(sel);
+  if (!stn) return { source: S.cdi, label: isLoc ? "LOC" : S.cdi,
+    devDeg: null, station: null, dis: null, freq: f };
+  const brg = brgTo(m, stn);
+  const radial = wrap360(brg + 180);
+  let dev = angDiff(radial, m.crs);
+  let toFrom = "FROM";
+  if (Math.abs(dev) > 90) { dev = angDiff(radial + 180, m.crs);
+    toFrom = "TO"; }
+  return { source: S.cdi, label: isLoc ? "LOC" : S.cdi,
+    devDeg: clamp(dev, -10, 10), rawDev: dev, toFrom,
+    station: stn, dis: distNm(m, stn), brg, freq: f };
+}
+function perspCycleCdi() {
+  const order = ["GPS", "VOR1", "VOR2"];
+  S.cdi = order[(order.indexOf(S.cdi) + 1) % 3];
+  const info = cdiInfo();
+  setStatus("CDI source " + S.cdi +
+    (info.station ? " (" + info.station.id + " " +
+      fmtFreq(info.freq) + ")" : S.cdi === "GPS" ? "" :
+      " — no station tuned in FAA subset") + ".");
+  perspRender(); return S.cdi;
+}
+function perspToggleObs() {
+  if (S.cdi !== "GPS" || (!S.nav.active.length && !S.sim.dto)) {
+    setStatus("OBS greyed — needs GPS CDI with active leg/direct-to.");
+    return false;
+  }
+  S.radio.obs = !S.radio.obs;
+  S.nav.susp = S.radio.obs;
+  if (S.radio.obs) S.sim.crs = Math.round(S.sim.hdg);
+  setStatus(S.radio.obs
+    ? "OBS on — sequencing suspended, CRS knob sets OBS course (candidate)."
+    : "OBS off — sequencing resumed.");
+  perspRender(); return S.radio.obs;
+}
+function dmeInfo() {
+  const src = S.radio.dmeSrc;
+  if (src === "GPS") {
+    const g = navGuidance();
+    return { src, id: g ? g.dest : "----",
+      dis: g ? g.dis : null,
+      gs: S.sim.gs, ttsMin: g && g.eteMin !== null ? g.eteMin : null };
+  }
+  const sel = src === "NAV2" ? 2 : 1;
+  const stn = navStation(sel);
+  const f = S.sim[radioFreqKey("NAV", sel, false)];
+  if (!stn) return { src, id: "----", dis: null, freq: f,
+    gs: S.sim.gs, ttsMin: null };
+  const dis = distNm(S.sim, stn);
+  // Closing speed along bearing to station.
+  const closing = S.sim.gs *
+    Math.cos(angDiff(brgTo(S.sim, stn), S.sim.trk) * Math.PI / 180);
+  return { src, id: stn.id, dis, freq: f, gs: Math.round(closing),
+    ttsMin: closing > 20 ? dis / closing * 60 : null };
+}
+function bearingInfo(src) {
+  if (src === "OFF") return null;
+  if (src === "GPS") {
+    const g = navGuidance();
+    if (!g) return { src, id: "----", brg: null, dis: null };
+    const w = perspWpt(g.dest);
+    return { src, id: g.dest, brg: w ? Math.round(brgTo(S.sim, w)) : null,
+      dis: g.dis };
+  }
+  const sel = src === "NAV2" ? 2 : 1;
+  const stn = navStation(sel);
+  const f = S.sim[radioFreqKey("NAV", sel, false)];
+  if (!stn) return { src, id: "----", brg: null, dis: null, freq: f };
+  return { src, id: stn.id, brg: Math.round(brgTo(S.sim, stn)),
+    dis: distNm(S.sim, stn), freq: f };
+}
+function perspCycleBearing(which) {
+  const order = ["NAV1", "NAV2", "GPS", "OFF"];
+  const key = which === 2 ? "bearing2" : "bearing1";
+  S[key] = order[(order.indexOf(S[key]) + 1) % order.length];
+  setStatus("Bearing" + which + " source " + S[key] +
+    " (GPS/OFF candidate — manual-only).");
+  perspRender(); return S[key];
+}
+function perspXpdr(code, mode) {
+  if (code) S.xpdrCode = code;
+  if (mode) S.xpdrMode = mode;
+  setStatus("XPDR " + S.xpdrCode + " " + S.xpdrMode + ".");
+  perspRender(); return S.xpdrCode;
 }
 // ---- Slice 18 demo flight dynamics + control coupling ----
 // Slice 24 dynamics depth: plausible trainer demo model (not
@@ -1169,14 +1376,7 @@ function simEngine() {
     cht: Math.round(m.engCht), egt: Math.round(m.engEgt) };
 }
 const fmtFreq = f => f.toFixed(3);
-function tuneFreq(target, dir, coarse) {
-  const m = S.sim, step = coarse ? 1 : 0.025;
-  const bands = { COM: [118, 136.975], NAV: [108, 117.95] };
-  const key = target === "COM" ? "com1Stby" : "nav1Stby";
-  const [lo, hi] = bands[target];
-  m[key] = clamp(Math.round((m[key] + dir * step) * 1000) / 1000, lo, hi);
-  setStatus(target + " standby " + fmtFreq(m[key]) + " (flip-flop to swap).");
-}
+function tuneFreq(target, dir, coarse) { return perspTune(target, dir, coarse); }
 // Knob turn/push coupling. dir = detents (+CW). opts.coarse =
 // outer-ring (MHz / 100ft / 10deg class steps).
 function perspKnob(name, dir, opts) {
@@ -1234,7 +1434,14 @@ function perspKnob(name, dir, opts) {
       setStatus("XPDR code " + S.xpdrCode + ".");
     }
   }
-  else if (name === "VOL") m.vol = clamp(m.vol + dir * 0.05, 0, 1);
+  else if (name === "VOL" || name === "COMVOL" || name === "NAVVOL") {
+    const arr = name === "NAVVOL" ? S.radio.navVol : S.radio.comVol;
+    const sel = name === "NAVVOL" ? S.radio.navSel : S.radio.comSel;
+    arr[sel - 1] = clamp(arr[sel - 1] + dir * 0.05, 0, 1);
+    m.vol = arr[sel - 1];
+    setStatus((name === "NAVVOL" ? "NAV" : "COM") + sel +
+      " volume " + Math.round(m.vol * 100) + "% (candidate).");
+  }
   else if (name === "DN/UP") { m.vsSel = clamp(m.vsSel - dir * PERSP.afcsLimits.vsStep,
       PERSP.afcsLimits.vs[0], PERSP.afcsLimits.vs[1]);
     S.afcs.vert = "VS"; S.afcs.fd = true; }
@@ -1248,11 +1455,35 @@ function perspKnobPush(name) {
     setStatus("ALT sync " + m.altSel + " ft."); }
   else if (name === "BARO") { m.baroIn = 29.92; S.baro = "29.92IN";
     setStatus("STD Baro 29.92 / 1013."); }
-  else if (name === "COM" || name === "NAV" || name === "FLIP FLOP") {
-    const t = name === "FLIP FLOP" ? m.tuneTarget : name;
-    if (t === "COM") [m.com1, m.com1Stby] = [m.com1Stby, m.com1];
-    else if (t === "NAV") [m.nav1, m.nav1Stby] = [m.nav1Stby, m.nav1];
-    setStatus(t + " flip-flop.");
+  else if (name === "FLIP FLOP") perspFlipFlop();
+  else if (name === "COM" || name === "NAV") {
+    // Bezel PUSH 1-2 selects the radio the knob tunes.
+    if (name === "COM") S.radio.comSel = S.radio.comSel === 1 ? 2 : 1;
+    else S.radio.navSel = S.radio.navSel === 1 ? 2 : 1;
+    m.tuneTarget = name;
+    setStatus(name + (name === "COM" ? S.radio.comSel : S.radio.navSel) +
+      " selected (PUSH 1-2).");
+  }
+  else if (name === "COMVOL") {
+    S.radio.squelch = !S.radio.squelch;
+    setStatus("COM squelch " + (S.radio.squelch ? "open (SQ)" : "auto") +
+      " (candidate).");
+  }
+  else if (name === "NAVVOL") {
+    const i = S.radio.navSel - 1;
+    S.radio.navId[i] = !S.radio.navId[i];
+    setStatus("NAV" + S.radio.navSel + " ident audio " +
+      (S.radio.navId[i] ? "on (ID)" : "off") + " (candidate).");
+  }
+  else if (name === "MULTI") {
+    // GCU MULTI push 1/2 / CRS centre by selected target.
+    if (m.tuneTarget === "COM" || m.tuneTarget === "NAV")
+      perspFlipFlop(m.tuneTarget);
+    else if (m.tuneTarget === "CRS") perspKnobPush("CRS");
+    else if (m.tuneTarget === "XPDR") {
+      S.identUntil = Date.now() + 18000;
+      setStatus("XPDR Ident (SPI 18 s).");
+    }
   }
   else if (name === "CRS") { m.crs = Math.round(m.hdg); setStatus("CRS centre " + m.crs + "°."); }
   else if (name === "RANGE" || name === "GCU RANGE") {
@@ -1332,9 +1563,16 @@ function perspPressPFD(i) {
     else if (label === "Map/HSI") goRow("mapHsi");
     else if (label === "TFC Map") S.tfcInset = !S.tfcInset;
     else if (label === "PFD Opt") goRow("pfdOpt");
-    else if (label === "OBS") setStatus("OBS greyed in capture — no-op.");
-    else if (label === "CDI") S.cdi = S.cdi === "GPS" ? "VOR1" : "GPS";
-    else if (label === "DME") openPopup("dme");
+    else if (label === "OBS") perspToggleObs();
+    else if (label === "CDI") perspCycleCdi();
+    else if (label === "DME") {
+      if (S.popup === "dme") {
+        const order = ["NAV1", "NAV2", "GPS"];
+        S.radio.dmeSrc =
+          order[(order.indexOf(S.radio.dmeSrc) + 1) % 3];
+        setStatus("DME source " + S.radio.dmeSrc + " (candidate).");
+      } else openPopup("dme");
+    }
     else if (label === "XPDR") goRow("xpdr");
     else if (label === "Ident") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
     else if (label === "TMR/REF") openPopup("tmr");
@@ -1364,10 +1602,8 @@ function perspPressPFD(i) {
       if (S.aoa !== "Off") setStatus("AOA indicator rect/scale not captured — state only.");
     }
     else if (label === "DME") S.dmeInfo = !S.dmeInfo;
-    else if (label === "Bearing1") { S.bearing1 = S.bearing1 === "NAV1" ? "NAV2" : "NAV1";
-      setStatus("Bearing cycle NAV1/NAV2 per oracle; GPS/Off manual-only, not captured."); }
-    else if (label === "Bearing2") { S.bearing2 = S.bearing2 === "NAV2" ? "NAV1" : "NAV2";
-      setStatus("Bearing cycle NAV1/NAV2 per oracle; GPS/Off manual-only, not captured."); }
+    else if (label === "Bearing1") perspCycleBearing(1);
+    else if (label === "Bearing2") perspCycleBearing(2);
     else if (label === "STD Baro") { S.baro = "29.92IN"; setStatus("STD Baro 29.92 / 1013."); }
     else S.toggles[label] = !S.toggles[label];
   }
@@ -1380,7 +1616,10 @@ function perspPressPFD(i) {
   }
   else if (row === "xpdr") {
     if (label === "Code") { S.codeEntry = ""; S.popup = "xpdr"; goRow("xpdrCode"); }
-    else if (label === "VFR") setStatus("VFR code value unknown in sources — not assumed (legacy 1200 not used).");
+    else if (label === "VFR") { S.xpdrCode = "1200";
+      if (S.xpdrMode === "STBY") S.xpdrMode = "ALT";
+      setStatus("XPDR VFR code 1200 (candidate value — not in " +
+        "capture/manual excerpts)."); }
     else if (label === "Ident") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
     else S.xpdrMode = label === "Standby" ? "STBY" : label.toUpperCase();
   }
@@ -1447,7 +1686,10 @@ function perspPressGCU(k) {
     else perspProcOpen("APR");
   }
   else if (k === "CLR") {
-    if (m.entry) m.entry = m.entry.slice(0, -1);
+    if (S.radio.freqEntry) { S.radio.freqEntry =
+      S.radio.freqEntry.slice(0, -1);
+      setStatus("Freq entry " + (S.radio.freqEntry || "(cleared)")); }
+    else if (m.entry) m.entry = m.entry.slice(0, -1);
     else if (S.popup === "proc" && S.procWin &&
              S.procWin.stage === "trans") S.procWin.stage = "proc";
     else if (S.popup === "proc") { S.popup = null; S.procWin = null;
@@ -1455,7 +1697,8 @@ function perspPressGCU(k) {
     else if (m.dto && !m.entryKind) perspDtoCancel();
     else { m.entryKind = null; perspBezelKey("PFD CLR"); } }
   else if (k === "ENT") {
-    if (S.popup === "proc" && S.procWin) {
+    if (S.radio.freqEntry && !m.entryKind) perspFreqEntryCommit();
+    else if (S.popup === "proc" && S.procWin) {
       const pw = S.procWin;
       const pr = perspProcs(pw.apt, pw.kind)[pw.idx];
       if (pr && pw.stage === "proc" && pr.trans && pr.trans.length > 1) {
@@ -1507,13 +1750,20 @@ function perspPressGCU(k) {
     }
     else if (m.entryKind) { setStatus("Entry " + (m.entry || "(empty)") + " accepted."); m.entryKind = null; S.popup = null; }
     else setStatus("ENT — no active entry."); }
-  else if (["COM", "NAV", "CRS", "XPDR"].includes(k)) {
+  else if (["COM", "NAV"].includes(k)) perspSelectRadio(k);
+  else if (k === "CRS" || k === "XPDR") {
     m.tuneTarget = k;
     if (k === "XPDR") { S.pfdRow = "top"; S.pfdStack = []; goRow("xpdr"); }
-    setStatus(k + " selected on GCU MULTI knob — turn to tune, push flip-flop."); }
+    setStatus(k + " selected on GCU MULTI knob — turn to tune" +
+      (k === "XPDR" ? ", type 0-7 for code." : ", push centres.")); }
   else if (k === "FLIP FLOP") perspKnobPush("FLIP FLOP");
   else if (k === "IDENT") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
-  else if (k === "EMERG") setStatus("EMERG code value unknown in sources — not assumed.");
+  else if (k === "EMERG") { S.xpdrCode = "7700"; S.xpdrMode = "ALT";
+    setStatus("XPDR EMERG code 7700 (candidate value — not in " +
+      "capture/manual excerpts)."); }
+  else if (/^[0-9.]$/.test(k) && !m.entryKind &&
+           ["COM", "NAV", "XPDR"].includes(m.tuneTarget) &&
+           S.pfdRow !== "xpdrCode") perspFreqEntry(k);
   else if (/^[0-7]$/.test(k) && S.pfdRow === "xpdrCode" && !m.entryKind) perspPressPFD(Number(k));
   else if (/^[A-Z0-9 .+/-]$/.test(k) || k === "SPC" || k === "BKSP") {
     if (k === "BKSP") m.entry = m.entry.slice(0, -1);
@@ -1585,8 +1835,7 @@ function perspPressMFD(i) {
     if (label === "APT" && sel) { S.wptSel = sel.id;
       perspSetMFD("WPT", "Airport Info"); }
     else if (label === "FREQ" && sel && sel.freq)
-      setStatus(sel.id + " freq " + sel.freq +
-        " — auto-tune in radio slice (candidate).");
+      perspAutoTune(+sel.freq, sel.kind === "VOR" ? "NAV" : "COM");
     else if (label === "APR" && sel) { S.wptSel = sel.id;
       S.airportSub = "APR"; perspSetMFD("WPT", "Airport Info"); }
     else if (label === "LD APR" && sel) perspProcOpen("APR", sel.id);
@@ -1643,7 +1892,13 @@ function perspPressMFD(i) {
       setStatus("Map Opt sublevel — manual labels, candidate slots.");
     } else setStatus(label + " — candidate (FPL slice).");
   }
-  else if (S.mfdGroup === "WPT" && label === "LD APR") {
+  else if (S.mfdGroup === "WPT" && label === "FREQ") {
+    const w = perspWpt(S.wptSel) ||
+      perspNearest(WPT_KINDS[S.mfdPage] || "APT", 1)[0];
+    if (w && w.freq) perspAutoTune(+w.freq,
+      w.kind === "VOR" ? "NAV" : "COM");
+    else setStatus("FREQ: no frequency for selected waypoint.");
+  } else if (S.mfdGroup === "WPT" && label === "LD APR") {
     const apt = S.wptSel ||
       (perspNearest("APT", 1)[0] || {}).id;
     perspProcOpen("APR", apt);
@@ -2080,12 +2335,20 @@ function topBarPFD(c, af) {
       String(Math.round(guid.eteMin % 60)).padStart(2, "0")
     : "__:__", X(0.690), h * 0.28, 20, MAG);
   prect(c, X(0.756), 0, X(0.244), h - 2, "#070714", "#444");
-  ptxt(c, fmtFreq(S.sim.com1), X(0.790), h * 0.28, 29, "#fff");
-  ptxt(c, "↔" + fmtFreq(S.sim.com1Stby), X(0.875), h * 0.28, 22, CYAN);
-  ptxt(c, "1C", X(0.988), h * 0.28, 20, "#fff");
-  ptxt(c, fmtFreq(S.sim.com2), X(0.790), h * 0.74, 29, "#bbb");
-  ptxt(c, fmtFreq(S.sim.com2Stby), X(0.898), h * 0.74, 25, "#bbb");
-  ptxt(c, "2M", X(0.988), h * 0.74, 20, "#bbb");
+  const comEntry = S.sim.tuneTarget === "COM" && S.radio.freqEntry;
+  ptxt(c, fmtFreq(S.sim.com1), X(0.790), h * 0.28, 29,
+    S.radio.comSel === 1 ? "#fff" : "#bbb");
+  ptxt(c, "↔" + (comEntry && S.radio.comSel === 1
+    ? S.radio.freqEntry : fmtFreq(S.sim.com1Stby)),
+    X(0.875), h * 0.28, 22, S.radio.comSel === 1 ? CYAN : "#888");
+  ptxt(c, "1C", X(0.988), h * 0.28, 20,
+    S.radio.comSel === 1 ? CYAN : "#fff");
+  ptxt(c, fmtFreq(S.sim.com2), X(0.790), h * 0.74, 29,
+    S.radio.comSel === 2 ? "#fff" : "#bbb");
+  ptxt(c, fmtFreq(S.sim.com2Stby), X(0.898), h * 0.74, 25,
+    S.radio.comSel === 2 ? CYAN : "#bbb");
+  ptxt(c, "2M", X(0.988), h * 0.74, 20,
+    S.radio.comSel === 2 ? CYAN : "#bbb");
 }
 function fuelFracs(e, af) {
   // Live L/R quantity fractions when running; captured bar
@@ -2349,10 +2612,12 @@ function drawPFDInner(c) {
       ptxt(c, "TA OFF SCALE", ix + 79, iy + ih - 14, 19, YEL, "center");
     }
     if (S.dmeInfo) { prect(c, iw + 3, Y(0.752), 92, Y(0.102), "rgba(0,0,0,.88)");
+    const dm = dmeInfo();
     ptxt(c, "DME", iw + 10, Y(0.770), 20, "#fff");
-    ptxt(c, S.bearing1, iw + 10, Y(0.796), 23, CYAN);
-    ptxt(c, fmtFreq(S.sim.nav1), iw + 10, Y(0.822), 23, CYAN);
-    ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff"); }
+    ptxt(c, dm.src + " " + dm.id, iw + 10, Y(0.796), 21, CYAN);
+    ptxt(c, dm.freq ? fmtFreq(dm.freq) : "GPS", iw + 10, Y(0.822), 23, CYAN);
+    ptxt(c, dm.dis === null ? "--.-NM" : dm.dis.toFixed(1) + "NM",
+      iw + 10, Y(0.848), 20, "#fff"); }
   }
   // HSI: centre guest (460,582), ring/label radius 146 guest px,
   // long-tick outer ~160.3 guest px (decoded canvas table, PNG-
@@ -2437,7 +2702,10 @@ function drawPFDInner(c) {
   c.save(); c.translate(hx, hyy); c.scale(1, sq);
   c.rotate(angDiff(S.sim.crs, S.sim.hdg) * Math.PI / 180);
   c.translate(-hx, -hyy);
-  const devX = clamp(-S.sim.navXtk * 45, -72, 72);
+  const cdi = cdiInfo();
+  const devX = S.cdi === "GPS"
+    ? clamp(-(cdi.xtk || 0) * 45, -72, 72)
+    : clamp((cdi.devDeg || 0) / 10, -1, 1) * 72;
   const arrowDrawn = drawPart(c, "hsiArrow", hx + devX, hyy + rLabY * 0.04,
     null, 1.84 * rLabY, { tint: cc });
   if (!arrowDrawn) {
@@ -2449,8 +2717,31 @@ function drawPFDInner(c) {
     pline(c, [[hx + devX, hyy + rShipY], [hx + devX, hyy + rLabY]], cc, 7);
   }
   c.restore();
-  ptxt(c, S.cdi, hx - 62, hyy - 72, 27, cc, "center");
-  ptxt(c, "ENR", hx + 63, hyy - 72, 27, cc, "center");
+  ptxt(c, cdi.label, hx - 62, hyy - 72, 27, cc, "center");
+  ptxt(c, S.radio.obs ? "OBS" : S.cdi === "GPS" ? "ENR" :
+    (cdi.toFrom || "---"), hx + 63, hyy - 72, 27, cc, "center");
+  if (cdi.station)
+    ptxt(c, cdi.station.id + " " + fmtFreq(cdi.freq),
+      hx, hyy + rLabY - 52, 20, cc, "center");
+  // Bearing pointers (candidate form): single/double arrow to
+  // bearing source, rotated relative to heading.
+  [[S.bearing1, CYAN, false], [S.bearing2, "#fff", true]]
+    .forEach(([src, col, dbl]) => {
+      const bi = bearingInfo(src);
+      if (!bi || bi.brg === null) return;
+      c.save(); c.translate(hx, hyy); c.scale(1, sq);
+      c.rotate(angDiff(bi.brg, S.sim.hdg) * Math.PI / 180);
+      c.strokeStyle = col; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(0, rLabX * 0.42);
+      c.lineTo(0, -rLabX * 0.92); c.stroke();
+      c.fillStyle = col; c.beginPath();
+      c.moveTo(0, -rLabX * 0.98); c.lineTo(-11, -rLabX * 0.80);
+      c.lineTo(11, -rLabX * 0.80); c.closePath(); c.fill();
+      if (dbl) { c.beginPath(); c.moveTo(0, rLabX * 0.42);
+        c.lineTo(-11, rLabX * 0.58); c.lineTo(11, rLabX * 0.58);
+        c.closePath(); c.fill(); }
+      c.restore();
+    });
   // Ownship + deviation dots (native offsets +-37/+-71px @840w).
   // Overlay plane part replaces the vector cross when present.
   const planeDrawn = drawPart(c, "hsiPlane", hx, hyy,
@@ -2481,6 +2772,17 @@ function drawPFDInner(c) {
     c.closePath(); c.fill();
   }
   c.restore();
+  // Bearing source boxes (candidate layout).
+  [[S.bearing1, hx - rLabX - 118], [S.bearing2, hx + rLabX + 26]]
+    .forEach(([src, bx]) => {
+      if (src === "OFF") return;
+      const bi = bearingInfo(src);
+      prect(c, bx, hyy + rLabY - 64, 92, 58, "rgba(0,0,0,.85)", "#444");
+      ptxt(c, src, bx + 8, hyy + rLabY - 48, 19, CYAN);
+      ptxt(c, bi && bi.brg !== null
+        ? String(bi.brg).padStart(3, "0") + "°" : "---°",
+        bx + 8, hyy + rLabY - 24, 21, "#fff");
+    });
   // AOA indicator (candidate rect/scale, uncaptured): shown
   // when AOA Auto/On or stall warning; normalised % bar.
   if (S.sim.running && (S.aoa !== "Off" || S.sim.stallWarn)) {
@@ -2512,7 +2814,10 @@ function drawPFDInner(c) {
   ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
   ptxt(c, "XPDR", X(0.732), Y(0.944), 20, "#fff");
   ptxt(c, `${S.pfdRow === "xpdrCode" ? (S.codeEntry + "____").slice(0, 4) : S.xpdrCode}  ${S.xpdrMode}` +
-       (Date.now() < S.identUntil ? "  IDENT" : ""), X(0.769), Y(0.944), 24, "#fff");
+       (Date.now() < S.identUntil ? "  IDENT" :
+        S.xpdrMode !== "STBY" && S.sim.running &&
+        Math.floor(Date.now() / 1000) % 2 === 0 ? "  R" : ""),
+       X(0.769), Y(0.944), 24, "#fff");
   const flt = 2137 + S.sim.t, fh = Math.floor(flt / 3600),
     fm = String(Math.floor(flt / 60) % 60).padStart(2, "0"),
     fs = String(Math.floor(flt) % 60).padStart(2, "0");
@@ -2520,8 +2825,17 @@ function drawPFDInner(c) {
   ptxt(c, "UTC", X(0.846), Y(0.944), 18, "#fff");
   ptxt(c, new Date().toISOString().slice(11, 19), X(0.954), Y(0.944), 22, "#fff", "right");
   if (S.engineWindow) drawEIS(c, 0, Y(g.topBarH), X(g.eisW), Y(g.softY - g.topBarH));
-  if (S.popup === "dme") popupBox(c, "DME Tuning Mode NAV1",
-    ["Source|NAV1 117.95", "Distance|--.-NM", "Fields|? not captured"]);
+  if (S.popup === "dme") { const dm = dmeInfo();
+    popupBox(c, "DME Tuning Mode " + dm.src,
+      ["Source|" + dm.src + " " + dm.id +
+        (dm.freq ? " " + fmtFreq(dm.freq) : ""),
+       "Distance|" + (dm.dis === null ? "--.-NM" :
+         dm.dis.toFixed(1) + "NM"),
+       "GS|" + Math.round(dm.gs) + "KT",
+       "TTS|" + (dm.ttsMin === null ? "--:--" :
+         Math.floor(dm.ttsMin) + ":" +
+         String(Math.round(dm.ttsMin % 1 * 60)).padStart(2, "0")),
+       "DME softkey cycles NAV1/NAV2/GPS (candidate)"]); }
   if (S.popup === "xpdr") popupBox(c, "XPDR Code",
     ["Code|" + (S.codeEntry + "____").slice(0, 4), "Mode|" + S.xpdrMode,
      "Entry|0-7 keys, BKSP edits"]);
@@ -2699,21 +3013,35 @@ function nPanel(c, x0, y0, x1, y1, title) {
 function topBarMFD(c, title) {
   prect(c, 0, 0, 840, 43, "#000");
   prect(c, 2, 2, 202, 39, "#070714", "#444");
-  mtxt(c, "N1", 5, 12, 14, "#fff"); mtxt(c, fmtFreq(S.sim.nav1Stby) + "↔", 34, 12, 19, CYAN);
+  mtxt(c, "N1", 5, 12, 14, S.radio.navSel === 1 ? CYAN : "#fff");
+  mtxt(c, fmtFreq(S.sim.nav1Stby) + "↔", 34, 12, 19,
+    S.radio.navSel === 1 ? CYAN : "#888");
   mtxt(c, fmtFreq(S.sim.nav1), 133, 12, 20, "#fff");
-  mtxt(c, "N2", 5, 32, 14, "#bbb"); mtxt(c, fmtFreq(S.sim.nav2Stby), 34, 32, 19, "#bbb");
+  mtxt(c, "N2", 5, 32, 14, S.radio.navSel === 2 ? CYAN : "#bbb");
+  mtxt(c, fmtFreq(S.sim.nav2Stby), 34, 32, 19,
+    S.radio.navSel === 2 ? CYAN : "#bbb");
   mtxt(c, fmtFreq(S.sim.nav2), 133, 32, 20, "#bbb");
   prect(c, 208, 2, 418, 39, "#070714", "#444");
   mtxt(c, "GS", 215, 12, 14, "#ccc"); mtxt(c, Math.round(S.sim.gs) + "KT", 245, 12, 17, MAG);
-  mtxt(c, "DTK ___°", 325, 12, 14, "#ccc");
+  const guid2 = navGuidance();
+  mtxt(c, "DTK " + (guid2 ? String(guid2.dtk).padStart(3, "0") + "°"
+    : "___°"), 325, 12, 14, "#ccc");
   mtxt(c, "TRK", 416, 12, 14, "#ccc");
   mtxt(c, String(Math.round(S.sim.trk) % 360).padStart(3, "0") + "°", 450, 12, 17, MAG);
-  mtxt(c, "ETE __:__", 508, 12, 14, MAG);
+  mtxt(c, "ETE " + (guid2 && guid2.eteMin !== null
+    ? Math.floor(guid2.eteMin / 60) + ":" +
+      String(Math.round(guid2.eteMin % 60)).padStart(2, "0")
+    : "__:__"), 508, 12, 14, MAG);
   mtxt(c, title, 417, 32, 17, CYAN, "center");
   prect(c, 632, 2, 206, 39, "#070714", "#444");
-  mtxt(c, "DEST", 637, 12, 15, "#fff");
-  mtxt(c, "ETE __:__  FOD __GAL", 689, 12, 13, MAG);
-  mtxt(c, "___DIS ___NM BRG ___°", 637, 32, 13, MAG);
+  mtxt(c, "DEST " + (guid2 ? guid2.dest : "----"), 637, 12, 15, "#fff");
+  mtxt(c, "ETE " + (guid2 && guid2.eteMin !== null
+    ? Math.floor(guid2.eteMin / 60) + ":" +
+      String(Math.round(guid2.eteMin % 60)).padStart(2, "0")
+    : "__:__"), 689, 12, 13, MAG);
+  mtxt(c, guid2 ? "DIS " + guid2.dis.toFixed(1) + "NM BRG " +
+    String(guid2.dtk).padStart(3, "0") + "°"
+    : "___DIS ___NM BRG ___°", 637, 32, 13, MAG);
 }
 function softRowNative(c, labels, active) {
   const w = 70, y = 569, h = 23;
@@ -4466,7 +4794,8 @@ if (typeof document !== "undefined") {
       });
       parent.appendChild(b); return b;
     };
-    const knobName = label => label.replace(" VOL/SQ", "").replace(" VOL/ID", "")
+    const knobName = label => label.replace("COM VOL/SQ", "COMVOL")
+      .replace("NAV VOL/ID", "NAVVOL")
       .replace("/PAN", "").replace(" PUSH SYNC", "").replace(" PUSH PAN", "")
       .replace(" PUSH CRSR", "").replace("COM/NAV/CRS/XPDR PUSH 1/2 CRS CTR", "MULTI")
       .replace("VOL PUSH SQ/ID", "VOL");
@@ -4594,8 +4923,7 @@ if (typeof document !== "undefined") {
         mkKnob(unit, "knobbtn", label, x, y, hitR, visR, B.w, B.h));
       const flip = isPFD ? B.pfdFlip : B.mfdFlip;
       mkBtn(unit, "key bezelkey flip", "⇄", flip, B.w, B.h,
-            () => setStatus((isPFD ? "COM" : "NAV") +
-              " flip-flop — behaviour not modelled."),
+            () => perspFlipFlop(isPFD ? "COM" : "NAV"),
             (isPFD ? "COM" : "NAV") + " flip-flop");
       if (isPFD) B.pfdKeys.forEach(([label, soft, rect]) =>
         mkBtn(unit, "key bezelkey", label, rect, B.w, B.h,
@@ -4941,5 +5269,9 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspDto, perspDtoCancel, navGuidance, navSequence, vnvCalc,
   perspVnvSet, perspProcOpen, perspProcCycleKind, perspProcLoad,
   perspProcActivate, perspProcRemove, perspMissed, perspNewUserWpt,
+  perspTune, perspFlipFlop, perspSelectRadio, perspFreqEntry,
+  perspFreqEntryCommit, perspAutoTune, navStation, cdiInfo,
+  perspCycleCdi, perspToggleObs, dmeInfo, bearingInfo,
+  perspCycleBearing, perspXpdr,
   get airframe() { return perspAirframe; },
 };

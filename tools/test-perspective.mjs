@@ -179,7 +179,8 @@ A(S.detail === "3" && P.pfdRowLabels()[2] === "3", "Detail cycle All->3");
 P.perspPressPFD(3); A(S.toggles.Traffic === true, "Map overlay toggle");
 P.perspPressPFD(10);
 P.perspPressPFD(7); P.perspPressPFD(6);
-A(S.xpdrCode === "1234" && /not assumed/.test(S.status), "VFR code not assumed 1200");
+A(S.xpdrCode === "1200" && /candidate value/.test(S.status),
+  "slice28 VFR code 1200 candidate-labelled");
 P.perspPressPFD(7); A(S.popup === "xpdr" && S.pfdRow === "xpdrCode", "XPDR code popup");
 P.perspPressPFD(10); A(S.popup === null, "Back closes XPDR popup");
 P.perspPressPFD(10);
@@ -317,7 +318,8 @@ P.perspKnob("ALT SEL", 5); A(S.sim.altSel === 5000, "ALT SEL knob +500");
 P.perspKnob("BARO", -3); A(Math.abs(S.sim.baroIn - 29.89) < 0.001, "BARO knob");
 P.perspKnobPush("BARO"); A(S.sim.baroIn === 29.92, "BARO push STD");
 P.perspKnob("COM", 4); A(Math.abs(S.sim.com1Stby - 118.275) < 0.001, "COM tune standby");
-P.perspKnobPush("COM"); A(Math.abs(S.sim.com1 - 118.275) < 0.001, "COM flip-flop");
+P.perspFlipFlop("COM"); A(Math.abs(S.sim.com1 - 118.275) < 0.001,
+  "COM flip-flop (bezel flip key; knob push is PUSH 1-2)");
 P.perspPressGCU("NAV"); P.perspKnob("MULTI", -4);
 A(Math.abs(S.sim.nav1Stby - 108.0) < 0.001, "GCU NAV + MULTI tune (clamped band)");
 P.perspPressGCU("Direct-to");
@@ -659,7 +661,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
       ["Aux", "Connext Setup", 2, "Pair"], ["Aux", "Databases", 3, "Details"],
       ["Map", "Weather Data Link", 9, "More WX"], ["Map", "Traffic Map", 4, "ALT Mode"],
       ["Map", "Stormscope", 4, "Cell"], ["Map", "TAWS-B", 2, "Inhibit"],
-      ["WPT", "VOR Info", 3, "FREQ"], ["NRST", "Nearest Frequencies", 3, "FREQ"]]) {
+      ["NRST", "Nearest Frequencies", 3, "FREQ"]]) {
     P.perspSetMFD(grp, pg); P.perspPressMFD(idx);
     A(S.pageSub[pg] === sub && /candidate/.test(S.status),
       "slice25 sublevel " + pg + ">" + sub);
@@ -822,5 +824,68 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   S.nav.catalog = []; S.nav.proc = { APR: null, ARR: null, DEP: null };
   S.nav.vnv = { wpt: null, alt: null, offset: 0, fpa: 3.0, active: false };
   S.userWpts = []; P.perspSetMFD("Map", "Navigation Map");
+}
+// ---- Slice 28 radio/nav tuning ----
+{
+  P.perspGoDataArea();
+  // Bezel COM knob tunes selected standby; push 1-2 selects COM2.
+  S.radio.comSel = 1; S.sim.com1Stby = 118.0;
+  P.perspKnob("COM", 1); A(S.sim.com1Stby === 118.025,
+    "slice28 COM knob fine tune standby");
+  P.perspKnob("COM", 1, { coarse: true });
+  A(S.sim.com1Stby === 119.025, "slice28 COM knob coarse MHz");
+  P.perspKnobPush("COM"); A(S.radio.comSel === 2,
+    "slice28 COM PUSH 1-2 selects COM2");
+  P.perspFlipFlop("COM");
+  A(S.sim.com2 === 118.0 || S.sim.com2Stby === 136.975,
+    "slice28 COM2 flip-flop swaps");
+  // GCU select + numeric entry + ENT load + flip-flop
+  P.perspPressGCU("NAV"); P.perspPressGCU("NAV");
+  A(S.radio.navSel === 2, "slice28 GCU NAV repeat toggles NAV2");
+  "11570".split("").forEach(k => P.perspPressGCU(k));
+  P.perspPressGCU("ENT");
+  A(S.sim.nav2Stby === 115.7, "slice28 GCU numeric NAV entry 115.70");
+  P.perspFlipFlop("NAV");
+  A(S.sim.nav2 === 115.7 && P.navStation(2).id === "SAX",
+    "slice28 NAV2 active SAX station identified");
+  // CDI cycle + VOR deviation/TO-FROM
+  S.cdi = "GPS"; P.perspCycleCdi(); A(S.cdi === "VOR1", "slice28 CDI VOR1");
+  P.perspCycleCdi(); A(S.cdi === "VOR2", "slice28 CDI VOR2");
+  const ci = P.cdiInfo();
+  A(ci.station && ci.station.id === "SAX" && ci.devDeg !== null &&
+    ["TO", "FROM"].includes(ci.toFrom),
+    "slice28 VOR CDI deviation/TO-FROM real");
+  P.perspCycleCdi(); A(S.cdi === "GPS", "slice28 CDI back to GPS");
+  // OBS with active leg
+  S.nav.active = ["KCDW", "KTEB"]; S.nav.activeLeg = 1;
+  A(P.perspToggleObs() && S.radio.obs && S.nav.susp,
+    "slice28 OBS suspends sequencing");
+  A(P.perspToggleObs() === false && !S.radio.obs, "slice28 OBS off");
+  // DME + bearings
+  S.radio.dmeSrc = "NAV2";
+  const dm = P.dmeInfo();
+  A(dm.id === "SAX" && dm.dis > 0, "slice28 DME NAV2 SAX distance");
+  S.bearing1 = "NAV2";
+  const bi = P.bearingInfo("NAV2");
+  A(bi.id === "SAX" && bi.brg !== null, "slice28 bearing pointer NAV2");
+  A(P.perspCycleBearing(1) === "GPS", "slice28 bearing cycle to GPS");
+  // XPDR GCU code entry + ident + EMERG candidate
+  P.perspPressGCU("XPDR");
+  "4521".split("").forEach(k => P.perspPressGCU(k));
+  A(S.xpdrCode === "4521", "slice28 GCU XPDR code entry");
+  P.perspPressGCU("IDENT");
+  A(S.identUntil > Date.now(), "slice28 XPDR ident");
+  P.perspPressGCU("EMERG");
+  A(S.xpdrCode === "7700" && /candidate/.test(S.status),
+    "slice28 EMERG 7700 candidate-labelled");
+  // Auto-tune from NRST FREQ
+  P.perspSetMFD("NRST", "Nearest Airports");
+  S.nrstSel = 0; P.perspPressMFD(6);
+  A(/auto-tuned/.test(S.status), "slice28 NRST FREQ auto-tune: " + S.status);
+  const html28 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html28.includes("Slice 28"), "slice28 page note");
+  S.sim = P.SIM0(); S.cdi = "GPS"; S.bearing1 = "NAV1";
+  S.bearing2 = "NAV2"; S.nav.active = []; S.xpdrCode = "1234";
+  S.xpdrMode = "STBY"; P.perspSetMFD("Map", "Navigation Map");
 }
 console.log("ALL PASS (perspective)");

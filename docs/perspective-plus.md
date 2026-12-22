@@ -136,3 +136,15 @@ maintainer go-ahead.
   private build which stays unlinked).
 - `/perspective/full` private gated equivalent: yes, build it (same
   pattern as legacy `/full`; never linked from public pages).
+
+## Slice 5 overlay-diff (Dec 22, 2026)
+True 50% blend + difference overlay vs SVT-off oracle PFD capture
+(display rect x436-1483, y155-910 in screenshot; earlier crop truncated
+bottom at 865 causing systematic vertical offset). Fixes: ALT tape ticks
+on LEFT edge with no white spine (ASI spine stays right), ALT drum value
+box with left tip, VSI notched tape + black LEFT-pointing arrow shaft,
+fixed roll index inverted triangle tip-down against arc top with moving
+up-triangle + trapezoid below, roll ticks outward, arc extent/radius,
+pitch minors every 2.5deg, horizon y0.364 / tape top 0.105 / top bar
+0.073, ASI/ALT/VSI scales, HSI label radius + heading bug, top-bar
+DIS/ETE, ID/baro/V-speed/info-strip positions. SVT remains locked out.

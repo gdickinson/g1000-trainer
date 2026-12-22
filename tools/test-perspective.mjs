@@ -54,7 +54,7 @@ A(html.includes("MFD right bezel blank"), "MFD right bezel blank per capture");
 const g = PERSP.geom;
 A(PERSP.raster.w === 1280 && PERSP.raster.h === 912 &&
   Math.abs(PERSP.raster.w / PERSP.raster.h - g.aspect) < 0.003, "raster 1280x912, aspect ~1.402");
-A(g.topBarH === 0.077 && g.horizonY === 0.387 && g.softY === 0.962, "top bar/horizon/softkey y SVT-off measured");
+A(g.topBarH === 0.073 && g.horizonY === 0.364 && g.softY === 0.962, "top bar/horizon/softkey y overlay-measured slice5");
 A(JSON.stringify(g.asiX) === "[0.152,0.233]" && JSON.stringify(g.altX) === "[0.687,0.788]" &&
   JSON.stringify(g.vsiX) === "[0.788,0.84]", "ASI/ALT/VSI x spans measured");
 A(g.hsi.x === 0.448 && g.hsi.y === 0.754 && g.hsi.rW === 0.138, "HSI centre/radius re-measured slice4");

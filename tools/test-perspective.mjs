@@ -60,7 +60,7 @@ A(JSON.stringify(g.asiX) === "[0.151,0.235]" && JSON.stringify(g.altX) === "[0.6
   JSON.stringify(g.vsiX) === "[0.789,0.843]", "ASI/ALT/VSI x spans native PNG");
 A(g.hsi.x === 0.449 && g.hsi.y === 0.767 && g.hsi.rW === 0.156, "HSI centre/radius native PNG");
 A(g.eisW === 0.146 && g.inset.y[0] === 0.657 && g.inset.y[1] === 0.926, "EIS strip + inset native PNG");
-A(g.sky[0] === "#191166" && g.ground[0] === "#a93a0e" && g.land === "#6c8421" && g.softBg === "#191919",
+A(g.sky[0] === "#191166" && g.ground[0] === "#a93a0e" && g.land === "#738421" && g.hsiDisc === "#1c1314" && g.font.xScale === 0.84 && g.softBg === "#191919",
   "SVT-off measured colours sky/ground/land/softkey");
 A(g.svtLocked === true && S.svtLocked === true && !JSON.stringify(g).includes("runway"), "SVT locked out, no runway");
 P.perspPressPFD(3); P.perspPressPFD(0); A(S.pfdRow === "svt", "PFD Opt > SVT sublevel");

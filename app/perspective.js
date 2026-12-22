@@ -1,4 +1,4 @@
-// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 6.
+// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 7.
 // Clean-room original drawing code. Softkey rows, EIS values, page groups
 // and panel labels are verbatim from the Dec 22, 2026 oracle capture
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
@@ -23,7 +23,10 @@ const PERSP = {
     inset: { x: [0, 0.233], y: [0.657, 0.926] }, eisW: 0.146,
     sky: ["#191166", "#2c2886", "#423daf", "#6a69f7"],
     ground: ["#a93a0e", "#92320d", "#542511", "#26120b", "#190a0a"],
-    land: "#6c8421", softBg: "#191919", bezel: "#343434", svtLocked: true },
+    land: "#738421", hsiDisc: "#1c1314",
+    // Font measured native PNG @840x592: HSI/tape cap 13px, digit w ~9.5px
+    // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
+    font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: true },
   airframes: {
     SR20: { cyl: 4, fuelGal: 56, tit: false, captured: true,
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 3.5, oilF: 169,
@@ -205,8 +208,11 @@ function perspBezelKey(k) { // HTML bezel buttons: MENU / FPL captured on PFD
 const X = f => f * PERSP.raster.w, Y = f => f * PERSP.raster.h;
 const CYAN = "#00e5ee", MAG = "#ff00ff", GRN = "#00e600", YEL = "#ffe600";
 function ptxt(c, s, x, y, size, color, align) {
-  c.fillStyle = color || "#fff"; c.font = `600 ${size}px Arial, sans-serif`;
-  c.textAlign = align || "left"; c.textBaseline = "middle"; c.fillText(s, x, y);
+  const f = PERSP.geom.font;
+  c.save(); c.translate(x, y); c.scale(f.xScale, 1);
+  c.fillStyle = color || "#fff"; c.font = `${f.weight} ${size}px ${f.stack}`;
+  c.textAlign = align || "left"; c.textBaseline = "middle"; c.fillText(s, 0, 0);
+  c.restore();
 }
 function prect(c, x, y, w, h, fill, stroke) {
   if (fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
@@ -476,6 +482,33 @@ function drawPFD(c) {
     ownship(c, ix + iw * 0.52, iy + ih * 0.70, 22);
     prect(c, ix + iw * 0.58, iy + ih * 0.60, 76, 32, "#fff", "#333");
     ptxt(c, "KIXD", ix + iw * 0.58 + 38, iy + ih * 0.60 + 16, 25, "#000", "center");
+    // Slice 7 inset density (original symbology, measured colours):
+    // obstacle asterisks, traffic tags, waypoint diamonds, cyan triangles
+    const obst = (ox, oy, sc) => { c.strokeStyle = "#a00"; c.lineWidth = 3;
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
+        pline(c, [[ox - sc * Math.cos(a), oy - sc * Math.sin(a)],
+                  [ox + sc * Math.cos(a), oy + sc * Math.sin(a)]], "#a00", 3); } };
+    [[0.10,0.42],[0.30,0.18],[0.58,0.16],[0.70,0.30],[0.82,0.22],[0.66,0.44],
+     [0.74,0.52],[0.60,0.56],[0.18,0.86],[0.88,0.66],[0.42,0.30],[0.95,0.40]]
+      .forEach(([fx, fy]) => obst(ix + iw * fx, iy + ih * fy, 11));
+    const diamond = (ox, oy, sc) => { c.fillStyle = "#fff"; c.strokeStyle = "#000"; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(ox, oy - sc); c.lineTo(ox + sc, oy); c.lineTo(ox, oy + sc);
+      c.lineTo(ox - sc, oy); c.closePath(); c.fill(); c.stroke(); };
+    diamond(ix + iw * 0.44, iy + ih * 0.30, 15); diamond(ix + iw * 0.80, iy + ih * 0.34, 14);
+    diamond(ix + iw * 0.96, iy + ih * 0.62, 14);
+    [[0.24,0.30],[0.14,0.58],[0.52,0.84]].forEach(([fx, fy]) => {
+      c.fillStyle = CYAN; c.beginPath();
+      c.moveTo(ix + iw * fx, iy + ih * fy - 10); c.lineTo(ix + iw * fx + 14, iy + ih * fy + 8);
+      c.lineTo(ix + iw * fx - 14, iy + ih * fy + 8); c.closePath(); c.fill(); });
+    const tag = (t, fx, fy) => { prect(c, ix + iw * fx, iy + ih * fy, 62, 28, "#000");
+      ptxt(c, t, ix + iw * fx + 31, iy + ih * fy + 14, 26, "#fff", "center"); };
+    tag("+50", 0.36, 0.13); tag("+99", 0.20, 0.36); tag("+12", 0.24, 0.66); tag("-26", 0.20, 0.78);
+    ptxt(c, "300", ix + iw * 0.20, iy + ih * 0.50, 22, "#fff", "center");
+    ptxt(c, "DIBUE", ix + iw * 0.24, iy + ih * 0.57, 19, "#fff", "center");
+    ptxt(c, "ORAVE", ix + iw * 0.26, iy + ih * 0.90, 19, "#fff", "center");
+    c.strokeStyle = "rgba(60,60,40,.8)"; c.lineWidth = 2;
+    pline(c, [[ix, iy + ih * 0.24], [ix + iw * 0.5, iy + ih * 0.18], [ix + iw, iy + ih * 0.30]], "rgba(60,60,40,.8)", 2);
+    pline(c, [[ix + iw * 0.1, iy + ih], [ix + iw * 0.45, iy + ih * 0.55], [ix + iw * 0.9, iy]], "rgba(90,90,60,.7)", 2);
     prect(c, ix + 5, iy + 5, 72, 22, "#000");
     ptxt(c, "HDG UP", ix + 41, iy + 16, 19, CYAN, "center");
     prect(c, ix + 5, iy + 29, 68, 40, "#000", CYAN);
@@ -495,41 +528,52 @@ function drawPFD(c) {
     ptxt(c, "117.95", iw + 10, Y(0.822), 23, CYAN);
     ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff");
   }
-  // HSI rose native centre (377,454) r131 @840x592
+  // HSI rose native centre (377,454) r131 @840x592. Slice 7 measured:
+  // solid dark-brown disc #1c1314 (likely pre-rendered raster in oracle:
+  // fixed anti-aliased ticks/labels rotate as one image), tick lengths
+  // 5deg=7px 10deg=10px 30deg=14px @840w, labels cap 13px at r-27,
+  // cardinals cap 16px. Clean-room original drawing to those metrics.
   const hx = cx, hyy = Y(g.hsi.y), r = X(g.hsi.rW);
-  c.fillStyle = "rgba(8,4,4,.82)"; c.beginPath(); c.arc(hx, hyy, r, 0, 7); c.fill();
+  c.fillStyle = g.hsiDisc; c.beginPath(); c.arc(hx, hyy, r, 0, 7); c.fill();
   for (let d = 0; d < 360; d += 5) {
-    const a = (d - 355 - 90) * Math.PI / 180, r1 = d % 30 === 0 ? r - 24 : r - 14;
-    pline(c, [[hx + r1 * Math.cos(a), hyy + r1 * Math.sin(a)],
-              [hx + r * Math.cos(a), hyy + r * Math.sin(a)]], "#fff", 2.5);
+    const a = (d - 355 - 90) * Math.PI / 180;
+    const len = d % 30 === 0 ? 21 : d % 10 === 0 ? 15 : 11;
+    pline(c, [[hx + (r - len) * Math.cos(a), hyy + (r - len) * Math.sin(a)],
+              [hx + r * Math.cos(a), hyy + r * Math.sin(a)]], "#fff", d % 30 === 0 ? 4 : 3);
     if (d % 30 === 0) {
       const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
-      ptxt(c, lab, hx + (r - 29) * Math.cos(a), hyy + (r - 29) * Math.sin(a), 24, "#fff", "center");
+      const cardinal = lab.length === 1 && isNaN(+lab);
+      ptxt(c, lab, hx + (r - 44) * Math.cos(a), hyy + (r - 44) * Math.sin(a),
+           cardinal ? 31 : 28, "#fff", "center");
     }
   }
-  pline(c, [[hx - r - 20, hyy], [hx - r - 3, hyy]], "#fff", 3);
-  pline(c, [[hx + r + 3, hyy], [hx + r + 20, hyy]], "#fff", 3);
+  pline(c, [[hx - r - 30, hyy], [hx - r - 4, hyy]], "#fff", 4);
+  pline(c, [[hx + r + 4, hyy], [hx + r + 30, hyy]], "#fff", 4);
   const cc = S.cdi === "GPS" ? MAG : GRN;
-  pline(c, [[hx, hyy - r * 0.27], [hx, hyy - r * 0.62]], cc, 6);
+  pline(c, [[hx, hyy - r * 0.30], [hx, hyy - r * 0.62]], cc, 7);
   c.fillStyle = cc; c.beginPath();
-  c.moveTo(hx, hyy - r * 0.80); c.lineTo(hx - 18, hyy - r * 0.60); c.lineTo(hx + 18, hyy - r * 0.60);
+  c.moveTo(hx, hyy - r * 0.82); c.lineTo(hx - 18, hyy - r * 0.60); c.lineTo(hx + 18, hyy - r * 0.60);
   c.closePath(); c.fill();
-  pline(c, [[hx, hyy + r * 0.32], [hx, hyy + r * 0.70]], cc, 6);
-  ptxt(c, S.cdi, hx - 52, hyy - 52, 24, cc, "center");
-  ptxt(c, "ENR", hx + 53, hyy - 52, 24, cc, "center");
-  pline(c, [[hx - 26, hyy], [hx + 26, hyy]], "#fff", 4); pline(c, [[hx, hyy - 16], [hx, hyy + 18]], "#fff", 4); pline(c, [[hx - 11, hyy + 14], [hx + 11, hyy + 14]], "#fff", 3);
-  [-0.55, -0.3, 0.3, 0.55].forEach(f => {
-    c.strokeStyle = "#fff"; c.lineWidth = 2; c.beginPath(); c.arc(hx + r * f, hyy, 7, 0, 7); c.stroke();
+  pline(c, [[hx, hyy + r * 0.34], [hx, hyy + r * 0.80]], cc, 7);
+  ptxt(c, S.cdi, hx - 62, hyy - 72, 27, cc, "center");
+  ptxt(c, "ENR", hx + 63, hyy - 72, 27, cc, "center");
+  // Ownship + deviation dots (native offsets +-37/+-71px @840w)
+  pline(c, [[hx - 34, hyy], [hx + 34, hyy]], "#fff", 5);
+  pline(c, [[hx, hyy - 18], [hx, hyy + 20]], "#fff", 5);
+  pline(c, [[hx - 14, hyy + 17], [hx + 14, hyy + 17]], "#fff", 4);
+  [-0.54, -0.28, 0.28, 0.54].forEach(f => {
+    c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
   });
   prect(c, hx - 50, hyy - r - 25, 101, 37, "#000", "#fff");
   ptxt(c, "355°", hx, hyy - r - 6, 34, "#fff", "center");
-  // White down-triangle under heading box + cyan bug bowtie on rose top
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(hx, hyy - r + 12); c.lineTo(hx - 12, hyy - r - 8); c.lineTo(hx + 12, hyy - r - 8);
   c.closePath(); c.fill();
+  // Cyan heading bug: bowtie (two triangles point-to-point, native crop)
   c.fillStyle = CYAN; c.beginPath();
-  c.moveTo(hx - 14, hyy - r + 14); c.lineTo(hx + 14, hyy - r + 14); c.lineTo(hx + 8, hyy - r + 26);
-  c.lineTo(hx - 8, hyy - r + 26); c.closePath(); c.fill();
+  c.moveTo(hx - 20, hyy - r + 13); c.lineTo(hx - 20, hyy - r + 30); c.lineTo(hx, hyy - r + 21);
+  c.lineTo(hx + 20, hyy - r + 30); c.lineTo(hx + 20, hyy - r + 13); c.lineTo(hx, hyy - r + 21);
+  c.closePath(); c.fill();
   // Bottom info strip
   prect(c, 0, Y(g.infoY), X(1), Y(g.softY - g.infoY), "#000");
   ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");

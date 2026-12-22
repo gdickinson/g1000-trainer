@@ -134,4 +134,54 @@ A(js9.includes("function nGauge") && js9.includes("G.labelR[0] * rg + G.labelR[1
   "gauge label radius 0.8r-10 guest");
 A(!/garmin.*(font|texture|asset)|atlas_|\.rgba/.test(js9),
   "no proprietary asset/private references in perspective.js");
+// Slice 12 popups/state/AFCS/bezel geometry
+A(JSON.stringify(PERSP.bezel.display) === "[164,76,1024,768]" &&
+  PERSP.bezel.w === 1352 && PERSP.bezel.h === 976 &&
+  PERSP.bezel.softkeyY === 896 && PERSP.gmc.native[0] === 800 &&
+  PERSP.gcu.native[0] === 748 && PERSP.gcu.wheels.length === 4,
+  "bezel/GMC/GCU geometry constants");
+A(JSON.stringify(PERSP.popupRect) === "[716,491,302,220]" &&
+  PERSP.popupRectCandidate === true && PERSP.afcsCandidate === true,
+  "popup/AFCS candidate-labelled");
+P.perspSetAirframe("SR20");
+A(P.pfdRowLabels()[11] === "Message", "slot12 Message unacknowledged");
+P.perspPressPFD(11); A(S.popup === "alerts", "Alerts popup opens");
+P.perspPressPFD(11); A(S.alertsAck === true && P.pfdRowLabels()[11] === "Alerts",
+  "ack -> Alerts label");
+P.perspPressPFD(9); A(S.popup === "tmr", "TMR/REF popup");
+P.perspPressPFD(9); A(S.popup === null, "TMR/REF toggles off");
+P.perspPressPFD(6); A(S.popup === "dme", "DME tuning popup");
+P.perspPressPFD(6);
+P.perspPressPFD(10); A(S.popup === "nearest", "Nearest popup");
+P.perspPressPFD(10);
+P.perspPressPFD(3); P.perspPressPFD(2);
+A(S.aoa === "Auto" && P.pfdRowLabels()[2] === "Auto", "AOA value cycle Off->Auto");
+P.perspPressPFD(4); A(S.dmeInfo === false, "PFD Opt DME info toggle off");
+P.perspPressPFD(4); A(S.dmeInfo === true, "DME info toggle on");
+P.perspPressPFD(9); A(S.baro === "29.92IN", "STD Baro");
+P.perspPressPFD(8); P.perspPressPFD(7);
+A(S.altUnits === "IN", "ALT Units select IN");
+P.perspPressPFD(10); P.perspPressPFD(10);
+P.perspPressPFD(1); P.perspPressPFD(1);
+A(S.detail === "3" && P.pfdRowLabels()[2] === "3", "Detail cycle All->3");
+P.perspPressPFD(3); A(S.toggles.Traffic === true, "Map overlay toggle");
+P.perspPressPFD(10);
+P.perspPressPFD(7); P.perspPressPFD(6);
+A(S.xpdrCode === "1234" && /not assumed/.test(S.status), "VFR code not assumed 1200");
+P.perspPressPFD(7); A(S.popup === "xpdr" && S.pfdRow === "xpdrCode", "XPDR code popup");
+P.perspPressPFD(10); A(S.popup === null, "Back closes XPDR popup");
+P.perspPressPFD(10);
+S.lastPressMs = 1000;
+A(P.perspExpireSublevel(1000 + 46000) === false, "top level no expiry");
+P.perspPressPFD(1); S.lastPressMs = 1000;
+A(P.perspExpireSublevel(1000 + 46000) === true && S.pfdRow === "top", "45s sublevel revert");
+P.perspPressGMC("AP"); P.perspPressGMC("HDG"); P.perspPressGMC("ALT");
+A(S.afcs.ap && S.afcs.lat === "HDG" && S.afcs.vert === "ALT", "AFCS AP/HDG/ALT state");
+P.perspPressGMC("LVL");
+A(S.afcs.lat === "LVL" && S.afcs.vert === "LVL", "LVL both axes");
+P.perspPressGCU("HOME"); A(S.mfdPage === "Navigation Map", "GCU HOME");
+const html12 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+A(html12.includes('id="persp-gmc-panel"') && html12.includes('id="persp-gcu-panel"') &&
+  html12.includes("1352/976") && html12.includes("MFD right bezel blank"),
+  "bezel/GMC/GCU panels in HTML");
 console.log("ALL PASS (perspective)");

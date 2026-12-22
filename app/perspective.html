@@ -15,18 +15,37 @@ a{color:#7cf}
 #stage{position:relative;max-width:1500px;margin:auto;padding:0 10px}
 #units{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;
  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.unit{align-items:stretch;background:#343434;border:2px solid #222;border-radius:18px;padding:12px;display:flex;gap:10px}
-.screen{display:flex;flex-direction:column;gap:6px}
-.garmin{background:#000;color:#ddd;text-align:center;letter-spacing:6px;font-weight:700;padding:8px 0;border-radius:8px 8px 0 0}
-.blank{width:58px}
-.strip{display:flex;flex-direction:column;gap:8px;justify-content:flex-start;padding-top:6px}
-.knob{width:58px;height:58px;border-radius:50%;background:#333;border:3px solid #666;
- color:#ddd;font-size:10px;display:flex;align-items:center;justify-content:center;text-align:center}
+/* Bezel artwork 1352x976, display rect (164,76,1024,768) derived:
+   left 12.13%, top 7.79%, width 75.74%, height 78.69%. Original
+   panel drawing from geometry; per-key rects beyond knob columns
+   are unknown. */
+.unit{position:relative;width:min(680px,97vw);aspect-ratio:1352/976;
+ background:#343434;border:2px solid #222;border-radius:18px}
+.unit canvas{position:absolute;left:12.13%;top:7.79%;width:75.74%;height:78.69%}
+.garmin{position:absolute;left:12.13%;top:1.2%;width:75.74%;background:#000;color:#ddd;
+ text-align:center;letter-spacing:6px;font-weight:700;padding:4px 0;border-radius:8px 8px 0 0;font-size:13px}
+.knob{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#2a2a2a;
+ border:3px solid #666;color:#ddd;font-size:9px;display:flex;align-items:center;
+ justify-content:center;text-align:center;aspect-ratio:1}
+.bezelkey{position:absolute;transform:translate(-50%,-50%);width:7.5%;padding:2px 0;font-size:10px;min-width:0}
+.softkey{position:absolute;transform:translate(-50%,-50%);width:5.4%;height:4.6%;
+ background:#2a2a2a;border:1px solid #666;border-radius:6px;color:#999;cursor:pointer;font-size:11px}
+.softkey:active{background:#0af;color:#000}
+.hw-panel{position:relative;background:#343434;border:2px solid #222;border-radius:14px;
+ margin:auto;width:min(900px,97vw)}
+#persp-gmc-panel{aspect-ratio:800/270}
+#persp-gcu-panel{aspect-ratio:748/664;width:min(640px,97vw)}
+.hwkey{position:absolute;transform:translate(-50%,-50%)}
+.hwknob{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#2a2a2a;
+ border:3px solid #666;color:#ddd;font-size:10px;display:flex;align-items:center;
+ justify-content:center;text-align:center;aspect-ratio:1}
+.wheel{position:absolute;background:#222;border:2px solid #666;border-radius:8px;color:#ddd;
+ font-size:10px;display:flex;align-items:center;justify-content:center;text-align:center}
 .key{background:#333;border:1px solid #666;color:#eee;border-radius:6px;padding:8px 4px;
  font-size:11px;min-width:58px;cursor:pointer}
 .key.pressed{background:#0af;color:#000}
 .key.lvl{background:#145;color:#9cf;border-color:#48f;box-shadow:inset 0 0 0 2px #fa0}
-canvas{flex:none;width:min(640px,calc(100vw - 150px));height:auto;background:#000;display:block}
+canvas{background:#000;display:block}
 .panel{max-width:1500px;margin:14px auto;background:#1c1c1c;border:1px solid #444;
  border-radius:12px;padding:12px 16px}
 .panel h2{font-size:16px;margin:2px 0 10px}
@@ -35,19 +54,20 @@ canvas{flex:none;width:min(640px,calc(100vw - 150px));height:auto;background:#00
 #persp-start{position:absolute;inset:0;background:rgba(0,0,0,.72);color:#fff;
  display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;z-index:5}
 .note{color:#fa8;font-size:13px}
-@media (max-width:600px){.knob{width:44px;height:44px;font-size:8px}.key{min-width:44px}
-canvas{width:min(640px,calc(100vw - 110px))}.blank{width:20px}.unit{padding:6px;gap:5px}}
+@media (max-width:600px){.knob,.hwknob{font-size:7px}.key{min-width:40px;font-size:10px}
+.garmin{font-size:10px;letter-spacing:3px}}
 </style></head><body>
 <header>
 <h1>Perspective+ Trainer, Right in the Browser</h1>
 <p>Unofficial clean-room trainer for the Cirrus SR20/SR22/SR22T Perspective+
 (Garmin G1000 NXi). Not affiliated with or endorsed by Garmin or Cirrus.
 Not for navigation. <a href="../">Legacy G1000 trainer</a></p>
-<p class="note">Slice 5: overlay-diff geometry fixes; SVT locked out (synthetic-vision runway punted); close-detail
-redraw to the SVT-off Dec 22, 2026 oracle capture. Rows, EIS values, page
-groups and panel labels verbatim from that capture; click the softkey row
-on either display. Map symbology and SR22 EIS remain explicit
-placeholders — see docs/perspective-plus.md.</p>
+<p class="note">Slice 12: anisotropic full-frame geometry, SR22 manual config
+with ? unknowns, popup/AFCS candidate layouts labelled, original
+bezel/GMC/GCU panels from measured geometry. SVT locked out. Rows,
+EIS values, page groups and panel labels verbatim from the Dec 22,
+2026 oracle capture / Pilot's Guide; click softkeys (label row or
+hardware row) on either display. See docs/perspective-plus.md.</p>
 <div class="row" role="group" aria-label="Airframe">
 <button class="key" data-airframe="SR20">SR20</button>
 <button class="key" data-airframe="SR22">SR22</button>
@@ -60,40 +80,26 @@ placeholders — see docs/perspective-plus.md.</p>
 <div class="row" id="persp-groups" role="group" aria-label="MFD page groups"></div>
 <div class="row" id="persp-pages" role="group" aria-label="MFD pages" style="margin:6px 0 10px"></div>
 <div id="units">
- <section class="unit" aria-label="PFD">
-  <div class="strip blank" aria-hidden="true"></div>
-  <div class="screen"><div class="garmin">GARMIN</div>
-  <canvas id="persp-pfd" width="1280" height="902"></canvas></div>
-  <div class="strip">
-   <div class="knob">COM VOL/SQ</div><div class="knob">COM</div>
-   <div class="knob">BARO</div><div class="knob">RANGE/PAN</div>
-   <button class="key" data-soft="PFD MENU">MENU</button>
-   <button class="key" data-soft="PFD PROC">PROC</button>
-   <button class="key" data-soft="PFD ENT">ENT</button>
-   <button class="key" data-soft="PFD CLR">CLR</button>
-   <button class="key" data-soft="PFD FPL">FPL</button>
-   <button class="key" data-soft="PFD Direct-to">D→</button>
-   <div class="knob">FMS</div>
-  </div>
+ <section class="unit" id="unit-pfd" aria-label="PFD">
+  <div class="garmin">GARMIN</div>
+  <canvas id="persp-pfd" width="1280" height="902"></canvas>
  </section>
- <section class="unit" aria-label="MFD">
-  <div class="strip">
-   <div class="knob">NAV VOL/ID</div><div class="knob">NAV</div>
-  </div>
-  <div class="screen"><div class="garmin">GARMIN</div>
-  <canvas id="persp-mfd" width="1280" height="902"></canvas></div>
-  <div class="strip blank" aria-label="MFD right bezel blank"></div>
+ <section class="unit" id="unit-mfd" aria-label="MFD">
+  <div class="garmin">GARMIN</div>
+  <canvas id="persp-mfd" width="1280" height="902"></canvas>
+  <div aria-label="MFD right bezel blank"></div>
  </section>
 </div>
 <section class="panel"><h2>GMC 707 AFCS controller</h2>
-<div class="row" id="persp-gmc-knobs"></div>
-<div class="row" id="persp-gmc" style="margin-top:8px"></div></section>
+<div class="hw-panel" id="persp-gmc-panel"></div>
+<p class="note">Original panel from geometry (native 800x270; HDG/ALT SEL
+knobs and pitch wheel measured, key rects original layout).
+Annunciation layout candidate — no engaged-mode capture.</p></section>
 <section class="panel"><h2>GCU 479 display controller</h2>
-<div class="row" id="persp-gcu-knobs"></div>
-<div class="row" id="persp-gcu" style="margin-top:8px"></div>
-<div class="row" id="persp-gcu-num" style="margin-top:8px"></div>
-<div class="row" id="persp-gcu-alpha" style="margin-top:8px"></div>
-<p class="note">Labels verbatim from oracle capture; key behaviour not yet modelled.</p>
+<div class="hw-panel" id="persp-gcu-panel"></div>
+<p class="note">Original panel from geometry (native 748x664; wheel zones
+measured, key rects original layout). Labels verbatim from oracle
+capture; most key behaviour not captured/modelled.</p>
 </section>
 </main>
 <footer><p>Original redrawn symbology; labels/layout facts from the Garmin

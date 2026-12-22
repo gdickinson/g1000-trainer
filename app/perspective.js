@@ -153,6 +153,29 @@ const PERSP = {
              "CRS CTR","VOL PUSH SQ/ID"],
   gcuAlpha: "QWERTYUIOPASDFGHJKLZXCVBNM".split("").concat(["BKSP","CLR","SPC",".","ENT"]),
   gcuNumeric: "0123456789".split(""),
+  // Slice 12 geometry. Bezel artwork 1352x976, display rect derived
+  // (164,76,1024,768): symmetric 164px side strips, knob columns
+  // x76 (MFD) / x1276 (PFD). Softkey hardware centres
+  // x=206.7+(i-1)*85.33, y~896 artwork. Per-key rects beyond the
+  // knob/wheel zones below are unknown (original panel layout).
+  bezel: { w: 1352, h: 976, display: [164, 76, 1024, 768],
+    softkeyY: 896, softkeyX0: 206.7, softkeyPitch: 85.33,
+    pfdKnobs: [["COM VOL/SQ",1276,61,43],["COM",1276,211,67],
+               ["BARO",1276,362,50],["RANGE/PAN",1276,557,74],
+               ["FMS",1276,893,67]],
+    mfdKnobs: [["NAV VOL/ID",76,61,43],["NAV",76,211,67]] },
+  gmc: { native: [800, 270], composite: [7, 33, 799, 267],
+    hdgKnob: [106, 97, 72], altKnob: [693, 97, 72],
+    pitchWheel: [480, 65, 64, 140] },
+  gcu: { native: [748, 664], composite: [821, 33, 518, 469],
+    wheels: [[99,102,58],[385,102,53],[674,102,54],[674,253,37]] },
+  // Popup rect: only the Demo POS/VEL exemplar is measured
+  // guest (716,491,302,220); other popups share the anchor as a
+  // CANDIDATE (no capture), height by row count.
+  popupRect: [716, 491, 302, 220], popupRectCandidate: true,
+  // AFCS status box candidate guest rect (top-bar centre, 2nd line);
+  // subdivision/engaged annunciations uncaptured.
+  afcsBox: [256, 30, 512, 29], afcsCandidate: true,
 };
 let perspAirframe = "SR20";
 const S = { // interaction state
@@ -162,8 +185,26 @@ const S = { // interaction state
   layout: "Inset Map", wind: "Off", toggles: { Wire: true }, svtLocked: true,
   mfdGroup: "Map", mfdPage: "Navigation Map", mfdRow: null, // row override
   assist: false, antiIce: "Auto", status: "",
+  // Slice 12 state completeness
+  alertsAck: false, aoa: "Off", detail: "All", dmeInfo: true,
+  altUnits: "IN", baro: "29.92IN", identUntil: 0, lastPressMs: 0,
+  afcs: { ap: false, fd: false, lat: null, vert: null, armed: null },
 };
-function pfdRowLabels() { return PERSP.pfdRows[S.pfdRow]; }
+function pfdRowLabels() {
+  const row = PERSP.pfdRows[S.pfdRow].slice();
+  // Slot 12: Message (inverted) unacknowledged -> Alerts after ack.
+  row[11] = S.alertsAck ? "Alerts" : "Message";
+  if (S.pfdRow === "pfdOpt") row[2] = S.aoa; // AOA value cell
+  if (S.pfdRow === "mapHsi") row[2] = S.detail; // Detail value cell
+  return row;
+}
+// Sublevels revert after 45 s inactivity (manual p21).
+function perspExpireSublevel(nowMs) {
+  if (S.pfdRow !== "top" && S.lastPressMs && nowMs - S.lastPressMs > 45000) {
+    S.pfdRow = "top"; S.pfdStack = []; perspRender(); return true;
+  }
+  return false;
+}
 function mfdRowLabels() {
   if (S.mfdRow) return PERSP.mfdRows[S.mfdRow];
   return PERSP.mfdRows[S.mfdPage] || Array(12).fill(B);
@@ -176,12 +217,22 @@ function setStatus(t) {
   }
 }
 function goRow(row) { S.pfdStack.push(S.pfdRow); S.pfdRow = row; }
+function openPopup(name) {
+  S.popup = S.popup === name ? null : name;
+  if (S.popup && name !== "demo" && name !== "setup")
+    setStatus(name + " popup rect is a candidate anchor (716,491,302,220 guest exemplar), not captured.");
+}
 function perspPressPFD(i) {
   const label = pfdRowLabels()[i];
   if (!label) return;
+  S.lastPressMs = Date.now();
   const row = S.pfdRow;
-  if (label === "Back") { S.pfdRow = S.pfdStack.pop() || "top"; }
-  else if (label === "Message" || label === "Alerts") S.popup = "alerts";
+  if (label === "Back") { S.pfdRow = S.pfdStack.pop() || "top";
+    if (S.popup === "xpdr") S.popup = null; }
+  else if (label === "Message" || label === "Alerts") {
+    if (S.popup === "alerts") { S.alertsAck = true; S.popup = null; }
+    else openPopup("alerts");
+  }
   else if (row === "top") {
     if (label === "Engine") {
       if (perspAirframe === "SR22T") goRow("engineT");
@@ -194,38 +245,92 @@ function perspPressPFD(i) {
     else if (label === "PFD Opt") goRow("pfdOpt");
     else if (label === "OBS") setStatus("OBS greyed in capture — no-op.");
     else if (label === "CDI") S.cdi = S.cdi === "GPS" ? "VOR1" : "GPS";
-    else if (label === "DME") S.popup = S.popup === "dme" ? null : "dme";
+    else if (label === "DME") openPopup("dme");
     else if (label === "XPDR") goRow("xpdr");
-    else if (label === "Ident") setStatus("XPDR Ident.");
-    else if (label === "TMR/REF") S.popup = S.popup === "tmr" ? null : "tmr";
-    else if (label === "Nearest") S.popup = S.popup === "nearest" ? null : "nearest";
+    else if (label === "Ident") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
+    else if (label === "TMR/REF") openPopup("tmr");
+    else if (label === "Nearest") openPopup("nearest");
   }
-  else if (row === "mapHsi" && label === "Layout") goRow("layout");
+  else if (row === "mapHsi") {
+    if (label === "Layout") goRow("layout");
+    else if (label === "Detail" || i === 2) {
+      const cyc = ["All", "3", "2", "1"];
+      S.detail = cyc[(cyc.indexOf(S.detail) + 1) % cyc.length];
+    }
+    else if (label === "Lightning") {
+      S.toggles[label] = !S.toggles[label];
+      setStatus("Lightning sublevel (LTNG Off/Datalink/STRMSCP) slots not captured — toggle only.");
+    }
+    else S.toggles[label] = !S.toggles[label];
+  }
   else if (row === "layout") S.layout = label;
   else if (row === "pfdOpt") {
     if (label === "Wind") goRow("wind");
     else if (label === "Sensors") goRow("sensors");
     else if (label === "SVT") goRow("svt");
     else if (label === "ALT Units") goRow("altUnits");
-    else if (label === "Bearing1") S.bearing1 = S.bearing1 === "NAV1" ? "NAV2" : "NAV1";
-    else if (label === "Bearing2") S.bearing2 = S.bearing2 === "NAV2" ? "NAV1" : "NAV2";
+    else if (label === "AOA" || i === 2) {
+      const cyc = ["Off", "Auto", "On"];
+      S.aoa = cyc[(cyc.indexOf(S.aoa) + 1) % cyc.length];
+      if (S.aoa !== "Off") setStatus("AOA indicator rect/scale not captured — state only.");
+    }
+    else if (label === "DME") S.dmeInfo = !S.dmeInfo;
+    else if (label === "Bearing1") { S.bearing1 = S.bearing1 === "NAV1" ? "NAV2" : "NAV1";
+      setStatus("Bearing cycle NAV1/NAV2 per oracle; GPS/Off manual-only, not captured."); }
+    else if (label === "Bearing2") { S.bearing2 = S.bearing2 === "NAV2" ? "NAV1" : "NAV2";
+      setStatus("Bearing cycle NAV1/NAV2 per oracle; GPS/Off manual-only, not captured."); }
+    else if (label === "STD Baro") { S.baro = "29.92IN"; setStatus("STD Baro 29.92 / 1013."); }
     else S.toggles[label] = !S.toggles[label];
   }
   else if (row === "wind") S.wind = label;
+  else if (row === "sensors")
+    setStatus(label + " subrow (ADC1/2, AHRS1/2 slots) not captured — not invented.");
+  else if (row === "altUnits") {
+    S.altUnits = label;
+    if (label === "Meters") setStatus("Metric overlay form not captured — unit state only.");
+  }
   else if (row === "xpdr") {
-    if (label === "Code") { S.codeEntry = ""; goRow("xpdrCode"); }
-    else if (label === "VFR") S.xpdrCode = "1200";
-    else if (label === "Ident") setStatus("XPDR Ident.");
+    if (label === "Code") { S.codeEntry = ""; S.popup = "xpdr"; goRow("xpdrCode"); }
+    else if (label === "VFR") setStatus("VFR code value unknown in sources — not assumed (legacy 1200 not used).");
+    else if (label === "Ident") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
     else S.xpdrMode = label === "Standby" ? "STBY" : label.toUpperCase();
   }
   else if (row === "xpdrCode") {
     if (/^[0-7]$/.test(label) && S.codeEntry.length < 4) S.codeEntry += label;
     else if (label === "BKSP") S.codeEntry = S.codeEntry.slice(0, -1);
-    else if (label === "Ident") setStatus("XPDR Ident.");
-    if (S.codeEntry.length === 4) { S.xpdrCode = S.codeEntry; S.pfdRow = S.pfdStack.pop() || "top"; }
+    else if (label === "Ident") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
+    if (S.codeEntry.length === 4) { S.xpdrCode = S.codeEntry; S.popup = null;
+      S.pfdRow = S.pfdStack.pop() || "top"; }
   }
   else if (row === "svt") setStatus("SVT locked out for now — Terrain/Pathways/HDG LBL/APT Sign unavailable (Wire stays on).");
   else S.toggles[row + ":" + label] = !S.toggles[row + ":" + label];
+  perspRender();
+}
+// GMC 707 AFCS keys. Annunciation layout is a CANDIDATE (manual
+// Fig 7-2: lateral left, AP centre, vertical right, armed white /
+// active green); no engaged-mode capture exists.
+function perspPressGMC(k) {
+  const a = S.afcs;
+  if (k === "AP") a.ap = !a.ap;
+  else if (k === "FD") a.fd = !a.fd;
+  else if (k === "LVL") { a.lat = a.lat === "LVL" ? null : "LVL";
+    a.vert = a.vert === "LVL" ? null : "LVL"; a.ap = true; }
+  else if (["HDG", "NAV", "APR"].includes(k)) a.lat = a.lat === k ? null : k;
+  else if (["ALT", "VS", "FLC", "VNV"].includes(k)) a.vert = a.vert === k ? null : k;
+  else { setStatus("GMC " + k + " — behaviour not modelled."); perspRender(); return; }
+  setStatus("AFCS " + k + " — annunciation layout candidate, no engaged capture.");
+  perspRender();
+}
+function perspPressGCU(k) {
+  if (k === "HOME") perspSetMFD("Map", "Navigation Map");
+  else if (k === "MENU") perspBezelKey("PFD MENU");
+  else if (k === "FPL") perspBezelKey("PFD FPL");
+  else if (k === "CLR") perspBezelKey("PFD CLR");
+  else if (k === "XPDR") { S.pfdRow = "top"; S.pfdStack = []; goRow("xpdr"); }
+  else if (k === "IDENT") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
+  else if (k === "EMERG") setStatus("EMERG code value unknown in sources — not assumed.");
+  else if (/^[0-7]$/.test(k) && S.pfdRow === "xpdrCode") perspPressPFD(Number(k));
+  else setStatus("GCU " + k + " — label verbatim; behaviour not captured/modelled.");
   perspRender();
 }
 function perspSetMFD(group, page) {
@@ -437,15 +542,21 @@ function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
   }
 }
 function popupBox(c, title, lines) {
-  // Oracle popups sit lower-right, black, cyan title (MENU/Demo captures).
-  const x = X(0.545), y = Y(0.565), w = X(0.445), h = Math.max(Y(0.335), 64 + lines.length * 38);
+  // Lower-right popup, black, cyan title. Rect = measured Demo
+  // POS/VEL exemplar guest (716,491,302,220); shared anchor for
+  // TMR/REF/XPDR/DME/Nearest/Alerts is a candidate (uncaptured),
+  // height grows by row count beyond the exemplar.
+  const [gx, gy, gw, gh] = PERSP.popupRect;
+  const x = gX(gx), w = gw * 1.25, lh = 38;
+  const h = Math.max(gh * RY, 64 + lines.length * lh);
+  const y = gY(gy + gh) - h;
   prect(c, x, y, w, h, "#000", "#888");
   ptxt(c, title, x + w / 2, y + 26, 25, CYAN, "center");
   lines.forEach((s, i) => {
     const parts = s.split("|");
-    if (parts.length === 2) { ptxt(c, parts[0], x + 18, y + 68 + i * 38, 24, "#ddd");
-      ptxt(c, parts[1], x + 190, y + 68 + i * 38, 24, CYAN); }
-    else ptxt(c, s, x + 18, y + 68 + i * 38, 24, "#ddd");
+    if (parts.length === 2) { ptxt(c, parts[0], x + 18, y + 68 + i * lh, 24, "#ddd");
+      ptxt(c, parts[1], x + 190, y + 68 + i * lh, 24, CYAN); }
+    else ptxt(c, s, x + 18, y + 68 + i * lh, 24, "#ddd");
   });
 }
 function topBarPFD(c, af) {
@@ -454,9 +565,15 @@ function topBarPFD(c, af) {
   prect(c, 0, 0, X(0.243), h - 2, "#0d0a06", "#444");
   ptxt(c, af.eis && af.eis.pwr !== null ? af.eis.pwr + "% Power" : "?% Power", X(0.124), h / 2, 30, af.eis && af.eis.pwr !== null ? "#fff" : "#fa8", "center");
   prect(c, X(0.254), 0, X(0.492), h - 2, "#070714", "#444");
-  // AFCS annunciation cells (blank at capture) + DIS/ETE right
+  // AFCS annunciation cells (blank at capture; engaged layout is a
+  // candidate: lateral left, AP/FD centre, vertical right, active
+  // green / armed white, manual Fig 7-2) + DIS/ETE right.
   [0.30, 0.40, 0.50].forEach(f => pline(c, [[X(f), h * 0.52], [X(f), h - 3]], "#333", 2));
   pline(c, [[X(0.248), h * 0.52], [X(0.575), h * 0.52]], "#333", 2);
+  const a = S.afcs, ay = h * 0.76;
+  if (a.lat) ptxt(c, a.lat, X(0.275), ay, 22, GRN, "center");
+  if (a.ap || a.fd) ptxt(c, a.ap ? "AP" : "FD", X(0.45), ay, 22, GRN, "center");
+  if (a.vert) ptxt(c, a.vert, X(0.54), ay, 22, GRN, "center");
   ptxt(c, "DIS", X(0.529), h * 0.28, 20, "#ccc");
   ptxt(c, "___NM", X(0.566), h * 0.28, 20, MAG);
   ptxt(c, "ETE", X(0.649), h * 0.28, 20, "#ccc");
@@ -586,7 +703,7 @@ function drawPFDInner(c) {
   ptxt(c, "FEET", X(0.748), Y(0.583), 20, CYAN, "center");
   ptxt(c, "29.92IN", X(0.742), Y(0.610), 27, CYAN, "center");
   // Inset map + GS/TAS + wind + DME (measured rects)
-  if (S.layout !== "Map Off") {
+  if (S.layout === "Inset Map" || S.layout === "Inset Trfc") {
     const ix = 0, iw = X(g.inset.x[1]), iy = Y(g.inset.y[0]), ih = Y(g.inset.y[1] - g.inset.y[0]);
     prect(c, ix + 79, iy - 59, 107, 31, "#000");
     prect(c, ix + 194, iy - 59, 107, 31, "#000");
@@ -649,11 +766,11 @@ function drawPFDInner(c) {
     ptxt(c, "TA OFF SCALE", ix + 79, iy + ih - 14, 19, YEL, "center");
     prect(c, ix + 195, iy + ih - 26, 100, 24, "#000");
     ptxt(c, "UNRES ◆", ix + 245, iy + ih - 14, 18, "#fff", "center");
-    prect(c, iw + 3, Y(0.752), 92, Y(0.102), "rgba(0,0,0,.88)");
+    if (S.dmeInfo) { prect(c, iw + 3, Y(0.752), 92, Y(0.102), "rgba(0,0,0,.88)");
     ptxt(c, "DME", iw + 10, Y(0.770), 20, "#fff");
     ptxt(c, S.bearing1, iw + 10, Y(0.796), 23, CYAN);
     ptxt(c, "117.95", iw + 10, Y(0.822), 23, CYAN);
-    ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff");
+    ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff"); }
   }
   // HSI: centre guest (460,582), ring/label radius 146 guest px,
   // long-tick outer ~160.3 guest px (decoded canvas table, PNG-
@@ -666,8 +783,20 @@ function drawPFDInner(c) {
   const r = rOutX;
   // Disc/ring is the 146 guest radius; long ticks extend beyond it
   // to 160.3 (horizontal tick extent), ring vertical extent 146.
-  c.fillStyle = g.hsiDisc; c.beginPath();
-  c.ellipse(hx, hyy, rLabX, rLabY, 0, 0, 7); c.fill();
+  const hsiMap = S.layout === "HSI Map" || S.layout === "HSI Trfc";
+  c.fillStyle = hsiMap ? (S.layout === "HSI Trfc" ? "#101820" : g.land) : g.hsiDisc;
+  c.beginPath(); c.ellipse(hx, hyy, rLabX, rLabY, 0, 0, 7); c.fill();
+  if (hsiMap) {
+    // 210-degree map inside rose (manual p56); capture adds
+    // GPS | NO DTK | ENR strip, HDG left of heading, TA OFF SCALE.
+    c.strokeStyle = "#2470d8"; c.lineWidth = 3; c.setLineDash([6, 6]);
+    c.beginPath(); c.ellipse(hx, hyy, rLabX * 0.72, rLabY * 0.72, 0, Math.PI * 0.85, Math.PI * 2.15); c.stroke();
+    c.setLineDash([]);
+    prect(c, hx - 150, hyy - rLabY - 58, 300, 30, "#000");
+    ptxt(c, "GPS | NO DTK | ENR", hx, hyy - rLabY - 43, 22, MAG, "center");
+    ptxt(c, "HDG 357°", hx - 150, hyy - rLabY - 1, 22, "#fff", "center");
+    ptxt(c, "TA OFF SCALE", hx, hyy + rLabY - 18, 20, YEL, "center");
+  }
   for (let d = 0; d < 360; d += 5) {
     const a = (d - 355 - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const long = d % 10 === 0;
@@ -720,17 +849,21 @@ function drawPFDInner(c) {
   ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
   ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
   ptxt(c, "XPDR", X(0.732), Y(0.944), 20, "#fff");
-  ptxt(c, `${S.pfdRow === "xpdrCode" ? (S.codeEntry + "____").slice(0, 4) : S.xpdrCode}  ${S.xpdrMode}`,
-       X(0.769), Y(0.944), 24, "#fff");
+  ptxt(c, `${S.pfdRow === "xpdrCode" ? (S.codeEntry + "____").slice(0, 4) : S.xpdrCode}  ${S.xpdrMode}` +
+       (Date.now() < S.identUntil ? "  IDENT" : ""), X(0.769), Y(0.944), 24, "#fff");
   ptxt(c, "FLT", X(0.846), Y(0.910), 18, "#fff"); ptxt(c, "0:35:37", X(0.954), Y(0.910), 22, "#fff", "right");
   ptxt(c, "UTC", X(0.846), Y(0.944), 18, "#fff"); ptxt(c, "19:41:13", X(0.954), Y(0.944), 22, "#fff", "right");
   if (S.engineWindow) drawEIS(c, 0, Y(g.topBarH), X(g.eisW), Y(g.softY - g.topBarH));
-  if (S.popup === "dme") popupBox(c, "DME", ["Mode|NAV1"]);
+  if (S.popup === "dme") popupBox(c, "DME Tuning Mode NAV1",
+    ["Source|NAV1 117.95", "Distance|--.-NM", "Fields|? not captured"]);
+  if (S.popup === "xpdr") popupBox(c, "XPDR Code",
+    ["Code|" + (S.codeEntry + "____").slice(0, 4), "Mode|" + S.xpdrMode,
+     "Entry|0-7 keys, BKSP edits"]);
   if (S.popup === "tmr") popupBox(c, "References", af.v ?
     ["Timer|0:00", `Vx|${af.v.vx}`, `Vy|${af.v.vy}`, `Vglide|${af.v.vglide}`,
-     `Vrotate|${af.v.vrotate}`, "MINS|Off"] :
+     `Vrotate|${af.v.vrotate}`, "MINS|Off", "Position|N 38°49.85' W094°53.49'"] :
     ["Timer|0:00", "Vx|? unknown", "Vy|? unknown", "Vglide|? unknown",
-     "Vrotate|? unknown", "MINS|Off"]);
+     "Vrotate|? unknown", "MINS|Off", "Position|N 38°49.85' W094°53.49'"]);
   if (S.popup === "nearest") popupBox(c, "Nearest Airports", ["KIXD|084°  0.1NM", "KOJC|080°  7.3NM", "K81|183°  17.4NM"]);
   if (S.popup === "alerts") popupBox(c, "Alerts", ["FUEL QTY", "SIMULATOR"]);
   if (S.popup === "setup") popupBox(c, "PFD Setup Menu", ["PFD Display|Auto   41.07%", "MFD Display|Auto   41.07%"]);
@@ -739,7 +872,11 @@ function drawPFDInner(c) {
   if (S.popup === "fpl") popupBox(c, "Flight Plan", ["Active Flight Plan", "KIXD / ------"]);
   softRow(c, pfdRowLabels(), (i, s) =>
     (s === "TFC Map" && S.tfcInset) || (s === "Engine" && S.engineWindow) ||
-    (S.pfdRow === "layout" && s === S.layout) || (S.pfdRow === "wind" && s === S.wind));
+    (S.pfdRow === "layout" && s === S.layout) || (S.pfdRow === "wind" && s === S.wind) ||
+    (S.pfdRow === "mapHsi" && !!S.toggles[s]) ||
+    (S.pfdRow === "pfdOpt" && ((s === "DME" && S.dmeInfo) || (i === 2 && S.aoa !== "Off"))) ||
+    (S.pfdRow === "altUnits" && s === S.altUnits) ||
+    (S.pfdRow === "xpdr" && ((s === "Standby" && S.xpdrMode === "STBY") || s === S.xpdrMode)));
 }
 // EIS strip, measured layout: %Pwr arc, RPM/Man, fuel L/R + FFlow bars,
 // GAL Used, Oil F/PSI bars, Batt/Ess (or TIT/Alt/TKS/O2), CHT/EGT bars.
@@ -1478,25 +1615,88 @@ if (typeof document !== "undefined") {
       gt.appendChild(b);
     });
     buildPages();
-    // GMC/GCU panels from verbatim label inventories
-    const fill = (id, labels, prefix) => {
-      const el = document.getElementById(id); if (!el) return;
-      labels.forEach(s => {
-        const b = document.createElement("button");
-        b.className = "key" + (s === "LVL" ? " lvl" : ""); b.textContent = s;
-        b.addEventListener("click", () => {
-          b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 220);
-          setStatus(prefix + " " + s + " — label verbatim; behaviour not yet modelled.");
-        });
-        el.appendChild(b);
+    // Original bezel/GMC/GCU panels positioned from PERSP geometry
+    // (bezel 1352x976 display 164,76,1024,768; GMC 800x270; GCU
+    // 748x664). Knob/wheel zones measured; key rects original.
+    const pct = (v, total) => (100 * v / total) + "%";
+    const mkBtn = (parent, cls, label, x, y, wPct, onClick, title) => {
+      const b = document.createElement("button");
+      b.className = cls; b.textContent = label; if (title) b.title = title;
+      b.style.left = x; b.style.top = y; if (wPct) b.style.width = wPct;
+      b.addEventListener("click", () => {
+        b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 220);
+        onClick();
       });
+      parent.appendChild(b); return b;
     };
-    fill("persp-gmc", PERSP.gmcKeys, "GMC");
-    fill("persp-gmc-knobs", PERSP.gmcKnobs, "GMC");
-    fill("persp-gcu", PERSP.gcuKeys, "GCU");
-    fill("persp-gcu-knobs", PERSP.gcuKnobs, "GCU");
-    fill("persp-gcu-num", PERSP.gcuNumeric, "GCU");
-    fill("persp-gcu-alpha", PERSP.gcuAlpha, "GCU");
+    const buildUnit = (id, knobs, keys, press) => {
+      const unit = document.getElementById(id); if (!unit) return;
+      knobs.forEach(([label, x, y, r]) => {
+        const k = document.createElement("div");
+        k.className = "knob"; k.textContent = label;
+        k.style.left = pct(x, PERSP.bezel.w); k.style.top = pct(y, PERSP.bezel.h);
+        k.style.width = pct(2 * r, PERSP.bezel.w);
+        unit.appendChild(k);
+      });
+      keys.forEach(([label, soft, y]) =>
+        mkBtn(unit, "key bezelkey", label, pct(1276, PERSP.bezel.w),
+              pct(y, PERSP.bezel.h), null, () => perspBezelKey(soft)));
+      for (let i = 0; i < 12; i++)
+        mkBtn(unit, "softkey", "▲",
+          pct(PERSP.bezel.softkeyX0 + i * PERSP.bezel.softkeyPitch, PERSP.bezel.w),
+          pct(PERSP.bezel.softkeyY, PERSP.bezel.h), null, () => press(i),
+          "Softkey " + (i + 1));
+    };
+    buildUnit("unit-pfd", PERSP.bezel.pfdKnobs,
+      [["D→","PFD Direct-to",640],["MENU","PFD MENU",676],["FPL","PFD FPL",712],
+       ["PROC","PFD PROC",748],["CLR","PFD CLR",784],["ENT","PFD ENT",820]],
+      perspPressPFD);
+    buildUnit("unit-mfd", PERSP.bezel.mfdKnobs, [], perspPressMFD);
+    const gmcPanel = document.getElementById("persp-gmc-panel");
+    if (gmcPanel) {
+      const [gw, gh] = PERSP.gmc.native;
+      [["HDG PUSH SYNC", ...PERSP.gmc.hdgKnob], ["ALT SEL PUSH SYNC", ...PERSP.gmc.altKnob]]
+        .forEach(([label, x, y, r]) => {
+          const k = document.createElement("div");
+          k.className = "hwknob"; k.textContent = label;
+          k.style.left = pct(x, gw); k.style.top = pct(y, gh);
+          k.style.width = pct(2 * r, gw); gmcPanel.appendChild(k);
+        });
+      const [wx, wy, ww, wh] = PERSP.gmc.pitchWheel;
+      const wheel = document.createElement("div");
+      wheel.className = "wheel"; wheel.textContent = "DN / UP";
+      wheel.style.left = pct(wx, gw); wheel.style.top = pct(wy, gh);
+      wheel.style.width = pct(ww, gw); wheel.style.height = pct(wh, gh);
+      gmcPanel.appendChild(wheel);
+      [["APR",215,55],["HDG",285,55],["NAV",355,55],["AP",215,140],
+       ["FD",285,140],["LVL",355,140],["FLC",215,225],["VNV",285,225],
+       ["VS",355,225],["ALT",620,225]].forEach(([label, x, y]) =>
+        mkBtn(gmcPanel, "key hwkey" + (label === "LVL" ? " lvl" : ""), label,
+              pct(x, gw), pct(y, gh), pct(62, gw), () => perspPressGMC(label)));
+    }
+    const gcuPanel = document.getElementById("persp-gcu-panel");
+    if (gcuPanel) {
+      const [gw, gh] = PERSP.gcu.native;
+      const wheelLabels = ["RANGE PUSH PAN", "FMS PUSH CRSR",
+                           "COM/NAV/CRS/XPDR PUSH 1/2", "VOL PUSH SQ/ID"];
+      PERSP.gcu.wheels.forEach(([x, y, r], i) => {
+        const k = document.createElement("div");
+        k.className = "hwknob"; k.textContent = wheelLabels[i];
+        k.style.left = pct(x, gw); k.style.top = pct(y, gh);
+        k.style.width = pct(2 * r, gw); gcuPanel.appendChild(k);
+      });
+      const row = (labels, y, x0, dx, w) => labels.forEach((label, i) =>
+        mkBtn(gcuPanel, "key hwkey", label, pct(x0 + i * dx, gw), pct(y, gh),
+              pct(w, gw), () => perspPressGCU(label)));
+      row(["COM", "CRS", "NAV", "XPDR"], 205, 150, 110, 92);
+      row(["Direct-to", "MENU", "FPL", "PROC", "CLR", "ENT", "HOME"], 300, 70, 92, 84);
+      row(["EMERG", "IDENT", "VFR", "CRS CTR"], 355, 130, 130, 110);
+      row(PERSP.gcuNumeric, 425, 70, 68, 58);
+      row("QWERTYUIOP".split(""), 495, 60, 68, 58);
+      row("ASDFGHJKL".split(""), 560, 95, 68, 58);
+      row(["Z","X","C","V","B","N","M","BKSP","SPC","."], 625, 60, 68, 58);
+    }
+    setInterval(() => perspExpireSublevel(Date.now()), 1000);
     const pfd = document.getElementById("persp-pfd"), mfd = document.getElementById("persp-mfd");
     if (pfd) pfd.addEventListener("click", ev => {
       const i = canvasSoftIndex(pfd, ev); if (i >= 0) perspPressPFD(i);
@@ -1523,6 +1723,7 @@ if (typeof document !== "undefined") {
 }
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
-  perspBezelKey, pfdRowLabels, mfdRowLabels, drawPFD, drawMFD,
+  perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
+  pfdRowLabels, mfdRowLabels, drawPFD, drawMFD,
   get airframe() { return perspAirframe; },
 };

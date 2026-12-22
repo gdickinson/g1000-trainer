@@ -266,3 +266,31 @@ Diff vs native crops (SR20 states): PFD 26.10, Nav 22.79, EIS
 (slice 10: 26.10/22.75/29.09/29.71/29.50/25.90/29.18/34.45; small
 strip-compaction cost, EGT row now visible). Blocked on SR22
 oracle capture for V-speeds/demo numerics/Engine row. Local only.
+
+## Slice 12 popups/state + bezel/GCU/GMC panels (Dec 22, 2026)
+State completeness: slot 12 Message (inverted, unacknowledged) ->
+Alerts after ack; 45 s sublevel revert; Back slot 11; green
+underlines for layout/wind/map overlays/DME-info/ALT-units/XPDR
+mode; AOA value cycle Off/Auto/On; Detail cycle All/3/2/1; DME
+info-window toggle; Bearing1/2 NAV1/NAV2 (GPS/Off manual-only,
+flagged); STD Baro; Sensors/Lightning subrows uncaptured (status,
+not invented); VFR/EMERG code values unknown (legacy 1200 not
+assumed); Ident SPI 18 s indication. Popups TMR/REF (Timer,
+Vspeeds, MINS, Position), XPDR Code entry, DME Tuning Mode NAV1,
+Nearest, Alerts share the measured Demo POS/VEL exemplar anchor
+guest (716,491,302,220) as a labelled candidate rect. PFD Opt
+tree complete per oracle row; HSI Map layout (210-degree rose map,
+GPS|NO DTK|ENR strip, TA OFF SCALE) and Map Off/Inset/Trfc forms.
+AFCS: GMC AP/FD/HDG/NAV/APR/ALT/VS/FLC/VNV/LVL state with
+annunciations in the top-bar centre box (lateral left, AP centre,
+vertical right, active green) — layout candidate-labelled, no
+engaged capture. Original bezel panels from geometry: artwork
+1352x976, display rect (164,76,1024,768), knob columns x76/x1276
+with measured radii, 12 hardware softkeys (centres
+206.7+85.33i, y896) clickable; GMC 800x270 (HDG/ALT SEL knobs,
+pitch wheel measured) and GCU 748x664 (wheel zones measured)
+original key layouts, verbatim labels. Diff vs native crops:
+PFD 25.71 (Message inverted), Nav 22.79, EIS 29.09, WPT 29.74,
+W&B 29.53, FPL 25.93, CHKLST 29.21, NRST 34.49. Blocked: popup
+captures, AFCS engaged capture, per-key bezel/GCU/GMC rects.
+Local only, no push/deploy.

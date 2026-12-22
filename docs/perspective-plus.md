@@ -75,7 +75,7 @@ Placeholders in the build are labelled as placeholders on screen.
   LVL. ESP, hypoxia auto-descent, SVT, TAWS-B, ADS-B traffic, XM/FIS-B/
   Connext weather, split-screen charts, checklists, Connext/Bluetooth.
 
-## Unknowns (do not invent) — updated slice 13
+## Unknowns (do not invent) — updated slice 25
 Font face (OFL stack, advance-matched); map symbology is original
 density-matched placeholder, not chart data; SR22 V-speeds, demo
 numerics, Engine softkey row (inferred candidate), gauge bands/
@@ -522,3 +522,46 @@ text. Dynamics invariants in tools/test-perspective.mjs
 stall/recovery, wind vector, coordination, traffic closure,
 map pan/range, fuel integration, scenario outcomes).
 Local only, no push.
+
+## Slice 25 candidate refine / AFCS / popup geometry (Dec 22, 2026)
+Candidate pages refined against the manual inventory without
+inventing values: Aux XM Radio/System Status/System Setup 1+2/
+GPS Status/Utility/Trip Planning/Video/ADS-B/Connext/Databases,
+Map Charts/Traffic/Stormscope/Weather Data Link (XM product row)
+/TAWS-B, WPT Intersection/VOR/NDB/User, NRST pages and FPL
+Standby/Catalog now navigate their manual sublevels (Radio/Info/
+Channel/More/Volume, Setup 1/2, Timer/Trip/Scheduler, Manual/
+WPTs/CUM/REM, Video Setup, Connext Pair, Databases Details,
+CHRT Opt/DP/STAR/APR/NOTAM/Full SCN, ALT Mode/Motion/SURF,
+Strike/Cell, More WX, Inhibit, FREQ auto-tune, catalog
+New/Store/Preview/Activate/Delete) as candidate panels with
+"?" / "----" values. Unproven slice 19/20 demo-looking values
+(XM channels/presets, LRU OK, SV bars, flight ID, video %,
+Tabs fuel quantity, Anti-Ice times) removed. Nav Map Map Opt
+sublevel (Traffic/Inset/TER/AWY/STRMSCP/NEXRAD/METAR/Legend,
+manual labels, candidate slots) drives candidate overlays;
+Airport Info Chart/DP/STAR/APR/WX subpages and FPL View
+Wide/Narrow are candidate panels/layouts. AFCS annunciation
+model from manual Fig 7-2/Tables 7-1..7-5: lateral left / AP
+centre / vertical right, armed white / active green, reference
+beside active (HDG bug, ALT ft, VS fpm, FLC kt), defaults
+ROL/PIT, ALTS auto-armed capture (correcting slice 24 "ALT"
+armed), NAV→GPS/VOR, APR→GPS/LOC with GP/GS armed, VNV
+VPTH+ALTV, armed→active 10 s flash, manual limits PIT
+-15..+20, roll 25, VS -3000..+1500/100, FLC 80-185 (VS wheel
+and FLC capture now clamp to manual ranges). Popup geometry
+from constants: measured Demo POS/VEL exemplar right edge
+1018 / bottom 711 guest kept as candidate anchor, width/height
+derived from content advance widths (popupLayout, pure/tested)
+instead of a fixed box/guessed value column. Font-anchor audit:
+every softkey label fits the 85.33 guest pitch (worst TAS STBY
+75.0 guest px at cap-15 advances); candidate panel lines shrink
+by advance sum to panel inner width. Map remains original
+placeholder symbology (bundled real map data covers the East
+Coast, not the KIXD demo area, so it is not reused here);
+SR22 V-speeds/demo numerics/gauge bands remain "?" — manual
+research confirms they are runtime config, not in the guide.
+Residuals needing oracle captures: all candidate page layouts/
+values/slot positions, AFCS engaged annunciation strings/cells
+(APR/VNV/LVL/ESP/MINSPD/MAXSPD), popup rects/fields, SR22
+everything, bezel touchpoints. Local only, no push/deploy.

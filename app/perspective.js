@@ -143,6 +143,11 @@ const PERSP = {
                            "Cncl VNV","VNV D->","ATK OFS","ACT Leg","Charts","Checklist"],
     "Airport Info": ["Engine",B,"Map Opt","Chart","Info","1","DP","STAR","APR","WX",B,"Checklist"],
     "Nearest Airports": ["Engine",B,"Map Opt",B,"APT","RNWY","FREQ","APR",B,"LD APR","Charts","Checklist"],
+    // Slice 25: Nav Map Map Opt sublevel labels manual Table 1-4
+    // (Traffic/Inset/TER/AWY/STRMSCP/NEXRAD/METAR/Legend); slot
+    // positions are candidate, Back returns to the Nav Map row.
+    "Map Opt": ["Engine",B,"Traffic","Inset","TER","AWY","STRMSCP",
+                "NEXRAD","METAR","Legend","Back","Checklist"],
   },
   // GMC 707 / GCU 479 labels verbatim, oracle capture Dec 22, 2026.
   gmcKeys: ["APR","HDG","NAV","AP","FD","LVL","FLC","VNV","VS","ALT"],
@@ -257,6 +262,19 @@ const PERSP = {
   // AFCS status box candidate guest rect (top-bar centre, 2nd line);
   // subdivision/engaged annunciations uncaptured.
   afcsBox: [256, 30, 512, 29], afcsCandidate: true,
+  // Slice 25 manual-proven AFCS limits (Pilot's Guide Tables
+  // 7-1/7-2/7-3, pp390-397): PIT -15..+20 deg, roll modes 25 deg,
+  // VS -3000..+1500 fpm in 100s, FLC 80-185 kt, armed->active
+  // flash 10 s. Annunciation strings/positions beyond the manual
+  // mode names + Fig 7-2 layout remain candidate (no capture).
+  afcsLimits: { pit: [-15, 20], rollDeg: 25, vs: [-3000, 1500],
+                vsStep: 100, flc: [80, 185], flashMs: 10000 },
+  // Popup anchor constants from the measured Demo POS/VEL
+  // exemplar: right edge 716+302=1018, bottom 491+220=711 guest;
+  // other popups share right/bottom as candidate, width/height
+  // derived from content (popupLayout).
+  popupAnchor: { right: 1018, bottom: 711, minW: 302, minH: 220,
+                 maxW: 470, pad: 18, titleH: 54, rowH: 32 },
 };
 let perspAirframe = "SR20";
 const S = { // interaction state
@@ -269,7 +287,15 @@ const S = { // interaction state
   // Slice 12 state completeness
   alertsAck: false, aoa: "Off", detail: "All", dmeInfo: true,
   altUnits: "IN", baro: "29.92IN", identUntil: 0, lastPressMs: 0,
-  afcs: { ap: false, fd: false, lat: null, vert: null, armed: null },
+  afcs: { ap: false, fd: false, lat: null, vert: null, armed: null,
+          flashUntil: 0 },
+  // Slice 25 candidate-page navigation: selected sublevel per
+  // candidate page, Airport Info subpage, Nav Map Map Opt overlay
+  // toggles (manual labels, candidate positions), FPL view.
+  pageSub: {}, airportSub: "Info", fplView: "Wide",
+  mapOpts: { Traffic: true, Inset: false, TER: false, AWY: false,
+             STRMSCP: false, NEXRAD: false, METAR: false,
+             Legend: false },
 };
 // ---- Slice 18 demo flight dynamics + control coupling ----
 // Slice 24 dynamics depth: plausible trainer demo model (not
@@ -336,14 +362,51 @@ function simAirData(m) {
   return m;
 }
 const stdBank = tas => Math.atan(3 * Math.max(tas, 60) / 1091) / D2R;
-function simAnnunciations() {
+// Slice 25 AFCS annunciation model. Manual-proven (Fig 7-2 p391,
+// Tables 7-1..7-5): lateral left / AP centre / vertical right,
+// armed white, active green, mode reference beside the active
+// annunciation, armed->active flashes 10 s, defaults ROL/PIT,
+// ALTS auto-armed capture, NAV annunciates GPS/VOR/LOC, APR
+// annunciates GPS/VAPP/LOC with GP (SBAS) or GS (ILS) armed,
+// VNV = VPTH + ALTV. Exact strings for APR/VNV/LVL, cell
+// boundaries and ESP/MINSPD/MAXSPD form are candidate (no
+// engaged capture) and labelled as such.
+function afcsAnnunciations(nowMs) {
   const a = S.afcs, m = S.sim, armed = [];
-  if (a.lat === "APR" && Math.abs(angDiff(m.crs, m.hdg)) > 15)
-    armed.push("APR");
-  if (["VS", "FLC", "VNV"].includes(a.vert) &&
-      Math.sign(m.altSel - m.alt) === Math.sign(m.vs) && m.vs !== 0)
-    armed.push("ALT");
-  return { lat: a.lat, vert: a.vert, ap: a.ap, fd: a.fd, armed,
+  const navSrc = S.cdi === "GPS" ? "GPS" : "VOR";
+  let lat = null, vert = null;
+  if (a.lat === "LVL") lat = { text: "LVL", state: "active" };
+  else if (a.lat === "HDG")
+    lat = { text: "HDG", ref: String(Math.round(m.hdgBug)).padStart(3, "0") + "°", state: "active" };
+  else if (a.lat === "NAV") lat = { text: navSrc, state: "active" };
+  else if (a.lat === "APR") {
+    lat = { text: S.cdi === "GPS" ? "GPS" : "LOC", state: "active" };
+    armed.push(S.cdi === "GPS" ? "GP" : "GS");
+  } else if (a.fd || a.ap) lat = { text: "ROL", state: "active" };
+  const towardSel = Math.sign(m.altSel - m.alt) === Math.sign(m.vs) && m.vs !== 0;
+  if (a.vert === "LVL") vert = { text: "LVL", state: "active" };
+  else if (a.vert === "ALT")
+    vert = { text: "ALT", ref: String(m.altSel), state: "active" };
+  else if (a.vert === "VS") {
+    vert = { text: "VS", ref: (m.vsSel > 0 ? "+" : "") + m.vsSel, state: "active" };
+    if (towardSel) armed.push("ALTS");
+  } else if (a.vert === "FLC") {
+    vert = { text: "FLC", ref: String(m.flcIas), state: "active" };
+    if (towardSel) armed.push("ALTS");
+  } else if (a.vert === "VNV") {
+    vert = { text: "VPTH", state: "active" }; armed.push("ALTV");
+  } else if (a.lat === "APR" && armed.length)
+    vert = { text: armed[0], state: "armed" };
+  else if (a.fd || a.ap) vert = { text: "PIT", state: "active" };
+  const now = nowMs === undefined ? Date.now() : nowMs;
+  return { lat, vert, centre: a.ap ? "AP" : a.fd ? "FD" : null,
+           armed, flash: now < (a.flashUntil || 0),
+           candidate: true, limits: PERSP.afcsLimits };
+}
+function simAnnunciations() {
+  const m = S.sim, ann = afcsAnnunciations();
+  return { lat: ann.lat && ann.lat.text, vert: ann.vert && ann.vert.text,
+           ap: S.afcs.ap, fd: S.afcs.fd, armed: ann.armed,
            esp: m.espActive, stall: m.stall, stallWarn: m.stallWarn,
            candidate: true }; // layout/thresholds uncaptured
 }
@@ -476,6 +539,7 @@ function perspSimStep(dt) {
     if (Math.sign(err) === Math.sign(m.vs) && m.vs !== 0 &&
         Math.abs(err) < 60 + Math.abs(m.vs) / 8) {
       a.vert = "ALT";
+      a.flashUntil = Date.now() + PERSP.afcsLimits.flashMs;
       setStatus("AFCS ALT capture (candidate annunciation).");
     }
   }
@@ -719,7 +783,8 @@ function perspKnob(name, dir, opts) {
     }
   }
   else if (name === "VOL") m.vol = clamp(m.vol + dir * 0.05, 0, 1);
-  else if (name === "DN/UP") { m.vsSel = clamp(m.vsSel - dir * 100, -2000, 2000);
+  else if (name === "DN/UP") { m.vsSel = clamp(m.vsSel - dir * PERSP.afcsLimits.vsStep,
+      PERSP.afcsLimits.vs[0], PERSP.afcsLimits.vs[1]);
     S.afcs.vert = "VS"; S.afcs.fd = true; }
   else setStatus(name + " knob — behaviour not modelled.");
   perspRender(); return true;
@@ -899,11 +964,15 @@ function perspPressGMC(k) {
   else if (["ALT", "VS", "FLC", "VNV"].includes(k)) {
     a.vert = a.vert === k ? null : k;
     if (a.vert) { a.fd = true;
-      if (k === "VS") m.vsSel = Math.round(m.vs / 100) * 100;
-      if (k === "FLC") m.flcIas = Math.round(clamp(m.ias, 70, 160));
+      if (k === "VS") m.vsSel = clamp(Math.round(m.vs / 100) * 100,
+        PERSP.afcsLimits.vs[0], PERSP.afcsLimits.vs[1]);
+      if (k === "FLC") m.flcIas = Math.round(clamp(m.ias,
+        PERSP.afcsLimits.flc[0], PERSP.afcsLimits.flc[1]));
     }
   }
   else { setStatus("GMC " + k + " — behaviour not modelled."); perspRender(); return; }
+  if (a.ap || a.fd || a.lat || a.vert)
+    a.flashUntil = Date.now() + PERSP.afcsLimits.flashMs;
   setStatus("AFCS " + k + " — annunciation layout candidate, no engaged capture.");
   perspRender();
 }
@@ -958,28 +1027,50 @@ function perspPressMFD(i) {
     if (label === "W&B") perspSetMFD("Aux", "Weight and Balance");
     else if (label === "Full") { S.fuelInit = af.fuelGal;
       setStatus("Initial usable fuel FULL " + af.fuelGal + " GAL (candidate)."); }
-    else if (label === "Tabs") { S.fuelInit = Math.round(af.fuelGal * 0.72);
-      setStatus("Initial usable fuel TABS " + S.fuelInit + " GAL (candidate value)."); }
+    else if (label === "Tabs") { S.fuelInit = null;
+      setStatus("Initial usable fuel TABS value unknown (?) — not captured, not derived."); }
     else if (label === "Undo") { S.fuelInit = null; setStatus("Initial fuel undo."); }
     else if (label === "Back") S.mfdRow = null;
   } else if (label === "Detail" || (label === "All" && S.mfdPage === "Navigation Map")) {
     const cyc = ["All", "3", "2", "1"];
     S.detail = cyc[(cyc.indexOf(S.detail) + 1) % cyc.length];
     setStatus("Map Detail " + S.detail + " (declutter density).");
+  } else if (S.mfdRow === "Map Opt") {
+    if (label === "Back") S.mfdRow = null;
+    else if (label === "Engine") perspSetMFD("EIS", "Engine");
+    else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
+    else { S.mapOpts[label] = !S.mapOpts[label];
+      setStatus("Map Opt " + label + " " + (S.mapOpts[label] ? "on" : "off") +
+        " — manual label, candidate slot/overlay."); }
+  } else if (label === "Map Opt" && S.mfdPage === "Navigation Map" && !S.mfdRow) {
+    S.mfdRow = "Map Opt";
+    setStatus("Map Opt sublevel — manual labels, candidate slots, not captured.");
   } else if (label === "Engine") perspSetMFD("EIS", "Engine");
   else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
   else if (label === "Charts") perspSetMFD("Map", "IFR/VFR Charts");
   else if (S.mfdPage === "Airport Info" &&
-           ["Chart","Info","1","DP","STAR","APR","WX"].includes(label))
+           ["Chart","Info","1","DP","STAR","APR","WX"].includes(label)) {
+    S.airportSub = label;
     setStatus("Airport " + label + " subpage — candidate, not captured (manual pp173-192).");
+  } else if (S.mfdPage === "Active Flight Plan" && label === "View") {
+    S.fplView = S.fplView === "Wide" ? "Narrow" : "Wide";
+    setStatus("FPL View " + S.fplView + " — manual Wide/Narrow, candidate layout.");
+  }
   else if (S.mfdPage === "Engine" && label === "Anti-Ice") S.mfdRow = "Anti-Ice";
   else if (S.mfdPage === "Engine" && label === "Assist") S.assist = !S.assist;
   else if (S.mfdPage === "Engine" && label === "Fuel-W&B") S.mfdRow = "Initial Usable Fuel";
   else if (PAGE_DEFS[S.mfdPage]) {
-    const key = S.mfdPage + ":" + label;
-    S.pageOpts[key] = !S.pageOpts[key];
-    setStatus(label + " " + (S.pageOpts[key] ? "selected" : "deselected") +
-      " — candidate page (" + PAGE_DEFS[S.mfdPage].src + "), not captured.");
+    const def = PAGE_DEFS[S.mfdPage], key = S.mfdPage + ":" + label;
+    if (label === "Back") { S.pageSub[S.mfdPage] = null; }
+    else if (def.subs && def.subs[label]) {
+      S.pageSub[S.mfdPage] =
+        S.pageSub[S.mfdPage] === label ? null : label;
+      setStatus(label + " sublevel — candidate page (" + def.src + "), not captured.");
+    } else {
+      S.pageOpts[key] = !S.pageOpts[key];
+      setStatus(label + " " + (S.pageOpts[key] ? "selected" : "deselected") +
+        " — candidate page (" + def.src + "), not captured.");
+    }
   }
   else setStatus(label + " — sublevel/behaviour not captured; not invented.");
   perspRender();
@@ -1294,22 +1385,44 @@ function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
     ptxt(c, (curFmt || fmt)(value), x + 63, hy, 30, "#fff", "right");
   }
 }
+// Slice 25 popup geometry from constants: only the Demo POS/VEL
+// exemplar rect guest (716,491,302,220) is measured. Other popups
+// keep its right edge (1018) and bottom (711) as a candidate
+// anchor; width/height are derived from content advance widths
+// (font-anchor audit: label column + value column + padding, so
+// no line overflows) instead of a fixed box with a guessed value
+// column. Pure + exported for tests.
+function popupLayout(title, lines) {
+  const A = PERSP.popupAnchor, cap = 24 * CAP_RATIO / 1.25;
+  let labelW = 0, valueW = 0, singleW = advWidth(title, 25 * CAP_RATIO / 1.25, true);
+  for (const ln of lines) {
+    const parts = String(ln).split("|");
+    if (parts.length === 2) {
+      labelW = Math.max(labelW, advWidth(parts[0], cap, true));
+      valueW = Math.max(valueW, advWidth(parts[1], cap, true));
+    } else singleW = Math.max(singleW, advWidth(ln, cap, true));
+  }
+  const contentW = Math.max(singleW,
+    labelW ? labelW + 14 + valueW : 0);
+  const w = clamp(Math.max(A.minW, contentW + A.pad * 2), A.minW, A.maxW);
+  const h = Math.max(A.minH, A.titleH + lines.length * A.rowH + 14);
+  return { x: A.right - w, y: A.bottom - h, w, h,
+           right: A.right, bottom: A.bottom,
+           labelW, valueX: A.pad + (labelW ? labelW + 14 : 0),
+           overflow: contentW + A.pad * 2 > w, candidate: true };
+}
 function popupBox(c, title, lines) {
-  // Lower-right popup, black, cyan title. Rect = measured Demo
-  // POS/VEL exemplar guest (716,491,302,220); shared anchor for
-  // TMR/REF/XPDR/DME/Nearest/Alerts is a candidate (uncaptured),
-  // height grows by row count beyond the exemplar.
-  const [gx, gy, gw, gh] = PERSP.popupRect;
-  const x = gX(gx), w = gw * 1.25, lh = 38;
-  const h = Math.max(gh * RY, 64 + lines.length * lh);
-  const y = gY(gy + gh) - h;
+  const L = popupLayout(title, lines);
+  const x = gX(L.x), y = gY(L.y), w = L.w * 1.25, h = L.h * RY;
+  const lh = PERSP.popupAnchor.rowH * RY;
   prect(c, x, y, w, h, "#000", "#888");
   ptxt(c, title, x + w / 2, y + 26, 25, CYAN, "center");
-  lines.forEach((s, i) => {
-    const parts = s.split("|");
-    if (parts.length === 2) { ptxt(c, parts[0], x + 18, y + 68 + i * lh, 24, "#ddd");
-      ptxt(c, parts[1], x + 190, y + 68 + i * lh, 24, CYAN); }
-    else ptxt(c, s, x + 18, y + 68 + i * lh, 24, "#ddd");
+  lines.forEach((ln, i) => {
+    const parts = String(ln).split("|"), yy = y + 68 + i * lh;
+    if (parts.length === 2) {
+      ptxt(c, parts[0], x + PERSP.popupAnchor.pad * 1.25, yy, 24, "#ddd");
+      ptxt(c, parts[1], x + L.valueX * 1.25, yy, 24, CYAN);
+    } else ptxt(c, ln, x + PERSP.popupAnchor.pad * 1.25, yy, 24, "#ddd");
   });
 }
 function topBarPFD(c, af) {
@@ -1324,13 +1437,24 @@ function topBarPFD(c, af) {
   // green / armed white, manual Fig 7-2) + DIS/ETE right.
   [0.30, 0.40, 0.50].forEach(f => pline(c, [[X(f), h * 0.52], [X(f), h - 3]], "#333", 2));
   pline(c, [[X(0.248), h * 0.52], [X(0.575), h * 0.52]], "#333", 2);
-  const a = S.afcs, ay = h * 0.76;
-  if (a.lat) ptxt(c, a.lat, X(0.275), ay, 22, GRN, "center");
-  if (a.ap || a.fd) ptxt(c, a.ap ? "AP" : "FD", X(0.45), ay, 22, GRN, "center");
-  if (a.vert) ptxt(c, a.vert, X(0.54), ay, 22, GRN, "center");
+  const ay = h * 0.76, annM = afcsAnnunciations();
+  // Armed white / active green (manual Fig 7-2); armed->active
+  // flash 10 s shown as a blink while the demo runs.
+  const blinkOff = annM.flash && S.sim.running &&
+    Math.floor(Date.now() / 500) % 2 === 1;
+  const cell = (ann, fx) => {
+    if (!ann || blinkOff) return;
+    ptxt(c, ann.text + (ann.ref ? " " + ann.ref : ""), X(fx), ay, 21,
+         ann.state === "armed" ? "#fff" : GRN, "center");
+  };
+  cell(annM.lat, 0.30);
+  if (annM.centre && !blinkOff) ptxt(c, annM.centre, X(0.45), ay, 22, GRN, "center");
+  cell(annM.vert, 0.545);
+  const armedOnly = annM.armed.filter(t =>
+    !annM.vert || t !== annM.vert.text);
+  if (armedOnly.length)
+    ptxt(c, armedOnly.join(" "), X(0.375), ay, 17, "#fff", "center");
   const ann = simAnnunciations();
-  if (ann.armed.length)
-    ptxt(c, ann.armed.join(" "), X(0.36), ay, 17, "#fff", "center");
   // ESP/STALL annunciations: candidate layout/thresholds.
   if (S.sim.running && (ann.esp || ann.stall || ann.stallWarn)) {
     const lab = ann.stall ? "STALL" : ann.stallWarn ? "STALL?" : "ESP";
@@ -2259,7 +2383,7 @@ function drawNavMap(c) {
     pline(c, [[470, 400], [ex, ey]], MAG, 3);
     mtxt(c, S.sim.dto, ex + 4, ey - 4, 15, MAG);
   }
-  S.sim.traffic.forEach(t => {
+  if (S.mapOpts.Traffic) S.sim.traffic.forEach(t => {
     const tx = 470 + t.dx * msc + panX, ty = 400 - t.dy * msc + panY;
     if (tx < 130 || tx > 832 || ty < 52 || ty > 560) return;
     c.save(); c.translate(tx, ty); c.rotate(t.dh * Math.PI / 180);
@@ -2278,6 +2402,24 @@ function drawNavMap(c) {
   prect(c, kx - 28, ky - 11, 56, 22, "#fff", "#333");
   mtxt(c, "KIXD", kx, ky, 17, "#000", "center");
   mtxt(c, "⚡", 822, 552, 18, "#fff", "center");
+  // Slice 25 Map Opt overlays (manual labels, candidate styling;
+  // placeholder symbology, not chart/weather data).
+  if (S.mapOpts.TER) { c.fillStyle = "rgba(200,60,30,.22)";
+    c.beginPath(); c.ellipse(620, 210, 150, 80, 0.3, 0, 7); c.fill();
+    mtxt(c, "REL TER (candidate)", 620, 140, 13, "#fff", "center"); }
+  if (S.mapOpts.NEXRAD) { c.fillStyle = "rgba(30,160,60,.40)";
+    c.beginPath(); c.ellipse(560, 260, 160, 75, 0.4, 0, 7); c.fill();
+    mtxt(c, "NEXRAD (candidate)", 560, 190, 13, "#fff", "center"); }
+  if (S.mapOpts.AWY) { pline(c, [[180, 520], [470, 400], [760, 180]], "#2470d8", 2.5);
+    mtxt(c, "AWY (candidate)", 640, 260, 13, "#2470d8", "center"); }
+  if (S.mapOpts.STRMSCP) { mtxt(c, "✦ ✦ STRMSCP (candidate)", 300, 150, 14, "#0ff", "center"); }
+  if (S.mapOpts.METAR) { mtxt(c, "KIXD METAR ?", 700, 470, 14, "#fff", "center");
+    mtxt(c, "KOJC METAR ?", 300, 470, 14, "#fff", "center"); }
+  if (S.mapOpts.Inset) { prect(c, 610, 400, 220, 150, "#111", "#666");
+    mtxt(c, "INSET (candidate)", 720, 420, 13, CYAN, "center"); }
+  if (S.mapOpts.Legend) { prect(c, 140, 400, 210, 150, "#000", "#666");
+    ["Legend (candidate)", "Airport ◆", "Fix △", "Obstacle ✦", "Airspace —"]
+      .forEach((t, i) => mtxt(c, t, 154, 424 + i * 26, 14, "#ddd")); }
 }
 function drawWPT(c) {
   prect(c, 122, 43, 490, 526, "#738421");
@@ -2333,6 +2475,26 @@ function drawWPT(c) {
      if (cy2) mtxt(c, "ⓘ", 742, y, 14, "#fff", "center");
      prect(c, 752, y - 11, 70, 22, "#111", "#666");
      mtxt(c, f, 787, y, 15, "#fff", "center"); });
+}
+function drawAirportSub(c) {
+  // Slice 25 Airport Info subpages Chart/DP/STAR/APR/WX: manual
+  // labels (pp173-192), candidate panel over the right columns,
+  // values "?" until captured. Info/1 is the captured default.
+  if (["Info", "1"].includes(S.airportSub)) return;
+  const lines = {
+    Chart: ["Airport Diagram|?", "Chart Type|?", "Split Screen|?"],
+    DP: ["Departure Procedures|?", "Transition|?"],
+    STAR: ["Arrival Procedures|?", "Transition|?"],
+    APR: ["Approach Procedures|?", "Minimums|?"],
+    WX: ["METAR|?", "TAF|?", "Winds|?"],
+  }[S.airportSub] || ["Subpage|?"];
+  nPanel(c, 613, 62, 833, 562, "Airport " + S.airportSub + " (candidate)");
+  lines.forEach((ln, i) => {
+    const [a, b] = ln.split("|"), y = 100 + i * 30;
+    mtxt(c, a, 627, y, 16, "#ddd");
+    if (b) mtxt(c, b, 819, y, 16, CYAN, "right");
+  });
+  mtxt(c, "values ? — not captured", 723, 540, 13, "#fa8", "center");
 }
 function drawAuxWB(c) {
   prect(c, 122, 43, 718, 526, "#1f1f1f");
@@ -2407,7 +2569,8 @@ function drawFPL(c) {
   ownship(c, 302, 400, 19);
   prect(c, 314, 368, 56, 22, "#fff", "#333");
   mtxt(c, "KIXD", 342, 379, 17, "#000", "center");
-  nPanel(c, 482, 52, 833, 372, "Active Flight Plan");
+  const fpx = S.fplView === "Narrow" ? 360 : 482;
+  nPanel(c, fpx, 52, 833, 372, "Active Flight Plan" + (S.fplView === "Narrow" ? " (Narrow candidate)" : ""));
   mtxt(c, "KIXD / -------", 540, 76, 18, CYAN);
   ["DTK","DIS","ALT"].forEach((t, i) => mtxt(c, t, 680 + i * 62, 102, 15, "#ccc", "center"));
   pline(c, [[490, 118], [825, 118]], "#555", 1.5);
@@ -2506,103 +2669,177 @@ function drawNRST(c) {
 // Page/field/softkey labels from Pilot's Guide 190-02183-03
 // (manual inventory §§7,10); layout, values and softkey positions
 // are CANDIDATE (uncaptured) and labelled as such on-page.
+// Slice 25 candidate-page refinement: field/softkey/sublevel
+// labels from the manual inventory; every uncaptured VALUE is
+// "?" or "----" (slice 19/20 demo-looking values such as XM
+// channels, LRU OK, SV bars, flight ID and video percentages
+// were unproven and are removed). Sublevels (subs) are manual
+// softkey trees; their layout/positions stay candidate.
 const PAGE_DEFS = {
   "XM Radio": { src: "manual pp478-482", row: ["Engine","","Radio","Info","Channel","More","","Volume","","","","Checklist"],
-    panels: [["SiriusXM Radio", ["Channel|184  Chill", "Artist|—", "Title|—", "Category|Music"]],
-             ["Presets", ["1  184 Chill", "2  150 Comedy", "3  122 CNN", "4  088 NFL"]],
-             ["Signal", ["XM Signal|----", "Subscription|----"]]] },
+    panels: [["SiriusXM Radio", ["Channel|?", "Artist|?", "Title|?", "Category|?"]],
+             ["Presets", ["Preset 1|?", "Preset 2|?", "Preset 3|?", "Preset 4|?"]],
+             ["Signal", ["XM Signal|?", "Subscription|?"]]],
+    subs: { Radio: ["Radio", ["Channel|?", "Category|?", "Presets|?"]],
+            Info: ["XM Information", ["Radio ID|?", "Subscription|?", "Signal|?"]],
+            Channel: ["Channel", ["Channel list|?", "Category|?"]],
+            More: ["More", ["Direct tune|?", "Preset store|?"]],
+            Volume: ["Volume", ["XM Volume|?"]] } },
   "System Status": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
-    panels: [["LRU Status", ["PFD GDU|OK", "MFD GDU|OK", "AHRS 1|OK", "ADC 1|OK", "GPS 1|OK", "GPS 2|OK"]],
-             ["Software", ["PFD|2647.N3 (manual)", "MFD|2647.N3 (manual)"]],
-             ["Electrical", ["Ess Bus|27.0 V", "Main Bus|32.0 V"]]] },
-  "System Setup": { src: "manual pp31-39", row: ["Engine","","Units","CDI","Alerts","Audio","","Defaults","","","","Checklist"],
-    panels: [["Display Units", ["Position|hddd°mm.mm'", "Nav Angle|MAG", "Temperature|°F/°C", "Fuel|GAL"]],
-             ["Settings", ["GPS CDI|0.30 NM", "FD Format|Single Cue", "BARO Alert|On", "Airspace Alert|On"]],
-             ["Crew Profile", ["Active|Default", "Profiles|SD import/export"]]] },
+    panels: [["LRU Status", ["PFD GDU|?", "MFD GDU|?", "AHRS 1|?", "ADC 1|?", "GPS 1|?", "GPS 2|?"]],
+             ["Software", ["Manual baseline|2647.N3+", "Installed|?"]],
+             ["Electrical", ["Ess Bus|?", "Main Bus|?"]]] },
+  "System Setup": { src: "manual pp31-39", row: ["Engine","","Setup 1","Setup 2","Units","CDI","Alerts","Audio","","Defaults","","Checklist"],
+    panels: [["Display Units", ["Position|?", "Nav Angle|?", "Temperature|?", "Fuel|?"]],
+             ["Settings", ["GPS CDI Scale|?", "FD Format|?", "Nearest Criteria|?", "VNV Default FPA|?"]],
+             ["Crew Profile", ["Active Profile|?", "Import/Export|SD (manual)"]]],
+    subs: { "Setup 1": ["System Setup 1", ["Crew Profiles|?", "Date/Time|?", "Display Units|?", "GPS CDI Scale|?", "Data Bar Fields|?"]],
+            "Setup 2": ["System Setup 2", ["FD Format|?", "Alerts|?", "Audio Voice|?", "Charts Setup|?", "ESP/Stability|?", "COM Config|?"]],
+            Units: ["Display Units", ["Position|?", "Nav Angle MAG/TRUE|?", "Temperature|?"]],
+            CDI: ["GPS CDI Scale", ["Scale|?"]],
+            Alerts: ["Alerts Setup", ["BARO Transition|?", "Airspace|?", "Arrival|?"]],
+            Audio: ["Audio", ["Voice|?"]],
+            Defaults: ["Restore Defaults", ["Confirm|? (candidate)"]] } },
   "GPS Status": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
     panels: [["GPS Position", ["Lat|N 38°49.85'", "Lon|W094°53.49'", "Alt|---- FT", "EPU|---- NM"]],
-             ["Satellites", ["SV 12  ▂▄▆█", "SV 25  ▂▄▆", "SV 31  ▂▄", "SV 14  ▂▄▆█", "SV 02  ▂"]],
-             ["Receiver", ["GPS 1|3D Diff", "GPS 2|3D Diff", "WAAS|----"]]] },
+             ["Satellites", ["SV list|?", "Signal bars|?"]],
+             ["Receiver", ["GPS 1|?", "GPS 2|?", "SBAS/WAAS|?"]]] },
   "Utility": { src: "manual p39", row: ["Engine","","Timer","Trip","Scheduler","","","","","","","Checklist"],
-    panels: [["Timers", ["Flight Timer|0:35:37", "Count Up|0:00:00", "Count Down|--:--:--"]],
-             ["Trip Statistics", ["Distance|---- NM", "Avg GS|---- KT", "Fuel Used|7.6 GAL"]],
-             ["Scheduler", ["No events (candidate)"]]] },
+    panels: [["Timers", ["Flight Timer|----", "Count Up|----", "Count Down|----"]],
+             ["Trip Statistics", ["Distance|---- NM", "Avg GS|---- KT", "Fuel Used|---- GAL"]],
+             ["Scheduler", ["Events|?"]]],
+    subs: { Timer: ["Timer", ["Count Up|----", "Count Down|----", "Reset|?"]],
+            Trip: ["Trip Statistics", ["Distance|---- NM", "Avg GS|---- KT", "Fuel Used|---- GAL"]],
+            Scheduler: ["Scheduler", ["Events|?", "Alert|?"]] } },
   "Trip Planning": { src: "manual pp268-271", row: ["Engine","","Manual","WPTs","CUM","REM","","","","","","Checklist"],
-    panels: [["Trip Plan", ["From|KIXD", "To|----", "Distance|---- NM", "ETE|--:--"]],
+    panels: [["Trip Plan", ["From|?", "To|?", "Distance|---- NM", "ETE|--:--"]],
              ["Fuel", ["Fuel On Board|---- GAL", "Fuel Required|---- GAL", "Reserve|---- GAL"]],
-             ["Winds", ["Cruise Alt|4500 FT", "Wind|----° / -- KT"]]] },
+             ["Winds", ["Cruise Alt|---- FT", "Wind|----° / -- KT"]]],
+    subs: { Manual: ["Manual Trip", ["From/To|?", "Distance|---- NM", "Fuel|---- GAL"]],
+            WPTs: ["Waypoint Trip", ["Legs|?", "CUM/REM|?"]],
+            CUM: ["Cumulative", ["Distance|---- NM", "ETE|--:--", "Fuel|---- GAL"]],
+            REM: ["Remaining", ["Distance|---- NM", "ETE|--:--", "Fuel|---- GAL"]] } },
   "Video": { src: "manual pp487-489", row: ["Engine","","Setup","Contrast","Bright","SAT","Reset","Hide Map","","","Back","Checklist"],
-    panels: [["Video Input 1", ["No signal (candidate)", "Contrast|50%", "Brightness|50%"]],
-             ["Video Input 2", ["No signal (candidate)"]]] },
+    panels: [["Video Input 1", ["Signal|?", "Contrast|?", "Brightness|?", "Saturation|?"]],
+             ["Video Input 2", ["Signal|?"]]],
+    subs: { Setup: ["Video Setup", ["Contrast +/-|?", "Bright +/-|?", "SAT +/-|?", "Reset|?", "Hide Map|?"]] } },
   "ADS-B Status": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
-    panels: [["ADS-B In", ["Traffic|OPER", "FIS-B WX|N/A", "Targets|3 (demo)"]],
-             ["ADS-B Out", ["Mode|ALT", "Flight ID|N8568S", "Squawk|1234"]]] },
+    panels: [["ADS-B In", ["Traffic|?", "FIS-B WX|?", "Targets|demo"]],
+             ["ADS-B Out", ["Mode|?", "Flight ID|?", "Squawk|?"]]] },
   "Connext Setup": { src: "manual pp473-475", row: ["Engine","","Pair","FPL Import","WiFi DB","Auto-Con","","","","","","Checklist"],
-    panels: [["Bluetooth", ["Name|Perspective+ (candidate)", "Paired Devices|none"]],
-             ["Flight Stream", ["FPL Import|Enabled", "Database WiFi|Off", "Auto-Connect|On"]]] },
+    panels: [["Bluetooth", ["Device Name|?", "Paired Devices|?"]],
+             ["Flight Stream", ["FPL Import|?", "Database WiFi|?", "Auto-Connect|?"]]],
+    subs: { Pair: ["Pair Device", ["Discoverable|?", "Paired Devices|?", "Remove Device|?"]] } },
   "Databases": { src: "manual appendix pp519-532", row: ["Engine","","Update","Details","Restart","","","","","","","Checklist"],
     panels: [["Active Databases", ["Navigation|----", "Terrain|----", "Obstacles|----", "Charts|----", "SafeTaxi|----"]],
-             ["Standby", ["Navigation|----", "Update via SD (candidate)"]]] },
+             ["Standby", ["Navigation|----", "Update Source|SD (manual)"]]],
+    subs: { Details: ["Database Details", ["Cycle|----", "Effective|----", "Expires|----"]],
+            Update: ["Database Update", ["Source|SD / WiFi (manual)", "Progress|?"]],
+            Restart: ["Restart Required", ["Confirm|? (candidate)"]] } },
 };
+// Slice 20/25 candidate pages: Map/WPT/NRST/FPL (manual §§5-6,10).
+Object.assign(PAGE_DEFS, {
+  "IFR/VFR Charts": { src: "manual pp426-441", row: ["Engine","","CHRT Opt","SYNC","Info","DP","STAR","APR","NOTAM","","Full SCN","Checklist"],
+    panels: [["Chart", ["Chart|?", "ChartView / FliteCharts", "Split-screen candidate"]],
+             ["Chart Options", ["Day/Night|?", "Sync|?"]]],
+    subs: { "CHRT Opt": ["Chart Options", ["Day/Night|?", "Chart Type|?"]],
+            DP: ["Departure Charts", ["DP list|?"]],
+            STAR: ["Arrival Charts", ["STAR list|?"]],
+            APR: ["Approach Charts", ["APR list|?"]],
+            NOTAM: ["NOTAMs", ["NOTAM list|?"]],
+            Info: ["Chart Info", ["Info 1 / Info 2|?"]],
+            "Full SCN": ["Full Screen", ["Split narrow/wide|? (candidate)"]] } },
+  "Traffic Map": { src: "manual pp363-386", row: ["Engine","","TAS STBY","Test","ALT Mode","ADS-B","Motion","SURF","","","","Checklist"],
+    panels: [["Traffic", ["TAS|?", "ADS-B|?", "Targets|demo"]],
+             ["Display", ["ALT Mode|?", "Motion|?", "SURF|?"]]],
+    subs: { "ALT Mode": ["Altitude Mode", ["Display Mode|?"]],
+            Motion: ["Motion Vectors", ["Absolute/Relative|?"]],
+            SURF: ["Surface Mode", ["SURF|?"]],
+            Test: ["Traffic Test", ["Test|? (candidate)"]] } },
+  "Stormscope": { src: "manual §6.2", row: ["Engine","","Clear","Strike","Cell","","","","","","","Checklist"],
+    panels: [["Stormscope", ["Mode|?", "Range|---- NM", "Strikes|demo none"]]],
+    subs: { Strike: ["Strike Mode", ["Mode|Strike (candidate)"]],
+            Cell: ["Cell Mode", ["Mode|Cell (candidate)"]],
+            Clear: ["Clear Strikes", ["Confirm|? (candidate)"]] } },
+  "Weather Data Link": { src: "manual pp286-291", row: ["Engine","NEXRAD","Echo Top","CLD Top","XM LTNG","Cell MOV","SIG/AIR","METAR","Legend","More WX","","Checklist"],
+    panels: [["Weather Products", ["NEXRAD|?", "METAR|?", "SIG/AIR|?", "FIS-B|?"]],
+             ["Source", ["XM / CNXT / FIS-B", "by fit (candidate)"]]],
+    subs: { "More WX": ["More Weather", ["Cyclone|?", "SFC Analysis|?", "FRZ LVL|?", "Winds Aloft|?", "ICNG|?", "TURB|?", "AIREPS/PIREPS|?"]],
+            Legend: ["Weather Legend", ["Product legend|?"]] } },
+  "TAWS-B": { src: "manual pp340-358", row: ["Engine","","Inhibit","","","","","","","","","Checklist"],
+    panels: [["Terrain", ["TAWS-B fit|?", "FLTA|?", "Relative terrain legend", "green/yellow/red bands"]]],
+    subs: { Inhibit: ["Terrain Inhibit", ["Inhibit|? (candidate)"]] } },
+  "Intersection Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Intersection", ["ID|?", "Lat/Lon|----", "Nearest VOR|----"]]] },
+  "VOR Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","LD APR","","Checklist"],
+    panels: [["VOR", ["ID|?", "Freq|----", "Mag Var|----"]]],
+    subs: { FREQ: ["Load Frequency", ["Auto-tune|? (candidate)"]] } },
+  "NDB Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
+    panels: [["NDB", ["ID|?", "Freq|----"]]],
+    subs: { FREQ: ["Load Frequency", ["Auto-tune|? (candidate)"]] } },
+  "User Waypoint": { src: "manual Table 1-5", row: ["Engine","","Map Opt","New","Edit","Delete","","","","","","Checklist"],
+    panels: [["User Waypoints", ["Stored|?", "GCU entry to create"]]],
+    subs: { New: ["New User Waypoint", ["ID|?", "Lat/Lon|----"]],
+            Edit: ["Edit User Waypoint", ["Select|?"]],
+            Delete: ["Delete User Waypoint", ["Confirm|? (candidate)"]] } },
+  "Nearest Intersections": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest Intersections", ["List|?", "BRG/DIS|----"]]] },
+  "Nearest NDB": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
+    panels: [["Nearest NDB", ["List|?", "BRG/DIS|----"]]],
+    subs: { FREQ: ["Load Frequency", ["Auto-tune|? (candidate)"]] } },
+  "Nearest VOR": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","LD APR","","Checklist"],
+    panels: [["Nearest VOR", ["List|?", "BRG/DIS|----"]]],
+    subs: { FREQ: ["Load Frequency", ["Auto-tune|? (candidate)"]] } },
+  "Nearest User WPTS": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest User WPTS", ["Stored|?"]]] },
+  "Nearest Frequencies": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
+    panels: [["Nearest Frequencies", ["KIXD ASOS|135.325", "KIXD TOWER|133.000", "Auto-tune|? (candidate)"]]],
+    subs: { FREQ: ["Load Frequency", ["KIXD TOWER|133.000", "Auto-tune|? (candidate)"]] } },
+  "Nearest Airspaces": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest Airspaces", ["List|?", "BRG/DIS|----"]]] },
+  "Standby Flight Plan": { src: "manual pp198-225", row: ["Engine","","Map Opt","New WPT","View","","","","","ACT Leg","Charts","Checklist"],
+    panels: [["Standby Flight Plan", ["Route|?", "Activate|? (candidate)"]]],
+    subs: { View: ["Flight Plan View", ["Wide/Narrow|?"]] } },
+  "Flight Plan Catalog": { src: "manual pp225-233", row: ["Engine","","New","Store","Preview","Activate","Delete","","","","","Checklist"],
+    panels: [["Stored Flight Plans", ["Catalog|?"]]],
+    subs: { New: ["New Flight Plan", ["Route|?"]],
+            Store: ["Store Flight Plan", ["Name|?"]],
+            Preview: ["Preview Flight Plan", ["Map preview|?"]],
+            Activate: ["Activate Flight Plan", ["Confirm|? (candidate)"]],
+            Delete: ["Delete Flight Plan", ["Confirm|? (candidate)"]] } },
+});
 S.pageOpts = {};
 function drawCandidatePage(c, def) {
   prect(c, 122, 43, 718, 526, "#000");
-  const cols = def.panels.length > 2 ? 2 : 1;
-  def.panels.forEach(([title, lines], i) => {
-    const x0 = 130 + (i % cols) * 356, y0 = 52 + Math.floor(i / cols) * 196;
-    const x1 = cols === 2 ? x0 + 348 : 832, y1 = y0 + 186;
-    nPanel(c, x0, y0, x1, y1, title);
+  const sub = S.pageSub[S.mfdPage];
+  const panels = (sub && def.subs && def.subs[sub])
+    ? [def.subs[sub], ...def.panels] : def.panels;
+  const cols = panels.length > 2 ? 2 : 1;
+  const rows = Math.ceil(panels.length / cols);
+  const areaY = 52, areaH = 478, gap = 10;
+  const ph = (areaH - gap * (rows - 1)) / rows;
+  panels.forEach(([title, lines], i) => {
+    const x0 = 130 + (i % cols) * 356, y0 = areaY + Math.floor(i / cols) * (ph + gap);
+    const x1 = cols === 2 ? x0 + 348 : 832, y1 = y0 + ph;
+    nPanel(c, x0, y0, x1, y1, title + (i === 0 && sub ? " (candidate)" : ""));
     lines.forEach((ln, j) => {
       const [a, b] = ln.split("|");
       const y = y0 + 34 + j * 27;
       if (y > y1 - 12) return;
-      mtxt(c, a, x0 + 14, y, 16, "#ddd");
-      if (b) mtxt(c, b, x1 - 14, y, 16, CYAN, "right");
+      // Font-anchor audit: shrink to fit panel inner width using
+      // advance sums (native px = guest * s), never overflow.
+      const inner = x1 - x0 - 28;
+      const capG = 16 * CAP_RATIO / PERSP.guest.s;
+      const need = (advWidth(a, capG, false) +
+        (b ? advWidth(b, capG, false) + 18 : 0)) * PERSP.guest.s;
+      const size = need > inner ? Math.max(11, 16 * inner / need) : 16;
+      mtxt(c, a, x0 + 14, y, size, "#ddd");
+      if (b) mtxt(c, b, x1 - 14, y, size, CYAN, "right");
     });
   });
-  mtxt(c, "CANDIDATE layout/values — " + def.src + "; not captured",
-       481, 545, 13, "#fa8", "center");
+  mtxt(c, "CANDIDATE layout/values (?) — " + def.src + "; not captured",
+       481, 552, 13, "#fa8", "center");
 }
-// Slice 20 candidate pages: Map/WPT/NRST/FPL (manual §§5-6,10).
-Object.assign(PAGE_DEFS, {
-  "IFR/VFR Charts": { src: "manual pp426-441", row: ["Engine","","CHRT Opt","SYNC","Info","DP","STAR","APR","NOTAM","","Full SCN","Checklist"],
-    panels: [["Chart", ["KIXD Airport Diagram", "ChartView / FliteCharts", "Split-screen candidate"]],
-             ["Chart Options", ["Day/Night|Day", "Sync|Off"]]] },
-  "Traffic Map": { src: "manual pp363-386", row: ["Engine","","TAS STBY","Test","ALT Mode","ADS-B","Motion","SURF","","","","Checklist"],
-    panels: [["Traffic", ["TAS|OPER (candidate)", "ADS-B|On", "Targets|3 (demo)"]],
-             ["Display", ["ALT Mode|Normal", "Motion|Relative", "Range|7.5 NM"]]] },
-  "Stormscope": { src: "manual §6.2", row: ["Engine","","Clear","Strike","Cell","","","","","","","Checklist"],
-    panels: [["Stormscope", ["Mode|Strike (candidate)", "Range|25 NM", "Strikes|none (demo)"]]] },
-  "Weather Data Link": { src: "manual pp286-291", row: ["Engine","","NEXRAD","METAR","Legend","More WX","","","","","","Checklist"],
-    panels: [["Weather Products", ["NEXRAD|----", "METAR|KIXD ----", "SIG/AIR|none", "FIS-B|N/A (capture)"]],
-             ["Source", ["XM / CNXT / FIS-B", "by fit (candidate)"]]] },
-  "TAWS-B": { src: "manual pp340-358", row: ["Engine","","Inhibit","","","","","","","","","Checklist"],
-    panels: [["Terrain", ["TAWS-B|candidate fit", "FLTA|armed", "Relative terrain legend", "green/yellow/red bands"]]] },
-  "Intersection Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
-    panels: [["Intersection", ["ID|DESOT (candidate)", "Lat/Lon|----", "Nearest VOR|----"]]] },
-  "VOR Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","LD APR","","Checklist"],
-    panels: [["VOR", ["ID|----", "Freq|----", "Mag Var|----"]]] },
-  "NDB Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
-    panels: [["NDB", ["ID|----", "Freq|----"]]] },
-  "User Waypoint": { src: "manual Table 1-5", row: ["Engine","","Map Opt","New","Edit","Delete","","","","","","Checklist"],
-    panels: [["User Waypoints", ["None stored (candidate)", "GCU entry to create"]]] },
-  "Nearest Intersections": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
-    panels: [["Nearest Intersections", ["DESOT|---- NM", "AYOBU|---- NM", "candidate list"]]] },
-  "Nearest NDB": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
-    panels: [["Nearest NDB", ["---- | ---- NM"]]] },
-  "Nearest VOR": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","LD APR","","Checklist"],
-    panels: [["Nearest VOR", ["---- | ---- NM"]]] },
-  "Nearest User WPTS": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
-    panels: [["Nearest User WPTS", ["None stored (candidate)"]]] },
-  "Nearest Frequencies": { src: "manual Table 1-5", row: ["Engine","","Map Opt","FREQ","","","","","","","","Checklist"],
-    panels: [["Nearest Frequencies", ["KIXD ASOS|135.325", "KIXD TOWER|133.000", "auto-tune candidate"]]] },
-  "Nearest Airspaces": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
-    panels: [["Nearest Airspaces", ["Kansas City Class B", "candidate list"]]] },
-  "Standby Flight Plan": { src: "manual pp198-225", row: ["Engine","","Map Opt","New WPT","View","","","","","ACT Leg","Charts","Checklist"],
-    panels: [["Standby Flight Plan", ["KIXD / ------", "Activate via candidate softkey"]]] },
-  "Flight Plan Catalog": { src: "manual pp225-233", row: ["Engine","","New","Store","Preview","Activate","Delete","","","","","Checklist"],
-    panels: [["Stored Flight Plans", ["None stored (candidate)"]]] },
-});
 function drawMapPage(c, kind) {
   // Map-family candidate pages over the original map base.
   mapBase(c, 122, 840, [["DESOT",0.36,62],["AYOBU",0.66,66],["OGUCO",0.30,118],
@@ -2674,7 +2911,7 @@ function drawEISSub(c) {
     });
     mtxt(c, "GAL", 300, 392, 14, "#bbb", "center");
     nPanel(c, 580, 60, 824, 420, "Time Remaining");
-    [["Max", "0+25"], ["High", "0+51"], ["Norm", "1+43"]]
+    [["Max", "?"], ["High", "?"], ["Norm", "?"]]
       .forEach(([lab, val], i) => {
         mtxt(c, lab, 600, 110 + i * 44, 18, "#ddd");
         mtxt(c, val, 804, 110 + i * 44, 18, CYAN, "right"); });
@@ -2682,7 +2919,7 @@ function drawEISSub(c) {
     nPanel(c, 140, 60, 700, 420, "Initial Usable Fuel");
     const af = PERSP.airframes[perspAirframe];
     mtxt(c, "Fuel capacity: " + af.fuelGal + " GAL", 160, 110, 20, "#ddd");
-    mtxt(c, "Initial usable: " + (S.fuelInit || "----") + " GAL", 160, 156, 20, CYAN);
+    mtxt(c, "Initial usable: " + (S.fuelInit || "?") + " GAL", 160, 156, 20, CYAN);
     mtxt(c, "Full / Tabs / Undo softkeys (verbatim row);", 160, 210, 16, "#bbb");
     mtxt(c, "values candidate — not captured.", 160, 236, 16, "#bbb");
   }
@@ -2690,7 +2927,7 @@ function drawEISSub(c) {
        481, 545, 13, "#fa8", "center");
 }
 function drawMFD(c) {
-  const title = S.mfdRow || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
+  const title = (S.mfdRow && S.mfdRow !== "Map Opt" ? S.mfdRow : null) || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
                 S.mfdGroup + " – " + (S.mfdPage === "Airport Info" ? "Airport Information" : S.mfdPage));
   const engine = S.mfdPage === "Engine" && !S.mfdRow;
@@ -2705,8 +2942,8 @@ function drawMFD(c) {
   else {
     prect(c, 0, 43, 840, 526, "#000");
     if (S.mfdRow === "Anti-Ice" || S.mfdRow === "Initial Usable Fuel") drawEISSub(c);
-    else if (!S.mfdRow && S.mfdPage === "Navigation Map") drawNavMap(c);
-    else if (!S.mfdRow && S.mfdPage === "Airport Info") drawWPT(c);
+    else if ((!S.mfdRow || S.mfdRow === "Map Opt") && S.mfdPage === "Navigation Map") drawNavMap(c);
+    else if (!S.mfdRow && S.mfdPage === "Airport Info") { drawWPT(c); drawAirportSub(c); }
     else if (!S.mfdRow && S.mfdPage === "Weight and Balance") drawAuxWB(c);
     else if (!S.mfdRow && S.mfdPage === "Active Flight Plan") drawFPL(c);
     else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
@@ -2729,7 +2966,11 @@ function drawMFD(c) {
   topBarMFD(c, title);
   softRowNative(c, mfdRowLabels(), (i, s) =>
     (s === "Assist" && S.assist) || (S.mfdRow === "Anti-Ice" && s === S.antiIce) ||
-    (engine && s === "Engine"));
+    (engine && s === "Engine") ||
+    (S.mfdRow === "Map Opt" && !!S.mapOpts[s]) ||
+    (S.mfdPage === "Airport Info" && s === S.airportSub) ||
+    (!!PAGE_DEFS[S.mfdPage] && S.pageSub[S.mfdPage] === s) ||
+    !!S.pageOpts[S.mfdPage + ":" + s]);
   c.restore();
 }
 
@@ -3287,7 +3528,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
   perspSimStart, perspSimStop, perspSimStep, perspKnob, perspKnobPush,
   perspScenario, perspYokeInput, perspSetThrottle, perspSetTrim,
-  perspSetWind, perspMapPan, simAnnunciations, mapOffsetPx, stdBank,
+  perspSetWind, perspMapPan, simAnnunciations, afcsAnnunciations, popupLayout, mapOffsetPx, stdBank,
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
   perspFontRow, PERSP_ASSETS, gtxt,

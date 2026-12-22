@@ -86,7 +86,7 @@ A(g.land === "#6b8021", "land colour geom (slice7)");
 const js8 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
 A(js8.includes("Slice 8: MFD native-PNG rebuild (840x592"), "slice8 native MFD");
 A(js8.includes("nPanel(c, 613, 62, 833, 243") && js8.includes("nPanel(c, 142, 62, 542, 292") &&
-  js8.includes("nPanel(c, 482, 52, 833, 372") && js8.includes("nPanel(c, 130, 140, 832, 563"),
+  js8.includes("S.fplView === \"Narrow\" ? 360 : 482") && js8.includes("nPanel(c, fpx, 52, 833, 372") && js8.includes("nPanel(c, 130, 140, 832, 563"),
   "MFD panel rects native PNG");
 A(js8.includes('"141.8IN"') && js8.includes('"18.3%"') && PERSP.airframes.SR20.eis.used === 7.6,
   "W&B/GAL Used capture values");
@@ -334,8 +334,8 @@ for (const pg of ["XM Radio","System Status","System Setup","GPS Status",
     "Aux page reachable " + pg);
 }
 P.perspSetMFD("Aux", "XM Radio"); P.perspPressMFD(4);
-A(S.pageOpts["XM Radio:Channel"] === true && /candidate/.test(S.status),
-  "XM Channel candidate softkey toggles, labelled");
+A(S.pageSub["XM Radio"] === "Channel" && /candidate/.test(S.status),
+  "XM Channel candidate sublevel, labelled (slice25)");
 P.perspSetMFD("Map", "Navigation Map");
 // Slice 20 Map/WPT/NRST/FPL candidate pages
 for (const [grp, pg] of [["Map","Traffic Map"],["Map","Stormscope"],
@@ -354,7 +354,7 @@ P.perspSetMFD("Map", "Navigation Map");
 P.perspSetMFD("EIS", "Engine"); P.perspPressMFD(10);
 A(S.mfdRow === "Initial Usable Fuel", "Fuel-W&B subpage");
 P.perspPressMFD(1); A(S.fuelInit === 56, "Full fuel SR20 56 GAL");
-P.perspPressMFD(2); A(S.fuelInit === 40, "Tabs candidate 40 GAL");
+P.perspPressMFD(2); A(S.fuelInit === null && /unknown/.test(S.status), "Tabs value unknown ? (slice25, was invented 40)");
 P.perspPressMFD(10); A(S.fuelInit === null, "Undo clears initial fuel");
 P.perspPressMFD(11); A(S.mfdGroup === "Aux", "W&B key to Aux");
 P.perspSetMFD("EIS", "Engine"); P.perspPressMFD(1);
@@ -470,8 +470,8 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   P.perspScenario("cruise"); P.perspPressGMC("VS");
   S.sim.vsSel = 600; S.sim.altSel = 5000;
   step(5);
-  A(P.simAnnunciations().armed.includes("ALT"),
-    "slice24 ALT armed annunciation during VS climb");
+  A(P.simAnnunciations().armed.includes("ALTS"),
+    "slice24 ALTS armed (manual name, slice25) annunciation during VS climb");
   step(65);
   A(S.afcs.vert === "ALT" && Math.abs(S.sim.alt - 5000) < 160,
     "slice24 VS captures ALT at selected altitude");
@@ -583,5 +583,100 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(html24.includes("#persp-yoke") && html24.includes("slice 24"),
     "slice24 yoke styling + page note");
   P.perspSimStop();
+}
+
+// Slice 25 candidate refine / AFCS / popup geometry / font audit
+{
+  const js25 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  // Unproven candidate values purged to ?/----
+  for (const bad of ["184  Chill", "Flight ID|N8568S", "Kansas City Class B",
+                     "Contrast|50%", "0+25", "SV 12"])
+    A(!JSON.stringify(P.PAGE_DEFS).includes(bad), "slice25 invented candidate value removed: " + bad);
+  A(js25.includes("CANDIDATE layout/values (?)"), "slice25 candidate ? labelling");
+  // AFCS annunciation model (manual Fig 7-2 / Tables 7-1..7-5)
+  P.perspSetAirframe("SR20");
+  S.afcs = { ap: false, fd: false, lat: null, vert: null, flashUntil: 0 };
+  P.perspPressGMC("FD");
+  let ann = P.afcsAnnunciations();
+  A(ann.lat.text === "ROL" && ann.vert.text === "PIT" && ann.centre === "FD" &&
+    ann.candidate === true, "slice25 FD-only ROL/PIT defaults, candidate-labelled");
+  P.perspPressGMC("HDG"); P.perspPressGMC("VS");
+  S.sim.vs = 500; S.sim.alt = 3000; S.sim.altSel = 4500;
+  ann = P.afcsAnnunciations();
+  A(ann.lat.text === "HDG" && ann.lat.ref === "355°" &&
+    ann.vert.text === "VS" && ann.armed.includes("ALTS"),
+    "slice25 HDG ref + VS with ALTS armed");
+  S.cdi = "GPS"; P.perspPressGMC("APR"); P.perspPressGMC("VNV");
+  ann = P.afcsAnnunciations();
+  A(ann.lat.text === "GPS" && ann.vert.text === "VPTH" &&
+    ann.armed.includes("GP") && ann.armed.includes("ALTV"),
+    "slice25 APR GPS+GP armed, VNV VPTH+ALTV");
+  A(PERSP.afcsLimits.vs[0] === -3000 && PERSP.afcsLimits.vs[1] === 1500 &&
+    PERSP.afcsLimits.flc[0] === 80 && PERSP.afcsLimits.flc[1] === 185 &&
+    PERSP.afcsLimits.flashMs === 10000, "slice25 manual AFCS limits/flash");
+  S.sim.vsSel = 0; for (let i = 0; i < 40; i++) P.perspKnob("DN/UP", -1);
+  A(S.sim.vsSel === 1500, "slice25 VS wheel clamps +1500 (manual)");
+  for (let i = 0; i < 80; i++) P.perspKnob("DN/UP", 1);
+  A(S.sim.vsSel === -3000, "slice25 VS wheel clamps -3000 (manual)");
+  S.afcs = { ap: false, fd: false, lat: null, vert: null, flashUntil: 0 };
+  // Popup geometry from exemplar constants
+  const L0 = P.popupLayout("Demo Mode", ["Group|POS/VEL"]);
+  A(L0.right === 1018 && L0.bottom === 711 && L0.w === 302 && L0.h === 220 &&
+    L0.x === 716 && L0.y === 491, "slice25 popup exemplar anchor exact");
+  const L1 = P.popupLayout("Nearest Airports",
+    ["KIXD|084°  0.1NM  TWR 133.000", "GCU FREQ auto-tune candidate"]);
+  A(!L1.overflow && L1.right === 1018 && L1.bottom === 711 && L1.y > 56,
+    "slice25 popup widens from content, no overflow, below top bar");
+  const L2 = P.popupLayout("References", Array(7).fill("Vx|? unknown"));
+  A(L2.h > 220 && L2.bottom === 711 && L2.y > 56,
+    "slice25 popup height by row count from bottom anchor");
+  // Font-anchor audit: every softkey label fits the 85.33 guest pitch
+  const rows25 = [...Object.values(PERSP.pfdRows),
+    ...Object.values(PERSP.mfdRows),
+    ...Object.values(P.PAGE_DEFS).map(d => d.row)];
+  let worst25 = 0, worstLab = "";
+  for (const r of rows25) { A(r.length === 12, "slice25 softkey row 12 cells");
+    for (const lab of r) if (lab) {
+      const w = P.advWidth(lab, 15, true);
+      if (w > worst25) { worst25 = w; worstLab = lab; } } }
+  A(worst25 <= 1024 / 12 - 6,
+    "slice25 softkey labels fit pitch (worst " + worstLab + " " +
+    worst25.toFixed(1) + " guest px)");
+  // Candidate sublevels navigate (Aux/Map/WPT/NRST/FPL)
+  for (const [grp, pg, idx, sub] of [
+      ["Aux", "System Setup", 3, "Setup 2"], ["Aux", "Utility", 4, "Scheduler"],
+      ["Aux", "Trip Planning", 2, "Manual"], ["Aux", "Video", 2, "Setup"],
+      ["Aux", "Connext Setup", 2, "Pair"], ["Aux", "Databases", 3, "Details"],
+      ["Map", "Weather Data Link", 9, "More WX"], ["Map", "Traffic Map", 4, "ALT Mode"],
+      ["Map", "Stormscope", 4, "Cell"], ["Map", "TAWS-B", 2, "Inhibit"],
+      ["WPT", "VOR Info", 3, "FREQ"], ["NRST", "Nearest Frequencies", 3, "FREQ"],
+      ["FPL", "Flight Plan Catalog", 4, "Preview"]]) {
+    P.perspSetMFD(grp, pg); P.perspPressMFD(idx);
+    A(S.pageSub[pg] === sub && /candidate/.test(S.status),
+      "slice25 sublevel " + pg + ">" + sub);
+  }
+  // Nav Map Map Opt sublevel + overlays
+  P.perspSetMFD("Map", "Navigation Map"); P.perspPressMFD(2);
+  A(S.mfdRow === "Map Opt" && P.mfdRowLabels()[2] === "Traffic" &&
+    P.mfdRowLabels()[10] === "Back", "slice25 Map Opt candidate row");
+  P.perspPressMFD(9); A(S.mapOpts.Legend === true, "slice25 Map Opt Legend on");
+  P.perspPressMFD(2); A(S.mapOpts.Traffic === false, "slice25 Map Opt Traffic off");
+  P.perspPressMFD(10); A(S.mfdRow === null, "slice25 Map Opt Back");
+  S.mapOpts.Traffic = true; S.mapOpts.Legend = false;
+  // Airport Info subpages + FPL View
+  P.perspSetMFD("WPT", "Airport Info"); P.perspPressMFD(8);
+  A(S.airportSub === "APR" && /candidate/.test(S.status),
+    "slice25 Airport APR subpage candidate");
+  P.perspPressMFD(4); A(S.airportSub === "Info", "slice25 Airport Info default");
+  P.perspSetMFD("FPL", "Active Flight Plan"); P.perspPressMFD(4);
+  A(S.fplView === "Narrow", "slice25 FPL View Narrow candidate");
+  P.perspPressMFD(4); A(S.fplView === "Wide", "slice25 FPL View Wide");
+  // SR22 unknowns stay ? in candidate pages (no borrowed values)
+  P.perspSetAirframe("SR22");
+  A(PERSP.airframes.SR22.v === null && PERSP.airframes.SR22.eis.ess === null,
+    "slice25 SR22 V/demo still unknown ?");
+  P.perspSetAirframe("SR20"); P.perspSetMFD("Map", "Navigation Map");
+  const html25 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html25.includes("Slice 25"), "slice25 page note");
 }
 console.log("ALL PASS (perspective)");

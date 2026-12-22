@@ -433,3 +433,13 @@ Airspaces, FPL Standby/Catalog candidate pages; Airport Info
 Chart/Info/DP/STAR/APR/WX subkeys candidate-labelled. Labels
 from manual §§5-6,10/Table 1-5; layout/values uncaptured,
 labelled CANDIDATE on-page. Local only, no push.
+
+## Slice 21 EIS subpages + PFD popups (Dec 22, 2026)
+EIS Anti-Ice and Initial Usable Fuel full subpages (verbatim
+rows; Full/Tabs/Undo/W&B actions, Tabs value candidate),
+Assist lean banner on Engine page, PFD popups completed
+(running TMR timer, Nearest frequencies, Setup backlight
+candidate fields, Alerts demo state, Direct-to/PROC/entry
+windows from slice 18). Remaining uncaptured screens and exact
+oracle capture steps are listed in the capture-needed list
+maintained with the research notes. Local only, no push.

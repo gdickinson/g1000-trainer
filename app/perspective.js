@@ -593,8 +593,14 @@ function perspPressMFD(i) {
   if (S.mfdRow === "Anti-Ice") {
     if (label === "Back") S.mfdRow = null; else S.antiIce = label;
   } else if (S.mfdRow === "Initial Usable Fuel") {
+    const af = PERSP.airframes[perspAirframe];
     if (label === "W&B") perspSetMFD("Aux", "Weight and Balance");
-    else setStatus("Initial Usable Fuel: " + label + " (behaviour not captured).");
+    else if (label === "Full") { S.fuelInit = af.fuelGal;
+      setStatus("Initial usable fuel FULL " + af.fuelGal + " GAL (candidate)."); }
+    else if (label === "Tabs") { S.fuelInit = Math.round(af.fuelGal * 0.72);
+      setStatus("Initial usable fuel TABS " + S.fuelInit + " GAL (candidate value)."); }
+    else if (label === "Undo") { S.fuelInit = null; setStatus("Initial fuel undo."); }
+    else if (label === "Back") S.mfdRow = null;
   } else if (label === "Detail" || (label === "All" && S.mfdPage === "Navigation Map")) {
     const cyc = ["All", "3", "2", "1"];
     S.detail = cyc[(cyc.indexOf(S.detail) + 1) % cyc.length];
@@ -1323,13 +1329,18 @@ function drawPFDInner(c) {
     ["Code|" + (S.codeEntry + "____").slice(0, 4), "Mode|" + S.xpdrMode,
      "Entry|0-7 keys, BKSP edits"]);
   if (S.popup === "tmr") popupBox(c, "References", af.v ?
-    ["Timer|0:00", `Vx|${af.v.vx}`, `Vy|${af.v.vy}`, `Vglide|${af.v.vglide}`,
+    ["Timer|" + Math.floor(S.sim.t / 60) + ":" + String(Math.floor(S.sim.t) % 60).padStart(2, "0"), `Vx|${af.v.vx}`, `Vy|${af.v.vy}`, `Vglide|${af.v.vglide}`,
      `Vrotate|${af.v.vrotate}`, "MINS|Off", "Position|N 38°49.85' W094°53.49'"] :
     ["Timer|0:00", "Vx|? unknown", "Vy|? unknown", "Vglide|? unknown",
      "Vrotate|? unknown", "MINS|Off", "Position|N 38°49.85' W094°53.49'"]);
-  if (S.popup === "nearest") popupBox(c, "Nearest Airports", ["KIXD|084°  0.1NM", "KOJC|080°  7.3NM", "K81|183°  17.4NM"]);
-  if (S.popup === "alerts") popupBox(c, "Alerts", ["FUEL QTY", "SIMULATOR"]);
-  if (S.popup === "setup") popupBox(c, "PFD Setup Menu", ["PFD Display|Auto   41.07%", "MFD Display|Auto   41.07%"]);
+  if (S.popup === "nearest") popupBox(c, "Nearest Airports",
+    ["KIXD|084°  0.1NM  TWR 133.000", "KOJC|080°  7.3NM", "K81|183°  17.4NM",
+     "GCU FREQ auto-tune candidate"]);
+  if (S.popup === "alerts") popupBox(c, "Alerts",
+    ["FUEL QTY", "SIMULATOR", S.sim.running ? "Demo flight active" : "Demo flight paused"]);
+  if (S.popup === "setup") popupBox(c, "PFD Setup Menu",
+    ["PFD Display|Auto   41.07%", "MFD Display|Auto   41.07%",
+     "Key Backlight|Auto (candidate)", "MENU again: Demo POS/VEL"]);
   if (S.popup === "demo") popupBox(c, "Demo Mode", ["Group|POS/VEL", "TRK Mode|TRK FPL+V", "Heading|" + Math.round(S.sim.hdg) + "°  Air Speed " + Math.round(S.sim.ias) + "KT",
     "Position|N 38°49.85'", "|W094°53.49'", "Waypoint|C", "Altitude|" + Math.round(S.sim.alt) + "FT  VS " + Math.round(S.sim.vs) + "FPM"]);
   if (S.popup === "fpl") popupBox(c, "Flight Plan", ["Active Flight Plan", "KIXD / " + (S.sim.dto || "------")]);
@@ -1695,6 +1706,8 @@ function drawEnginePage(c) {
   nGauge(c, 352, 472, 52, "Oxy PSI x100",
          e.o2 === null || e.o2 === undefined ? null : e.o2 / 100, 0, 20,
          [0, 4, 8, 12, 16, 20], v => Math.round(v * 100));
+  if (S.assist) { prect(c, 300, 44, 240, 24, "#000", CYAN);
+    mtxt(c, "LEAN ASSIST (candidate)", 420, 56, 14, CYAN, "center"); }
   nPanel(c, 578, 472, 828, 545, "Air Data");
   mtxt(c, "Density Alt  _____ FT", 703, 500, 16, "#ddd", "center");
   mtxt(c, "OAT  55°F  13°C  (ISA +0°C)", 703, 530, 16, "#fff", "center");
@@ -2169,6 +2182,37 @@ function drawMapPage(c, kind) {
   mtxt(c, "CANDIDATE — " + PAGE_DEFS[kind].src + "; not captured",
        481, 545, 13, "#fa8", "center");
 }
+function drawEISSub(c) {
+  // EIS Anti-Ice / Initial Usable Fuel subpages (rows verbatim,
+  // page layout candidate — manual §9, pp99-106).
+  const e = simEngine();
+  prect(c, 122, 43, 718, 526, "#000");
+  if (S.mfdRow === "Anti-Ice") {
+    nPanel(c, 140, 60, 560, 420, "Anti-Ice – TKS");
+    mtxt(c, "Mode: " + S.antiIce, 160, 100, 20, CYAN);
+    [["L", 220], ["R", 340]].forEach(([lab, bx]) => {
+      prect(c, bx, 140, 44, 200, "#101010", "#555");
+      if (e.tks !== null) prect(c, bx, 140 + 200 * 0.35, 44, 200 * 0.65, "#00ff00");
+      mtxt(c, lab, bx + 22, 366, 18, "#fff", "center");
+      mtxt(c, String(e.tks === null ? "?" : e.tks), bx + 22, 392, 18, "#fff", "center");
+    });
+    mtxt(c, "GAL", 300, 392, 14, "#bbb", "center");
+    nPanel(c, 580, 60, 824, 420, "Time Remaining");
+    [["Max", "0+25"], ["High", "0+51"], ["Norm", "1+43"]]
+      .forEach(([lab, val], i) => {
+        mtxt(c, lab, 600, 110 + i * 44, 18, "#ddd");
+        mtxt(c, val, 804, 110 + i * 44, 18, CYAN, "right"); });
+  } else if (S.mfdRow === "Initial Usable Fuel") {
+    nPanel(c, 140, 60, 700, 420, "Initial Usable Fuel");
+    const af = PERSP.airframes[perspAirframe];
+    mtxt(c, "Fuel capacity: " + af.fuelGal + " GAL", 160, 110, 20, "#ddd");
+    mtxt(c, "Initial usable: " + (S.fuelInit || "----") + " GAL", 160, 156, 20, CYAN);
+    mtxt(c, "Full / Tabs / Undo softkeys (verbatim row);", 160, 210, 16, "#bbb");
+    mtxt(c, "values candidate — not captured.", 160, 236, 16, "#bbb");
+  }
+  mtxt(c, "CANDIDATE layout — manual §9; softkey row verbatim",
+       481, 545, 13, "#fa8", "center");
+}
 function drawMFD(c) {
   const title = S.mfdRow || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
@@ -2183,7 +2227,8 @@ function drawMFD(c) {
   if (engine) drawEnginePage(c);
   else {
     prect(c, 0, 43, 840, 526, "#000");
-    if (!S.mfdRow && S.mfdPage === "Navigation Map") drawNavMap(c);
+    if (S.mfdRow === "Anti-Ice" || S.mfdRow === "Initial Usable Fuel") drawEISSub(c);
+    else if (!S.mfdRow && S.mfdPage === "Navigation Map") drawNavMap(c);
     else if (!S.mfdRow && S.mfdPage === "Airport Info") drawWPT(c);
     else if (!S.mfdRow && S.mfdPage === "Weight and Balance") drawAuxWB(c);
     else if (!S.mfdRow && S.mfdPage === "Active Flight Plan") drawFPL(c);

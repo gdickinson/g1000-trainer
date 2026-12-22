@@ -348,4 +348,15 @@ for (const [grp, pg] of [["Map","Traffic Map"],["Map","Stormscope"],
 P.perspSetMFD("WPT", "Airport Info"); P.perspPressMFD(6);
 A(/candidate/.test(S.status), "Airport DP subpage candidate-labelled");
 P.perspSetMFD("Map", "Navigation Map");
+// Slice 21 EIS subpages + PFD popups
+P.perspSetMFD("EIS", "Engine"); P.perspPressMFD(10);
+A(S.mfdRow === "Initial Usable Fuel", "Fuel-W&B subpage");
+P.perspPressMFD(1); A(S.fuelInit === 56, "Full fuel SR20 56 GAL");
+P.perspPressMFD(2); A(S.fuelInit === 40, "Tabs candidate 40 GAL");
+P.perspPressMFD(10); A(S.fuelInit === null, "Undo clears initial fuel");
+P.perspPressMFD(11); A(S.mfdGroup === "Aux", "W&B key to Aux");
+P.perspSetMFD("EIS", "Engine"); P.perspPressMFD(1);
+A(S.mfdRow === "Anti-Ice", "Anti-Ice subpage");
+P.perspPressMFD(0); A(S.antiIce === "Left", "Anti-Ice Left");
+P.perspPressMFD(5); A(S.assist === false || S.mfdRow === "Anti-Ice", "Anti-Ice row stable");
 console.log("ALL PASS (perspective)");

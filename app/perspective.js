@@ -296,6 +296,13 @@ const S = { // interaction state
   mapOpts: { Traffic: true, Inset: false, TER: false, AWY: false,
              STRMSCP: false, NEXRAD: false, METAR: false,
              Legend: false },
+  // Slice 26 real-data selection state (FAA CIFP/NASR subset).
+  wptSel: null, nrstSel: 0, nrstTab: "APT", chartSel: 0,
+  chartTab: "APR", wxProd: "NEXRAD", userWpts: [],
+  nav: { active: [], standby: [], catalog: [], activeLeg: 0,
+         cursor: 0, proc: { APR: null, ARR: null, DEP: null },
+         vnv: { wpt: null, alt: null, offset: 0, fpa: 3.0,
+                active: false }, atkOfs: 0 },
 };
 // ---- Slice 18 demo flight dynamics + control coupling ----
 // Slice 24 dynamics depth: plausible trainer demo model (not
@@ -336,6 +343,117 @@ const SIM0 = () => ({
             { dx: 0.6, dy: -4.5, dh: 20, spd: 140, vs: 400, alt: 6100 }],
 });
 S.sim = SIM0();
+
+// ---- Slice 26: real FAA data wiring (shared legacy modules) ----
+// app/data-faa.js (FAA CIFP/NASR, cycle in FAA_META), data-map.js
+// (Natural Earth + CIFP airspace), charts-data.js (FAA d-TPP) and
+// wx.js (IEM/Open-Meteo/RainViewer live + labelled SAMPLE) are the
+// SAME modules the legacy app loads; build-perspective inlines them
+// ahead of this file. All are public-domain / attributed sources
+// (see perspective.html footer). Static cycle may be stale (Guy OK).
+// Absent data (unit tests / stripped build) = captured placeholder
+// symbology, never invented data. The captured demo position KIXD
+// is outside the KCDW-region subset: real symbology appears when
+// ownship is inside coverage (perspGoDataArea / DTO / FPL), and
+// pages label the outside-coverage state instead of faking it.
+const perspData = () => ({
+  meta: typeof FAA_META !== "undefined" ? FAA_META : null,
+  wpts: typeof FAA_WPTS !== "undefined" ? FAA_WPTS : [],
+  procs: typeof FAA_PROCDB !== "undefined" ? FAA_PROCDB : {},
+  map: typeof MAP_DATA !== "undefined" ? MAP_DATA : null,
+  charts: typeof CHARTS !== "undefined" ? CHARTS : {},
+  chartMeta: typeof CHART_META !== "undefined" ? CHART_META : null,
+  chartImgs: typeof CHART_IMGS !== "undefined" ? CHART_IMGS : {},
+  wx: typeof WX !== "undefined" ? WX : null,
+});
+const perspHasData = () => perspData().wpts.length > 50;
+function perspInCoverage(lat, lon) {
+  const d = perspData(); if (!d.map || !perspHasData()) return false;
+  const b = d.map.meta.bbox;
+  lat = lat === undefined ? S.sim.lat : lat;
+  lon = lon === undefined ? S.sim.lon : lon;
+  return lon >= b[0] && lat >= b[1] && lon <= b[2] && lat <= b[3];
+}
+const perspWpt = id => {
+  if (!id) return null;
+  const u = S.userWpts.find(w => w.id === id);
+  return u || perspData().wpts.find(w => w.id === id) || null;
+};
+// Names wx.js expects from the legacy state module (same maths).
+const distNm = (a, b) => { const R = 3440,
+  dLa = (b.lat - a.lat) * Math.PI / 180,
+  dLo = (b.lon - a.lon) * Math.PI / 180,
+  h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) *
+      Math.cos(b.lat * Math.PI / 180) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h)); };
+const brgTo = (a, b) => { const dLo = (b.lon - a.lon) * Math.PI / 180,
+  l1 = a.lat * Math.PI / 180, l2 = b.lat * Math.PI / 180;
+  return ((Math.atan2(Math.sin(dLo) * Math.cos(l2),
+    Math.cos(l1) * Math.sin(l2) - Math.sin(l1) * Math.cos(l2) *
+    Math.cos(dLo)) * 180 / Math.PI) + 360) % 360; };
+const wpt = id => perspWpt(id);
+// wx.js reads legacy S.lat/lon/tas/fpl/mfd/altBug at call time;
+// delegate those onto Perspective state so wx.js runs unmodified.
+Object.defineProperties(S, {
+  lat: { get: () => S.sim.lat }, lon: { get: () => S.sim.lon },
+  tas: { get: () => S.sim.tas }, altBug: { get: () => S.sim.altSel },
+  fpl: { get: () => S.nav.active },
+  mfd: { get: () => ({ legAlt: S.nav.legAlt || {} }) },
+});
+function perspNearest(kind, limit) {
+  const o = { lat: S.sim.lat, lon: S.sim.lon };
+  return perspData().wpts.concat(S.userWpts)
+    .filter(w => !kind || w.kind === kind)
+    .map(w => ({ ...w, dist: distNm(o, w), brg: Math.round(brgTo(o, w)) }))
+    .sort((a, b) => a.dist - b.dist).slice(0, limit || 8);
+}
+function perspSearch(q, limit) {
+  q = (q || "").toUpperCase().trim(); if (!q) return [];
+  const all = perspData().wpts.concat(S.userWpts);
+  const exact = all.filter(w => w.id === q);
+  const pre = all.filter(w => w.id !== q && w.id.startsWith(q));
+  const name = all.filter(w => !w.id.startsWith(q) &&
+    (w.name || "").toUpperCase().includes(q));
+  return exact.concat(pre, name).slice(0, limit || 8);
+}
+function perspProcs(apt, kind) {
+  const d = perspData().procs[apt];
+  return d ? (d[kind || "APR"] || []) : [];
+}
+function perspCharts(apt, tab) {
+  const list = perspData().charts[apt] || [];
+  return tab ? list.filter(ch => ch.tab === tab) : list;
+}
+function perspSetPosition(lat, lon, label) {
+  const m = S.sim;
+  m.lat = lat; m.lon = lon; m.posE = 0; m.posN = 0;
+  m.panE = 0; m.panN = 0; m.mapPan = false; m.navXtk = 0;
+  setStatus(label || ("Position " + lat.toFixed(4) + ", " + lon.toFixed(4)));
+  perspRender(); return true;
+}
+// Reposition the demo into the FAA data region (KCDW) airborne.
+function perspGoDataArea() {
+  const apt = perspWpt("KCDW");
+  if (!apt) { setStatus("FAA data module not loaded."); return false; }
+  const m = S.sim;
+  perspSetPosition(apt.lat - 0.06, apt.lon - 0.08, null);
+  Object.assign(m, { running: true, onGround: false, alt: 3500,
+    ias: 118, pitch: 0, roll: 0, vs: 0, hdg: 45, hdgBug: 45,
+    crs: 45, altSel: 4500, scenario: m.scenario || "data" });
+  if (!m.windKt) { m.windDir = 270; m.windKt = 12; }
+  simAirData(m); perspWxStart();
+  setStatus("FAA data area: airborne SW of KCDW (cycle " +
+    (perspData().meta ? perspData().meta.cycle : "?") +
+    ", static/stale OK, training only).");
+  perspRender(); return true;
+}
+function perspWxStart() {
+  if (typeof wxStartLive === "function") wxStartLive();
+}
+// Local tangent-plane offsets (NM east/north of ownship).
+const perspOffsetNm = (lat, lon) => [
+  (lon - S.sim.lon) * 60 * Math.cos(S.sim.lat * Math.PI / 180),
+  (lat - S.sim.lat) * 60];
 const wrap360 = d => ((d % 360) + 360) % 360;
 const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -450,7 +568,7 @@ function perspSimStart() {
     m.ias = 118; m.alt = 4500; m.pitch = 0; m.vs = 0; m.onGround = false;
     if (!m.windKt) { m.windDir = 270; m.windKt = 12; }
   }
-  simAirData(m);
+  simAirData(m); perspWxStart();
   setStatus("Demo flight running — yoke/throttle/trim, AP/FD, knobs, GCU drive it (candidate annunciations).");
   perspRender(); return true;
 }
@@ -1055,6 +1173,32 @@ function perspPressMFD(i) {
   } else if (S.mfdPage === "Active Flight Plan" && label === "View") {
     S.fplView = S.fplView === "Wide" ? "Narrow" : "Wide";
     setStatus("FPL View " + S.fplView + " — manual Wide/Narrow, candidate layout.");
+  }
+  else if (S.mfdPage === "IFR/VFR Charts" &&
+           ["DP", "STAR", "APR", "Info"].includes(label)) {
+    S.chartTab = label; S.chartSel = 0;
+    setStatus("Charts " + label + " — FAA d-TPP list (candidate layout).");
+  } else if (S.mfdPage === "Weather Data Link" &&
+             ["NEXRAD", "Echo Top", "CLD Top", "XM LTNG", "CELL MOV",
+              "SIG/AIR", "METAR"].includes(label)) {
+    S.wxProd = label;
+    if (label === "NEXRAD") S.mapOpts.NEXRAD = true;
+    if (label === "METAR") S.mapOpts.METAR = true;
+    if (label === "XM LTNG") S.mapOpts.STRMSCP = true;
+    setStatus("WX " + label + " — " + dataAttribution() + ".");
+  } else if (S.mfdGroup === "NRST" && perspInCoverage() &&
+             ["APT", "RNWY", "FREQ", "APR", "LD APR"].includes(label)) {
+    const rows = nrstRows(S.mfdPage === "Nearest Airports" ? "APT" :
+      (NRST_KINDS[S.mfdPage] || "APT"));
+    const sel = rows[clamp(S.nrstSel, 0, Math.max(0, rows.length - 1))];
+    if (label === "APT" && sel) { S.wptSel = sel.id;
+      perspSetMFD("WPT", "Airport Info"); }
+    else if (label === "FREQ" && sel && sel.freq)
+      setStatus(sel.id + " freq " + sel.freq +
+        " — auto-tune in radio slice (candidate).");
+    else if (label === "APR" && sel) { S.wptSel = sel.id;
+      S.airportSub = "APR"; perspSetMFD("WPT", "Airport Info"); }
+    else setStatus(label + " — candidate (PROC slice).");
   }
   else if (S.mfdPage === "Engine" && label === "Anti-Ice") S.mfdRow = "Anti-Ice";
   else if (S.mfdPage === "Engine" && label === "Assist") S.assist = !S.assist;
@@ -1726,6 +1870,20 @@ function drawPFDInner(c) {
     ptxt(c, "TA OFF SCALE", ix + 79, iy + ih - 14, 19, YEL, "center");
     prect(c, ix + 195, iy + ih - 26, 100, 24, "#000");
     ptxt(c, "UNRES ◆", ix + 245, iy + ih - 14, 18, "#fff", "center");
+    if (perspInCoverage()) {
+      // Slice 26: real FAA/Natural Earth inset (heading-up).
+      drawRealMap(c, ix + iw * 0.52, iy + ih * 0.70,
+        (iw * 0.42) / S.sim.rangeNm, [ix, iy, ix + iw, iy + ih],
+        { labels: S.detail === "All" });
+      ownship(c, ix + iw * 0.52, iy + ih * 0.70, 22);
+      prect(c, ix + 5, iy + 5, 64, 20, "#000");
+      ptxt(c, "HDG UP", ix + 37, iy + 15, 19, CYAN, "center");
+      prect(c, ix + 5, iy + 27, 62, 36, "#000", CYAN);
+      ptxt(c, "AUTO", ix + 36, iy + 40, 17, CYAN, "center");
+      ptxt(c, S.sim.rangeNm + "NM", ix + 36, iy + 57, 20, "#fff", "center");
+      prect(c, ix + 5, iy + ih - 26, 148, 24, "#000");
+      ptxt(c, "TA OFF SCALE", ix + 79, iy + ih - 14, 19, YEL, "center");
+    }
     if (S.dmeInfo) { prect(c, iw + 3, Y(0.752), 92, Y(0.102), "rgba(0,0,0,.88)");
     ptxt(c, "DME", iw + 10, Y(0.770), 20, "#fff");
     ptxt(c, S.bearing1, iw + 10, Y(0.796), 23, CYAN);
@@ -1747,6 +1905,10 @@ function drawPFDInner(c) {
   c.fillStyle = hsiMap ? (S.layout === "HSI Trfc" ? "#101820" : g.land) : g.hsiDisc;
   c.beginPath(); c.ellipse(hx, hyy, rLabX, rLabY, 0, 0, 7); c.fill();
   if (hsiMap) {
+    if (perspInCoverage())
+      drawRealMap(c, hx, hyy, rLabX / S.sim.rangeNm,
+        [hx - rLabX, hyy - rLabY, hx + rLabX, hyy + rLabY],
+        { ellipse: [hx, hyy, rLabX, rLabY], labels: false });
     // 210-degree map inside rose (manual p56); capture adds
     // GPS | NO DTK | ENR strip, HDG left of heading, TA OFF SCALE.
     c.strokeStyle = "#2470d8"; c.lineWidth = 3; c.setLineDash([6, 6]);
@@ -1902,8 +2064,14 @@ function drawPFDInner(c) {
     ["Timer|0:00", "Vx|? unknown", "Vy|? unknown", "Vglide|? unknown",
      "Vrotate|? unknown", "MINS|Off", "Position|N 38°49.85' W094°53.49'"]);
   if (S.popup === "nearest") popupBox(c, "Nearest Airports",
-    ["KIXD|084°  0.1NM  TWR 133.000", "KOJC|080°  7.3NM", "K81|183°  17.4NM",
-     "GCU FREQ auto-tune candidate"]);
+    perspInCoverage()
+      ? perspNearest("APT", 4).map(w =>
+          w.id + "|" + String(w.brg).padStart(3, "0") + "°  " +
+          w.dist.toFixed(1) + "NM" +
+          (w.freq ? "  " + (+w.freq).toFixed(3) : ""))
+          .concat([dataAttribution()])
+      : ["KIXD|084°  0.1NM  TWR 133.000", "KOJC|080°  7.3NM",
+         "K81|183°  17.4NM", "GCU FREQ auto-tune candidate"]);
   if (S.popup === "alerts") popupBox(c, "Alerts",
     ["FUEL QTY", "SIMULATOR", S.sim.running ? "Demo flight active" : "Demo flight paused"]);
   if (S.popup === "setup") popupBox(c, "PFD Setup Menu",
@@ -2286,6 +2454,268 @@ function drawEnginePage(c) {
   mtxt(c, "Density Alt  _____ FT", 703, 500, 16, "#ddd", "center");
   mtxt(c, "OAT  55°F  13°C  (ISA +0°C)", 703, 530, 16, "#fff", "center");
 }
+
+// ---- Slice 26 real map renderer (shared by Nav Map / inset /
+// HSI map / FPL mini-map / Traffic / WX pages) ----
+// Projection: tangent plane about ownship+pan, heading-up unless
+// northUp. Declutter by S.detail: All = fixes+labels+roads+urban,
+// 3 = airports/VOR/NDB + fix symbols, 2 = airports/VOR labels,
+// 1 = airports only, no labels. Airspace candidate colours by
+// class (layout uncaptured); geography/airspace/waypoints are
+// real Natural Earth + FAA CIFP data. Returns false outside
+// coverage so callers keep captured placeholder symbology.
+const _ringBounds = new WeakMap();
+function ringBounds(r) {
+  let b = _ringBounds.get(r);
+  if (!b) { b = [1e9, 1e9, -1e9, -1e9];
+    for (let i = 0; i < r.length; i += 2) {
+      if (r[i] < b[0]) b[0] = r[i]; if (r[i] > b[2]) b[2] = r[i];
+      if (r[i + 1] < b[1]) b[1] = r[i + 1];
+      if (r[i + 1] > b[3]) b[3] = r[i + 1]; }
+    _ringBounds.set(r, b); }
+  return b;
+}
+const _radarTiles = {};
+function drawRadarTiles(c, proj, clip) {
+  // RainViewer live tiles (wx.js WX.radar), same scheme as legacy.
+  const wx = perspData().wx;
+  if (!wx || !wx.radar || typeof Image === "undefined") return false;
+  const R = 6378137, mpp = 156543.03392; // web-mercator m/px z0
+  const scaleNm = proj.scale; // px per NM
+  const mPerPx = 1852 / scaleNm;
+  const z = Math.max(3, Math.min(12, Math.round(Math.log2(mpp / mPerPx))));
+  const worldPx = 256 * Math.pow(2, z);
+  const toWorld = (lat, lon) => {
+    const x = (lon + 180) / 360 * worldPx;
+    const sl = Math.sin(lat * Math.PI / 180);
+    const y = (0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI)) * worldPx;
+    return [x, y]; };
+  const [ox, oy] = toWorld(S.sim.lat, S.sim.lon);
+  const pxPerWorld = mpp / Math.pow(2, z) / mPerPx; // screen px per world px
+  const [x0, y0, x1, y1] = clip;
+  const tx0 = Math.floor((ox - (proj.cx - x0) / pxPerWorld) / 256);
+  const tx1 = Math.floor((ox + (x1 - proj.cx) / pxPerWorld) / 256);
+  const ty0 = Math.floor((oy - (proj.cy - y0) / pxPerWorld) / 256);
+  const ty1 = Math.floor((oy + (y1 - proj.cy) / pxPerWorld) / 256);
+  let drew = false;
+  c.save(); c.globalAlpha = 0.75;
+  for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
+    if (ty < 0 || ty >= Math.pow(2, z)) continue;
+    const key = wx.radar.path + "/" + z + "/" + tx + "/" + ty;
+    let im = _radarTiles[key];
+    if (!im) { im = new Image(); im.crossOrigin = "anonymous";
+      im.src = wx.radar.host + wx.radar.path + "/256/" + z + "/" +
+        ((tx % Math.pow(2, z)) + Math.pow(2, z)) % Math.pow(2, z) +
+        "/" + ty + "/6/1_1.png";
+      im.onload = () => perspRender();
+      _radarTiles[key] = im; }
+    if (im.complete && im.naturalWidth) {
+      const sx = proj.cx + (tx * 256 - ox) * pxPerWorld;
+      const sy = proj.cy + (ty * 256 - oy) * pxPerWorld;
+      // Heading-up rotation is not applied to tiles (candidate);
+      // north-up pages and small heading error only.
+      c.drawImage(im, sx, sy, 256 * pxPerWorld, 256 * pxPerWorld);
+      drew = true; }
+  }
+  c.restore(); return drew;
+}
+function drawRealMap(c, cx, cy, scale, clip, opts) {
+  opts = opts || {};
+  if (!perspInCoverage()) return false;
+  const d = perspData(), m = S.sim;
+  const [x0, y0, x1, y1] = clip;
+  const rot = opts.northUp ? 0 : -m.hdg * Math.PI / 180;
+  const cosR = Math.cos(rot), sinR = Math.sin(rot);
+  const proj = { cx, cy, scale };
+  const P = (lat, lon) => {
+    let [e, n] = perspOffsetNm(lat, lon);
+    e -= m.panE; n -= m.panN;
+    const rx = e * cosR - n * sinR, ry = e * sinR + n * cosR;
+    return [cx + rx * scale, cy - ry * scale]; };
+  proj.P = P;
+  const viewNm = Math.max(x1 - x0, y1 - y0) / scale;
+  const latPad = viewNm / 60 + 0.2;
+  const lonPad = latPad / Math.max(0.3, Math.cos(m.lat * Math.PI / 180));
+  const vb = [m.lon - lonPad, m.lat - latPad, m.lon + lonPad, m.lat + latPad];
+  const ringVisible = r => { const b = ringBounds(r);
+    return b[2] >= vb[0] && b[0] <= vb[2] && b[3] >= vb[1] && b[1] <= vb[3]; };
+  const pathRing = r => { c.beginPath();
+    for (let i = 0; i < r.length; i += 2) {
+      const [px, py] = P(r[i + 1], r[i]);
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py); } };
+  c.save(); c.beginPath();
+  if (opts.ellipse) c.ellipse(opts.ellipse[0], opts.ellipse[1],
+    opts.ellipse[2], opts.ellipse[3], 0, 0, 7);
+  else c.rect(x0, y0, x1 - x0, y1 - y0);
+  c.clip();
+  prect(c, x0, y0, x1 - x0, y1 - y0, opts.dark ? "#101820" : "#6b7e21");
+  const detail = S.detail;
+  const geo = d.map.geo;
+  // Water: land polygons over blue base when lakes/land present.
+  if (!opts.dark) {
+    prect(c, x0, y0, x1 - x0, y1 - y0, "#2a5a8a");
+    c.fillStyle = "#6b7e21";
+    geo.land.filter(ringVisible).forEach(r => { pathRing(r); c.closePath(); c.fill(); });
+    c.fillStyle = "#2a5a8a";
+    geo.lakes.filter(ringVisible).forEach(r => { pathRing(r); c.closePath(); c.fill(); });
+    if (detail === "All" || detail === "3") {
+      c.fillStyle = "rgba(190,170,90,.35)";
+      geo.urban.filter(ringVisible).forEach(r => { pathRing(r); c.closePath(); c.fill(); });
+    }
+    c.strokeStyle = "rgba(60,110,180,.8)"; c.lineWidth = 1.2;
+    geo.rivers.filter(ringVisible).forEach(r => { pathRing(r); c.stroke(); });
+    if (detail === "All") {
+      c.strokeStyle = "rgba(80,70,50,.55)"; c.lineWidth = 1;
+      geo.roads.filter(ringVisible).forEach(r => { pathRing(r); c.stroke(); });
+    }
+    c.strokeStyle = "rgba(40,40,40,.5)"; c.lineWidth = 1;
+    geo.states.filter(ringVisible).forEach(r => { pathRing(r); c.stroke(); });
+    if (detail === "All" || detail === "3")
+      geo.cities.forEach(ct => {
+        if (ct.pop < (detail === "All" ? 50000 : 500000)) return;
+        const [px, py] = P(ct.lat, ct.lon);
+        if (px < x0 || px > x1 || py < y0 || py > y1) return;
+        mtxt(c, ct.n.toUpperCase(), px, py, 11, "rgba(30,30,30,.75)", "center"); });
+  }
+  // Airspace (FAA CIFP UC/UR): candidate class colours.
+  if (opts.airspace !== false && detail !== "1") {
+    const cols = { B: "#2470d8", C: "#c04ac0", D: "#2470d8",
+      M: "#a040a0", R: "#2470d8", P: "#2470d8", W: "#2470d8",
+      A: "#666", U: "#666" };
+    d.map.airspace.forEach(a => {
+      if (detail === "2" && !["B", "C", "D"].includes(a.cls)) return;
+      c.strokeStyle = cols[a.cls] || "#2470d8";
+      c.lineWidth = a.cls === "B" ? 2 : 1.4;
+      c.setLineDash(a.cls === "D" ? [6, 5] : []);
+      a.areas.forEach(ar => {
+        if (!ringVisible(ar.r)) return;
+        // Hide areas whose floor is far above ownship at detail 2/3.
+        if (detail !== "All" && ar.f > m.alt + 4000) return;
+        pathRing(ar.r); c.closePath(); c.stroke(); });
+      c.setLineDash([]); });
+  }
+  // Weather overlays from wx.js (live or labelled SAMPLE).
+  const wx = d.wx;
+  if (wx && opts.wx !== false) {
+    if (S.mapOpts.NEXRAD || opts.nexrad) {
+      if (!(wx.live && wx.live.NEXRAD && drawRadarTiles(c, proj, clip))) {
+        (wx.nexradCells || []).forEach(cell => {
+          const [px, py] = P(cell.lat, cell.lon);
+          if (px < x0 - 30 || px > x1 + 30 || py < y0 - 30 || py > y1 + 30) return;
+          c.fillStyle = typeof wxDbzCol === "function"
+            ? wxDbzCol(cell.dbz) : "rgba(30,160,60,.5)";
+          c.globalAlpha = 0.55;
+          c.beginPath(); c.arc(px, py, Math.max(4, 0.6 * scale), 0, 7); c.fill();
+          c.globalAlpha = 1; });
+      }
+    }
+    if (S.mapOpts.STRMSCP || opts.ltng) {
+      c.fillStyle = "#0ff";
+      (wx.ltng || []).forEach(p => { const [px, py] = P(p.lat, p.lon);
+        if (px < x0 || px > x1 || py < y0 || py > y1) return;
+        mtxt(c, "✦", px, py, 13, "#0ff", "center"); });
+    }
+    if (S.mapOpts.METAR || opts.metar) {
+      for (const id in (wx.metars || {})) {
+        const w = perspWpt(id); if (!w) continue;
+        const [px, py] = P(w.lat, w.lon);
+        if (px < x0 || px > x1 || py < y0 || py > y1) continue;
+        const cat = wx.metars[id].cat || "UNKNOWN";
+        c.fillStyle = (typeof WX_CAT_COL !== "undefined" &&
+          WX_CAT_COL[cat]) || "#808080";
+        c.beginPath(); c.arc(px + 10, py - 8, 6, 0, 7); c.fill();
+        c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke(); }
+    }
+  }
+  // Route / DTO magenta line (real waypoint coordinates).
+  const routeIds = opts.route === false ? [] :
+    (S.nav.active.length ? S.nav.active : (m.dto ? [m.dto] : []));
+  if (routeIds.length) {
+    const pts = [[cx - m.panE * scale, cy + m.panN * scale]];
+    // ownship point in rotated frame:
+    pts[0] = P(m.lat, m.lon);
+    routeIds.forEach(id => { const w = perspWpt(id);
+      if (w) pts.push(P(w.lat, w.lon)); });
+    if (pts.length > 1) pline(c, pts, MAG, 3);
+  }
+  // Waypoint symbology by declutter level.
+  const kinds = detail === "All" ? ["APT", "VOR", "NDB", "FIX"] :
+    detail === "3" ? ["APT", "VOR", "NDB", "FIX"] :
+    detail === "2" ? ["APT", "VOR"] : ["APT"];
+  const labelKinds = detail === "All" ? ["APT", "VOR", "NDB", "FIX"] :
+    detail === "3" ? ["APT", "VOR", "NDB"] :
+    detail === "2" ? ["APT", "VOR"] : [];
+  const maxFix = detail === "All" ? 130 : 70;
+  let fixCount = 0;
+  const inView = [];
+  d.wpts.concat(S.userWpts).forEach(w => {
+    if (!kinds.includes(w.kind)) return;
+    const [e, n] = perspOffsetNm(w.lat, w.lon);
+    if (Math.abs(e - m.panE) > viewNm || Math.abs(n - m.panN) > viewNm) return;
+    inView.push(w); });
+  inView.sort((a, b) => distNm(m, a) - distNm(m, b));
+  inView.forEach(w => {
+    const [px, py] = P(w.lat, w.lon);
+    if (px < x0 - 20 || px > x1 + 20 || py < y0 - 20 || py > y1 + 20) return;
+    if (w.kind === "FIX") {
+      if (++fixCount > maxFix) return;
+      c.fillStyle = "#35b6c9"; c.beginPath();
+      c.moveTo(px, py - 6); c.lineTo(px - 6, py + 5); c.lineTo(px + 6, py + 5);
+      c.closePath(); c.fill();
+    } else if (w.kind === "APT") {
+      c.fillStyle = w.towered ? "#2470d8" : MAG;
+      c.beginPath(); c.arc(px, py, 7, 0, 7); c.fill();
+      c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke();
+      mtxt(c, "✈", px, py, 10, "#fff", "center");
+    } else if (w.kind === "VOR") {
+      c.strokeStyle = "#2470d8"; c.lineWidth = 2;
+      c.beginPath();
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3;
+        const vx = px + 8 * Math.cos(a), vy = py + 8 * Math.sin(a);
+        if (k === 0) c.moveTo(vx, vy); else c.lineTo(vx, vy); }
+      c.closePath(); c.stroke();
+      c.fillStyle = "#2470d8"; c.beginPath(); c.arc(px, py, 2, 0, 7); c.fill();
+    } else if (w.kind === "NDB") {
+      c.fillStyle = MAG; c.beginPath(); c.arc(px, py, 3, 0, 7); c.fill();
+      c.strokeStyle = MAG; c.setLineDash([2, 3]);
+      c.beginPath(); c.arc(px, py, 8, 0, 7); c.stroke(); c.setLineDash([]);
+    } else { // USER
+      c.fillStyle = "#fff"; c.beginPath();
+      c.moveTo(px, py - 7); c.lineTo(px + 7, py); c.lineTo(px, py + 7);
+      c.lineTo(px - 7, py); c.closePath(); c.fill();
+    }
+    if (labelKinds.includes(w.kind) && opts.labels !== false)
+      mtxt(c, w.id, px + 10, py - 8, w.kind === "FIX" ? 11 : 13,
+           w.kind === "APT" ? "#10204a" : "#222");
+  });
+  // Traffic (demo targets, relative) when enabled.
+  if ((S.mapOpts.Traffic || opts.traffic) && opts.traffic !== false) {
+    m.traffic.forEach(t => {
+      let e = t.dx - m.panE, n = t.dy - m.panN;
+      const rx = e * cosR - n * sinR, ry = e * sinR + n * cosR;
+      const tx = cx + rx * scale, ty = cy - ry * scale;
+      if (tx < x0 || tx > x1 || ty < y0 || ty > y1) return;
+      c.save(); c.translate(tx, ty);
+      c.rotate((t.dh - (opts.northUp ? 0 : m.hdg)) * Math.PI / 180);
+      c.fillStyle = "#fff"; c.strokeStyle = "#000";
+      c.beginPath(); c.moveTo(0, -9); c.lineTo(8, 7); c.lineTo(-8, 7);
+      c.closePath(); c.fill(); c.stroke(); c.restore();
+      const rel = Math.round((t.alt - m.alt) / 100);
+      mtxt(c, (rel > 0 ? "+" : "") + String(rel).padStart(2, "0") +
+        (t.vs > 200 ? "↑" : t.vs < -200 ? "↓" : ""), tx + 12, ty, 12, "#fff");
+    });
+  }
+  c.restore();
+  return true;
+}
+function dataAttribution() {
+  const d = perspData();
+  if (!perspHasData()) return "FAA data not loaded";
+  const wx = d.wx;
+  const wxLab = wx && typeof wxSourceShort === "function"
+    ? wxSourceShort() : "WX SAMPLE";
+  return "FAA " + (d.meta ? d.meta.cycle : "?") + " · " + wxLab;
+}
 // Declutter density by Detail level (All/3/2/1): fraction of
 // obstacle/label symbology drawn. Styling measured slice 13 vs
 // native crops: land median #6b7e21, obstacle-red coverage was
@@ -2361,6 +2791,33 @@ function rangeArc(c, cx, cy, r) {
   mtxt(c, "300", cx - r * 0.98, cy - r * 0.42, 14, "#000", "center");
 }
 function drawNavMap(c) {
+  if (perspInCoverage()) {
+    const scale = 150 / S.sim.rangeNm;
+    drawRealMap(c, 470, 400, scale, [122, 43, 840, 569], {});
+    mapChrome(c, 122); cellBox(c, 720, 50);
+    rangeArc(c, 470, 400, 150);
+    prect(c, 330, 262, 52, 36, "#000", CYAN);
+    mtxt(c, "AUTO", 356, 273, 13, CYAN, "center");
+    mtxt(c, S.sim.rangeNm + "NM", 356, 289, 15, "#fff", "center");
+    if (S.sim.mapPan) mtxt(c, "PAN", 470, 70, 16, CYAN, "center");
+    c.save(); c.translate(470 - S.sim.panE * scale, 400 + S.sim.panN * scale);
+    ownship(c, 0, 0, 19); c.restore();
+    if (S.mapOpts.TER) mtxt(c, "REL TER (candidate — no terrain data)",
+      620, 140, 13, "#fff", "center");
+    if (S.mapOpts.AWY) mtxt(c, "AWY (candidate — no airway data in subset)",
+      640, 260, 13, "#2470d8", "center");
+    if (S.mapOpts.Inset) { prect(c, 610, 400, 220, 150, "#111", "#666");
+      drawRealMap(c, 720, 475, 55 / S.sim.rangeNm, [610, 400, 830, 550],
+        { labels: false, traffic: false });
+      mtxt(c, "INSET (candidate)", 720, 420, 13, CYAN, "center"); }
+    if (S.mapOpts.Legend) { prect(c, 140, 400, 250, 150, "#000", "#666");
+      ["Legend (candidate layout)", "Airport ✈ blue/magenta", "VOR hexagon",
+       "NDB dotted", "Fix △ cyan", dataAttribution()]
+        .forEach((t, i) => mtxt(c, t, 154, 424 + i * 26, 14, "#ddd")); }
+    prect(c, 122, 546, 330, 22, "rgba(0,0,0,.75)");
+    mtxt(c, dataAttribution() + " · Detail " + S.detail, 130, 557, 13, "#ddd");
+    return;
+  }
   mapBase(c, 122, 840, [["DESOT",0.36,62],["VPBSP",0.48,62],["AYOBU",0.66,66],
     ["OGUCO",0.30,118],["ZODPU",0.52,128],["MIFEV",0.70,122],["EUDORA",0.24,215],
     ["YETUK",0.42,228],["LENEXA",0.74,205],["CBLUM",0.68,252],["DIBDE",0.34,312],
@@ -2420,8 +2877,142 @@ function drawNavMap(c) {
   if (S.mapOpts.Legend) { prect(c, 140, 400, 210, 150, "#000", "#666");
     ["Legend (candidate)", "Airport ◆", "Fix △", "Obstacle ✦", "Airspace —"]
       .forEach((t, i) => mtxt(c, t, 154, 424 + i * 26, 14, "#ddd")); }
+  if (perspHasData()) { prect(c, 122, 546, 430, 22, "rgba(0,0,0,.75)");
+    mtxt(c, "Captured KIXD depiction — FAA data is KCDW-region; " +
+      "use “FAA data area” control", 130, 557, 13, "#fa8"); }
+}
+
+// Slice 26 real WPT/NRST panels (candidate layout, real values).
+const fmtLatLon = w => {
+  const la = Math.abs(w.lat), lo = Math.abs(w.lon);
+  const f = (v, d) => Math.floor(v) + "°" +
+    ((v % 1) * 60).toFixed(2).padStart(5, "0") + "'";
+  return [(w.lat >= 0 ? "N " : "S ") + f(la), (w.lon >= 0 ? "E" : "W") + f(lo)];
+};
+function drawWptReal(c, apt) {
+  // Map pane centred on the selected airport (ownship may be off).
+  const saveLat = S.sim.lat, saveLon = S.sim.lon;
+  const keepPan = [S.sim.panE, S.sim.panN];
+  S.sim.lat = apt.lat; S.sim.lon = apt.lon; S.sim.panE = 0; S.sim.panN = 0;
+  drawRealMap(c, 367, 306, 150 / Math.min(S.sim.rangeNm, 15),
+    [122, 43, 612, 569], { northUp: true });
+  S.sim.lat = saveLat; S.sim.lon = saveLon;
+  [S.sim.panE, S.sim.panN] = keepPan;
+  mapChrome(c, 122, true); cellBox(c, 496, 50);
+  ownship(c, 367 + (perspOffsetNm(saveLat, saveLon)[0]) *
+    150 / Math.min(S.sim.rangeNm, 15),
+    306 - perspOffsetNm(saveLat, saveLon)[1] *
+    150 / Math.min(S.sim.rangeNm, 15), 15);
+  nPanel(c, 613, 62, 833, 243, "Airport");
+  mtxt(c, apt.id, 624, 86, 20, CYAN);
+  mtxt(c, apt.towered ? "◆  Towered" : "◆  Non-towered", 740, 86, 16, "#fff");
+  mtxt(c, (apt.name || "").slice(0, 26), 624, 112, 17, CYAN);
+  const [la, lo] = fmtLatLon(apt);
+  mtxt(c, la, 624, 140, 17, "#fff");
+  mtxt(c, apt.elev !== undefined ? apt.elev + "FT" : "----FT", 822, 140, 17, "#fff", "right");
+  mtxt(c, lo, 624, 166, 17, "#fff");
+  const o = { lat: S.sim.lat, lon: S.sim.lon };
+  mtxt(c, String(Math.round(brgTo(o, apt))).padStart(3, "0") + "°  " +
+    distNm(o, apt).toFixed(1) + "NM", 624, 192, 17, "#fff");
+  mtxt(c, dataAttribution(), 624, 218, 13, "#fa8");
+  mtxt(c, "layout candidate", 624, 236, 12, "#fa8");
+  nPanel(c, 613, 252, 833, 347, "Runways");
+  mtxt(c, apt.rwy || "----", 624, 282, 18, CYAN);
+  mtxt(c, "surface/lights ?", 624, 308, 15, "#ddd");
+  if (apt.freq) { prect(c, 748, 318, 74, 21, "#111", "#666");
+    mtxt(c, (+apt.freq).toFixed(3), 785, 329, 15, "#fff", "center"); }
+  nPanel(c, 613, 356, 833, 562, "Frequencies / Procedures");
+  const lines = [];
+  if (apt.freq) lines.push(["CTAF/TWR ?", (+apt.freq).toFixed(3)]);
+  perspProcs(apt.id, "APR").slice(0, 4)
+    .forEach(pr => lines.push([pr.name.slice(0, 22), pr.freq || ""]));
+  perspProcs(apt.id, "ARR").slice(0, 2)
+    .forEach(pr => lines.push(["STAR " + pr.name.slice(0, 17), ""]));
+  perspProcs(apt.id, "DEP").slice(0, 2)
+    .forEach(pr => lines.push(["DP " + pr.name.slice(0, 19), ""]));
+  if (!lines.length) lines.push(["No CIFP procedures in subset", ""]);
+  lines.slice(0, 7).forEach(([a, b], i) => {
+    const y = 382 + i * 26;
+    mtxt(c, a, 624, y, 15, "#fff");
+    if (b) mtxt(c, b, 822, y, 15, CYAN, "right"); });
+}
+function nrstRows(kind) {
+  if (kind === "FREQ") {
+    return perspNearest("APT", 12).filter(w => w.freq).slice(0, 8)
+      .map(w => ({ id: w.id, name: w.name, dist: w.dist, brg: w.brg,
+                   freq: w.freq, kind: "APT" }));
+  }
+  if (kind === "AIRSPACE") {
+    const d = perspData(); if (!d.map) return [];
+    const o = { lat: S.sim.lat, lon: S.sim.lon };
+    return d.map.airspace.map(a => {
+      let best = 1e9, bp = null;
+      a.areas.forEach(ar => {
+        for (let i = 0; i < ar.r.length; i += 2) {
+          const pt = { lat: ar.r[i + 1], lon: ar.r[i] };
+          const dd = distNm(o, pt);
+          if (dd < best) { best = dd; bp = pt; } } });
+      return { id: a.id, name: a.name + " Class " + a.cls,
+               dist: best, brg: bp ? Math.round(brgTo(o, bp)) : 0,
+               kind: "AIRSPACE", cls: a.cls,
+               floor: Math.min(...a.areas.map(x => x.f)),
+               ceil: Math.max(...a.areas.map(x => x.c)) };
+    }).sort((x, y) => x.dist - y.dist).slice(0, 8);
+  }
+  return perspNearest(kind, 8);
+}
+function drawNrstReal(c, kind, title) {
+  drawRealMap(c, 367, 306, 150 / S.sim.rangeNm, [122, 43, 612, 569],
+    { northUp: true });
+  mapChrome(c, 122, true); cellBox(c, 496, 50);
+  rangeArc(c, 367, 306, 150);
+  ownship(c, 367, 306, 17);
+  const rows = nrstRows(kind);
+  S.nrstSel = clamp(S.nrstSel, 0, Math.max(0, rows.length - 1));
+  nPanel(c, 613, 52, 833, 300, title);
+  if (!rows.length) mtxt(c, "None in FAA subset", 624, 90, 16, "#fa8");
+  rows.forEach((w, i) => {
+    const y = 80 + i * 27;
+    if (i === S.nrstSel) prect(c, 618, y - 12, 210, 24, "rgba(0,240,241,.18)");
+    if (i === S.nrstSel) mtxt(c, "➔", 620, y, 15, "#fff");
+    mtxt(c, w.id, 642, y, 17, CYAN);
+    mtxt(c, String(w.brg).padStart(3, "0") + "°", 748, y, 16, "#fff", "center");
+    mtxt(c, w.dist.toFixed(1) + "NM", 826, y, 16, "#fff", "right"); });
+  const sel = rows[S.nrstSel];
+  nPanel(c, 613, 310, 833, 562, "Information");
+  if (sel) {
+    const w = perspWpt(sel.id) || sel;
+    const lines = [[sel.id + "  " + (sel.name || ""), ""],
+      ["BRG/DIS", String(sel.brg).padStart(3, "0") + "° " +
+        sel.dist.toFixed(1) + "NM"]];
+    if (w.elev !== undefined) lines.push(["Elevation", w.elev + "FT"]);
+    if (w.rwy) lines.push(["Runway", w.rwy]);
+    if (sel.freq || w.freq) lines.push(["Freq",
+      sel.kind === "NDB" ? String(sel.freq || w.freq) + " kHz" :
+        (+(sel.freq || w.freq)).toFixed(3)]);
+    if (sel.kind === "AIRSPACE")
+      lines.push(["Floor/Ceil", sel.floor + "/" + sel.ceil + "FT"]);
+    if (w.lat !== undefined) { const [la, lo] = fmtLatLon(w);
+      lines.push(["Lat", la], ["Lon", lo]); }
+    const wx = perspData().wx;
+    if (wx && wx.metars && wx.metars[sel.id])
+      lines.push(["METAR", wx.metars[sel.id].cat + " " +
+        (wx.live.METAR ? "LIVE" : "SAMPLE")]);
+    perspProcs(sel.id, "APR").slice(0, 3)
+      .forEach(pr => lines.push(["APR", pr.name.slice(0, 24)]));
+    lines.slice(0, 9).forEach(([a, b], i) => {
+      const y = 338 + i * 25;
+      mtxt(c, a.slice(0, 28), 624, y, 15, "#ddd");
+      if (b) mtxt(c, b, 826, y, 15, CYAN, "right"); });
+  }
+  mtxt(c, dataAttribution(), 624, 548, 12, "#fa8");
 }
 function drawWPT(c) {
+  if (perspInCoverage() || S.wptSel) {
+    const apt = perspWpt(S.wptSel) ||
+      perspNearest("APT", 1)[0] || null;
+    if (apt && apt.kind === "APT") { drawWptReal(c, apt); return; }
+  }
   prect(c, 122, 43, 490, 526, "#738421");
   mapChrome(c, 122, true);
   // Airport diagram simplified original: 18-36 vertical, 04-22 diagonal
@@ -2481,20 +3072,56 @@ function drawAirportSub(c) {
   // labels (pp173-192), candidate panel over the right columns,
   // values "?" until captured. Info/1 is the captured default.
   if (["Info", "1"].includes(S.airportSub)) return;
-  const lines = {
+  const aptId = S.wptSel ||
+    (perspInCoverage() ? (perspNearest("APT", 1)[0] || {}).id : null);
+  let lines = null;
+  if (aptId && perspHasData()) {
+    const wx = perspData().wx;
+    if (S.airportSub === "Chart")
+      lines = perspCharts(aptId).slice(0, 9)
+        .map(ch => [ch.tab + " " + ch.name.slice(0, 20), ch.pdf]);
+    else if (S.airportSub === "DP")
+      lines = perspProcs(aptId, "DEP")
+        .map(pr => [pr.name.slice(0, 24), "RW" + (pr.rwy || "__")]);
+    else if (S.airportSub === "STAR")
+      lines = perspProcs(aptId, "ARR")
+        .map(pr => [pr.name.slice(0, 24), "RW" + (pr.rwy || "__")]);
+    else if (S.airportSub === "APR")
+      lines = perspProcs(aptId, "APR")
+        .map(pr => [pr.name.slice(0, 24), pr.freq || "GPS"]);
+    else if (S.airportSub === "WX") {
+      lines = [];
+      const met = wx && wx.metars[aptId];
+      lines.push(["METAR " + (wx && wx.live.METAR ? "LIVE" : "SAMPLE"),
+        met ? met.cat : "none"]);
+      if (met && met.raw) lines.push([met.raw.slice(0, 34), ""]);
+      lines.push(["TAF", wx && wx.tafs[aptId] ? "available" : "none"]);
+      if (wx && wx.tafs[aptId]) lines.push([wx.tafs[aptId].slice(0, 34), ""]);
+      const wa = typeof windAloft === "function"
+        ? windAloft(S.sim.lat, S.sim.lon, S.sim.alt) : null;
+      lines.push(["Winds aloft", wa
+        ? String(Math.round(wa.dir)).padStart(3, "0") + "°/" +
+          Math.round(wa.kt) + "KT" : "----"]);
+    }
+    if (lines && !lines.length)
+      lines = [["None in FAA subset for " + aptId, ""]];
+  }
+  if (!lines) lines = {
     Chart: ["Airport Diagram|?", "Chart Type|?", "Split Screen|?"],
     DP: ["Departure Procedures|?", "Transition|?"],
     STAR: ["Arrival Procedures|?", "Transition|?"],
     APR: ["Approach Procedures|?", "Minimums|?"],
     WX: ["METAR|?", "TAF|?", "Winds|?"],
   }[S.airportSub] || ["Subpage|?"];
+  lines = lines.map(l => Array.isArray(l) ? l.join("|") : l);
   nPanel(c, 613, 62, 833, 562, "Airport " + S.airportSub + " (candidate)");
   lines.forEach((ln, i) => {
     const [a, b] = ln.split("|"), y = 100 + i * 30;
     mtxt(c, a, 627, y, 16, "#ddd");
     if (b) mtxt(c, b, 819, y, 16, CYAN, "right");
   });
-  mtxt(c, "values ? — not captured", 723, 540, 13, "#fa8", "center");
+  mtxt(c, aptId && perspHasData() ? dataAttribution() +
+    " · layout candidate" : "values ? — not captured", 723, 540, 13, "#fa8", "center");
 }
 function drawAuxWB(c) {
   prect(c, 122, 43, 718, 526, "#1f1f1f");
@@ -2561,14 +3188,17 @@ function drawFPL(c) {
   mapBase(c, 122, 482, [["DESOT",0.36,62],["VPBSP",0.55,62],["OGUCO",0.28,118],
     ["EXIBY",0.62,100],["EUDORA",0.20,215],["YETUK",0.42,228],["DIBDE",0.30,312],
     ["OLATH",0.72,292],["ORAVE",0.34,428],["ZIXAT",0.55,415],["SPRNT",0.44,492],["SKINI",0.62,492]]);
+  if (perspInCoverage())
+    drawRealMap(c, 302, 400, 128 / S.sim.rangeNm, [122, 43, 482, 569], {});
   mapChrome(c, 122); cellBox(c, 366, 50);
   rangeArc(c, 302, 400, 128);
   prect(c, 188, 262, 52, 36, "#000", CYAN);
   mtxt(c, "AUTO", 214, 273, 13, CYAN, "center");
   mtxt(c, S.sim.rangeNm + "NM", 214, 289, 15, "#fff", "center");
   ownship(c, 302, 400, 19);
-  prect(c, 314, 368, 56, 22, "#fff", "#333");
-  mtxt(c, "KIXD", 342, 379, 17, "#000", "center");
+  if (!perspInCoverage()) {
+    prect(c, 314, 368, 56, 22, "#fff", "#333");
+    mtxt(c, "KIXD", 342, 379, 17, "#000", "center"); }
   const fpx = S.fplView === "Narrow" ? 360 : 482;
   nPanel(c, fpx, 52, 833, 372, "Active Flight Plan" + (S.fplView === "Narrow" ? " (Narrow candidate)" : ""));
   mtxt(c, "KIXD / -------", 540, 76, 18, CYAN);
@@ -2619,6 +3249,7 @@ function drawChecklist(c) {
   mtxt(c, "Go to Next Checklist?", 822, 548, 17, CYAN, "right");
 }
 function drawNRST(c) {
+  if (perspInCoverage()) { drawNrstReal(c, "APT", "Nearest Airports"); return; }
   // Airport diagram map, original: big 18-36 + 04-22 runways
   prect(c, 122, 43, 490, 526, "#738421");
   const rwy = (x0, y0, x1, y1, w) => { pline(c, [[x0, y0], [x1, y1]], "#a8a8a8", w);
@@ -2809,8 +3440,75 @@ Object.assign(PAGE_DEFS, {
             Delete: ["Delete Flight Plan", ["Confirm|? (candidate)"]] } },
 });
 S.pageOpts = {};
+
+const NRST_KINDS = { "Nearest Intersections": "FIX",
+  "Nearest NDB": "NDB", "Nearest VOR": "VOR",
+  "Nearest User WPTS": "USER", "Nearest Frequencies": "FREQ",
+  "Nearest Airspaces": "AIRSPACE" };
+const WPT_KINDS = { "Intersection Info": "FIX", "VOR Info": "VOR",
+  "NDB Info": "NDB", "User Waypoint": "USER" };
+function drawWptKindReal(c, kind) {
+  const sel = (S.wptSel && perspWpt(S.wptSel) &&
+               perspWpt(S.wptSel).kind === kind)
+    ? perspWpt(S.wptSel)
+    : (kind === "USER" ? S.userWpts[0]
+       : perspNearest(kind, 1)[0]);
+  if (perspInCoverage())
+    drawRealMap(c, 367, 306, 150 / S.sim.rangeNm, [122, 43, 612, 569],
+      { northUp: true });
+  else prect(c, 122, 43, 490, 526, "#738421");
+  mapChrome(c, 122, true); cellBox(c, 496, 50);
+  ownship(c, 367, 306, 17);
+  nPanel(c, 613, 52, 833, 562, S.mfdPage);
+  if (!sel) {
+    mtxt(c, kind === "USER" ? "No user waypoints stored" :
+      "None in FAA subset", 624, 92, 16, "#fa8");
+    mtxt(c, "GCU entry / New creates (candidate)", 624, 120, 14, "#ddd");
+    return;
+  }
+  const o = { lat: S.sim.lat, lon: S.sim.lon };
+  const [la, lo] = fmtLatLon(sel);
+  const lines = [[sel.id, sel.kind], [sel.name || "", ""],
+    ["Lat", la], ["Lon", lo],
+    ["BRG/DIS", String(Math.round(brgTo(o, sel))).padStart(3, "0") +
+      "° " + distNm(o, sel).toFixed(1) + "NM"]];
+  if (sel.freq) lines.push(["Freq", kind === "NDB"
+    ? sel.freq + " kHz" : (+sel.freq).toFixed(3)]);
+  if (kind === "VOR") lines.push(["Mag Var", "? not in subset"]);
+  const nearVor = perspNearest("VOR", 1)[0];
+  if (nearVor) lines.push(["Nearest VOR", nearVor.id + " " +
+    nearVor.dist.toFixed(1) + "NM"]);
+  lines.forEach(([a, b], i) => {
+    const y = 86 + i * 30;
+    mtxt(c, String(a).slice(0, 26), 624, y, 16, i === 0 ? CYAN : "#ddd");
+    if (b) mtxt(c, String(b), 826, y, 16, CYAN, "right"); });
+  mtxt(c, dataAttribution(), 624, 545, 12, "#fa8");
+}
 function drawCandidatePage(c, def) {
   prect(c, 122, 43, 718, 526, "#000");
+  if (perspHasData() && S.mfdPage === "Databases") {
+    const d = perspData();
+    def = { ...def, panels: [
+      ["Active Databases (real subset)", [
+        "Navigation|FAA CIFP " + d.meta.cycle,
+        "Charts|FAA d-TPP " + (d.chartMeta ? d.chartMeta.cycle : "?"),
+        "Geography|Natural Earth 10m",
+        "Terrain|---- not bundled", "Obstacles|---- not bundled",
+        "SafeTaxi|---- not bundled"]],
+      ["Coverage", ["Centre|" + d.meta.centre,
+        "Airports|" + d.meta.counts.airports,
+        "Procedures|" + (d.meta.counts.approaches +
+          d.meta.counts.stars + d.meta.counts.sids),
+        "Static cycle — may be stale"]]] };
+  }
+  if (S.mfdPage === "GPS Status") {
+    const [la, lo] = fmtLatLon(S.sim);
+    def = { ...def, panels: [
+      ["GPS Position (demo)", ["Lat|" + la, "Lon|" + lo,
+        "Alt|" + Math.round(S.sim.alt) + " FT", "EPU|---- NM"]],
+      ["Satellites", ["SV list|?", "Signal bars|?"]],
+      ["Receiver", ["GPS 1|?", "GPS 2|?", "SBAS/WAAS|?"]]] };
+  }
   const sub = S.pageSub[S.mfdPage];
   const panels = (sub && def.subs && def.subs[sub])
     ? [def.subs[sub], ...def.panels] : def.panels;
@@ -2840,7 +3538,103 @@ function drawCandidatePage(c, def) {
   mtxt(c, "CANDIDATE layout/values (?) — " + def.src + "; not captured",
        481, 552, 13, "#fa8", "center");
 }
+
+function drawMapPageReal(c, kind) {
+  const wx = perspData().wx;
+  if (kind === "IFR/VFR Charts") {
+    const aptId = S.wptSel ||
+      (perspNearest("APT", 1)[0] || {}).id || "KCDW";
+    const tabs = { DP: "STAR", STAR: "STAR", APR: "APR", Info: "INFO" };
+    const tab = tabs[S.chartTab] || "APR";
+    let list = perspCharts(aptId, tab);
+    if (!list.length) list = perspCharts(aptId);
+    S.chartSel = clamp(S.chartSel, 0, Math.max(0, list.length - 1));
+    const sel = list[S.chartSel];
+    prect(c, 122, 43, 718, 526, "#222");
+    // Plate image (FAA d-TPP public domain) when bundled.
+    const imgSrc = sel && perspData().chartImgs[sel.pdf];
+    let drew = false;
+    if (imgSrc && typeof Image !== "undefined") {
+      const im = perspImage(imgSrc);
+      if (im) {
+        const sc = Math.min(470 / im.naturalWidth, 500 / im.naturalHeight);
+        c.drawImage(im, 140, 56, im.naturalWidth * sc,
+          im.naturalHeight * sc);
+        drew = true;
+      }
+    }
+    if (!drew) {
+      prect(c, 140, 56, 460, 500, "#e8e4d8", "#888");
+      mtxt(c, aptId, 370, 100, 26, "#222", "center");
+      mtxt(c, sel ? sel.name : "No chart in subset", 370, 132, 16, "#444", "center");
+      mtxt(c, sel ? sel.pdf : "", 370, 156, 14, "#666", "center");
+      mtxt(c, "plate image loading / not bundled", 370, 490, 13, "#a60", "center");
+    }
+    nPanel(c, 620, 52, 833, 562, aptId + " Charts " + tab);
+    list.slice(0, 14).forEach((ch, i) => {
+      const y = 82 + i * 30;
+      if (i === S.chartSel) prect(c, 626, y - 13, 200, 26, "rgba(0,240,241,.18)");
+      mtxt(c, ch.name.slice(0, 24), 634, y, 14,
+           i === S.chartSel ? CYAN : "#fff"); });
+    mtxt(c, "FAA d-TPP " + (perspData().chartMeta
+      ? perspData().chartMeta.cycle : "?") + " · layout candidate",
+      634, 545, 12, "#fa8");
+    return;
+  }
+  const dark = kind === "Traffic Map" || kind === "Stormscope";
+  drawRealMap(c, 470, 400, 150 / S.sim.rangeNm, [122, 43, 840, 569],
+    { dark, northUp: kind === "Stormscope",
+      nexrad: kind === "Weather Data Link" &&
+        ["NEXRAD", "Echo Top", "CLD Top"].includes(S.wxProd),
+      ltng: kind === "Stormscope" || S.wxProd === "XM LTNG",
+      metar: kind === "Weather Data Link" && S.wxProd === "METAR",
+      traffic: kind === "Traffic Map" ? true : undefined });
+  mapChrome(c, 122, kind === "Stormscope");
+  rangeArc(c, 470, 400, 150);
+  c.save(); c.translate(470, 400);
+  c.rotate(kind === "Stormscope" ? 0 : S.sim.hdg * Math.PI / 180);
+  ownship(c, 0, 0, 19); c.restore();
+  if (kind === "Weather Data Link") {
+    cellBox(c, 720, 50);
+    const prod = S.wxProd;
+    const live = wx && wx.live && wx.live[prod === "XM LTNG" ? "LTNG" : prod];
+    const age = wx && typeof wxAgeLabel === "function"
+      ? wxAgeLabel(prod === "XM LTNG" ? "LTNG" : prod) : "?";
+    nPanel(c, 140, 60, 430, 210, "Weather " + prod);
+    const lines = [
+      ["Source", live ? "LIVE " + live.src : "SAMPLE"],
+      ["Age", age], ["Attribution", dataAttribution()],
+    ];
+    if (prod === "METAR" && wx) {
+      const near = perspNearest("APT", 6)
+        .find(w => wx.metars[w.id]);
+      if (near) { lines.push([near.id, wx.metars[near.id].cat]);
+        lines.push([wx.metars[near.id].raw.slice(0, 36), ""]); }
+    }
+    if (prod === "SIG/AIR" && wx)
+      (wx.sigair || []).slice(0, 3)
+        .forEach(sg => lines.push([sg.kind, sg.id.slice(0, 22)]));
+    if (prod === "CELL MOV" && wx)
+      (wx.cells || []).slice(0, 3).forEach(cl =>
+        lines.push(["Cell", cl.dir + "°/" + cl.kt + "KT"]));
+    lines.slice(0, 5).forEach(([a, b], i) => {
+      mtxt(c, a.slice(0, 36), 154, 92 + i * 26, 14, "#ddd");
+      if (b) mtxt(c, String(b).slice(0, 20), 416, 92 + i * 26, 14, CYAN, "right"); });
+  }
+  if (kind === "Traffic Map")
+    mtxt(c, "Demo targets (no live traffic feed) · " + S.sim.rangeNm + "NM",
+      470, 175, 14, "#fff", "center");
+  if (kind === "Stormscope")
+    mtxt(c, "STRMSCP " + S.sim.rangeNm + "NM · " +
+      (wx && wx.live && wx.live.LTNG ? "LIVE LTNG" : "SAMPLE LTNG"),
+      470, 150, 15, "#0ff", "center");
+  prect(c, 122, 546, 360, 22, "rgba(0,0,0,.75)");
+  mtxt(c, dataAttribution() + " · layout candidate", 130, 557, 13, "#ddd");
+}
 function drawMapPage(c, kind) {
+  if (perspInCoverage() && kind !== "TAWS-B") {
+    drawMapPageReal(c, kind); return;
+  }
   // Map-family candidate pages over the original map base.
   mapBase(c, 122, 840, [["DESOT",0.36,62],["AYOBU",0.66,66],["OGUCO",0.30,118],
     ["LENEXA",0.74,205],["OLATH",0.60,292],["KOJC",0.72,322],["KIXD",0.52,398]]);
@@ -2948,6 +3742,11 @@ function drawMFD(c) {
     else if (!S.mfdRow && S.mfdPage === "Active Flight Plan") drawFPL(c);
     else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
     else if (!S.mfdRow && S.mfdPage === "Nearest Airports") drawNRST(c);
+    else if (!S.mfdRow && perspInCoverage() &&
+             NRST_KINDS[S.mfdPage])
+      drawNrstReal(c, NRST_KINDS[S.mfdPage], S.mfdPage);
+    else if (!S.mfdRow && perspHasData() && WPT_KINDS[S.mfdPage])
+      drawWptKindReal(c, WPT_KINDS[S.mfdPage]);
     else if (!S.mfdRow && ["Traffic Map","Stormscope","Weather Data Link","TAWS-B","IFR/VFR Charts"].includes(S.mfdPage))
       drawMapPage(c, S.mfdPage);
     else if (!S.mfdRow && PAGE_DEFS[S.mfdPage]) drawCandidatePage(c, PAGE_DEFS[S.mfdPage]);
@@ -3348,6 +4147,8 @@ if (typeof document !== "undefined") {
                      "Scenario preset: " + label);
         b.dataset.scenario = name;
       });
+      mk("FAA data area (KCDW)", () => perspGoDataArea(),
+         "Reposition demo into FAA CIFP/NASR coverage (KCDW region)");
       // Drag-yoke pad: horizontal = roll, vertical = pitch
       // (pull down = nose up); springs back to centre on release.
       const yoke = document.createElement("div");
@@ -3532,5 +4333,9 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
   perspFontRow, PERSP_ASSETS, gtxt,
+  perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
+  perspSearch, perspProcs, perspCharts, perspSetPosition,
+  perspGoDataArea, drawRealMap, nrstRows, dataAttribution,
+  distNm, brgTo,
   get airframe() { return perspAirframe; },
 };

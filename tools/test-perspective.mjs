@@ -3,7 +3,17 @@
 import fs from "fs"; import vm from "vm";
 const A = (c, m) => { if (!c) throw new Error("ASSERT " + m); console.log("ok -", m); };
 const js = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
-const ctx = { console }; vm.createContext(ctx); vm.runInContext(js, ctx);
+// Slice 26: load shared legacy data modules ahead of perspective.js,
+// exactly as build-perspective inlines them (data-faa legacy tail
+// stripped; charts plate images omitted in harness for speed).
+const readApp = f => fs.readFileSync(new URL("../app/" + f, import.meta.url), "utf8");
+let faaJs = readApp("data-faa.js");
+faaJs = faaJs.slice(0, faaJs.indexOf("// Replace synthetic DB"));
+let chartJs = readApp("charts-data.js");
+chartJs = chartJs.slice(0, chartJs.indexOf("const CHART_IMGS"));
+const ctx = { console }; vm.createContext(ctx);
+vm.runInContext([faaJs, readApp("data-map.js"), readApp("wx.js"),
+  chartJs, js].join("\n"), ctx);
 const P = ctx.__PERSP, { PERSP, S } = P;
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 A(eq(PERSP.pfdRows.top, ["Engine","Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR","Ident","TMR/REF","Nearest","Alerts"]),
@@ -678,5 +688,59 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   P.perspSetAirframe("SR20"); P.perspSetMFD("Map", "Navigation Map");
   const html25 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
   A(html25.includes("Slice 25"), "slice25 page note");
+}
+// ---- Slice 26 real FAA data wiring ----
+{
+  A(P.perspHasData() && P.perspData().meta.cycle === "2026-11-26" &&
+    P.perspData().wpts.length > 1500,
+    "slice26 FAA CIFP/NASR module loaded (cycle 2026-11-26)");
+  A(P.perspWpt("KCDW").name === "Essex County" &&
+    P.perspWpt("SAX").kind === "VOR" && P.perspWpt("SAX").freq === 115.7,
+    "slice26 real waypoint lookup KCDW/SAX");
+  A(P.perspSearch("KCD")[0].id === "KCDW" &&
+    P.perspProcs("KCDW", "APR").some(pr => pr.name.includes("RNAV")),
+    "slice26 search + CIFP approaches for KCDW");
+  A(P.perspCharts("KCDW", "APR").length >= 3 &&
+    P.perspData().chartMeta.cycle === "2612",
+    "slice26 FAA d-TPP chart list KCDW");
+  A(!P.perspInCoverage(),
+    "slice26 captured KIXD position outside KCDW coverage (honest)");
+  A(P.perspGoDataArea() && P.perspInCoverage() && S.sim.running,
+    "slice26 FAA data area repositions into coverage");
+  const near = P.perspNearest("APT", 5);
+  A(near[0].dist < 15 && near.some(w => w.id === "KCDW"),
+    "slice26 nearest airports real (" + near[0].id + " " +
+    near[0].dist.toFixed(1) + "NM)");
+  A(P.perspNearest("VOR", 3)[0].kind === "VOR" &&
+    P.nrstRows("FREQ").every(w => w.freq) &&
+    P.nrstRows("AIRSPACE").length > 0,
+    "slice26 NRST VOR/FREQ/AIRSPACE rows real");
+  A(/FAA 2026-11-26/.test(P.dataAttribution()),
+    "slice26 attribution label " + P.dataAttribution());
+  // Declutter levels change symbology kinds (functional Detail).
+  S.detail = "1"; const d1 = P.detailDensity();
+  S.detail = "All"; const dAll = P.detailDensity();
+  A(d1 < dAll, "slice26 Detail declutter density 1 < All");
+  // Weather module adapter: wx.js sample METAR + winds via S getters.
+  const wx = P.perspData().wx;
+  A(wx && wx.metars.KCDW && wx.metars.KCDW.cat === "VFR" &&
+    S.lat === S.sim.lat && S.fpl === S.nav.active,
+    "slice26 wx.js SAMPLE METAR + legacy S adapter");
+  // Charts/WX softkeys select real lists/products.
+  P.perspSetMFD("Map", "IFR/VFR Charts"); P.perspPressMFD(7);
+  A(S.chartTab === "APR", "slice26 Charts APR tab");
+  P.perspSetMFD("Map", "Weather Data Link"); P.perspPressMFD(7);
+  A(S.wxProd === "METAR" && S.mapOpts.METAR === true,
+    "slice26 WX METAR product select");
+  P.perspSetMFD("NRST", "Nearest Airports"); P.perspPressMFD(4);
+  A(S.mfdPage === "Airport Info" && S.wptSel,
+    "slice26 NRST APT softkey -> Airport Info " + S.wptSel);
+  const html26 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html26.includes("Slice 26") && html26.includes("Open-Meteo") &&
+    html26.includes("RainViewer") && html26.includes('src="data-faa.js"'),
+    "slice26 page note + attribution + data script tags");
+  // Restore captured ground state for any later harness use.
+  S.sim = P.SIM0(); S.wptSel = null; S.detail = "All";
+  P.perspSetMFD("Map", "Navigation Map");
 }
 console.log("ALL PASS (perspective)");

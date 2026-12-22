@@ -128,7 +128,12 @@ with manual sublevels and ? values, AFCS annunciation model,
 popup geometry from exemplar constants. SVT locked out. Rows,
 EIS values, page groups and panel labels verbatim from the Dec 22,
 2026 oracle capture / Pilot's Guide; click softkeys (label row or
-hardware row) on either display. See docs/perspective-plus.md.</p>
+hardware row) on either display. See docs/perspective-plus.md.
+Slice 26: real FAA CIFP/NASR + Natural Earth map, d-TPP charts and
+datalink weather (shared legacy modules) drive the Nav Map, inset/
+HSI map, NRST/WPT and Charts/WX pages inside KCDW-region coverage
+— use the “FAA data area (KCDW)” control; the captured KIXD ground
+state is outside that subset and keeps its captured depiction.</p>
 <div class="row" role="group" aria-label="Airframe">
 <button class="key" data-airframe="SR20">SR20</button>
 <button class="key" data-airframe="SR22">SR22</button>
@@ -164,9 +169,17 @@ zones, printed labels). Most key behaviour not captured/modelled.</p>
 </section>
 </main>
 <footer><p>Original redrawn symbology; labels/layout facts from the Garmin
-Pilot's Guide 190-02183-03 Rev. A and Dec 22, 2026 oracle capture. No Garmin/Cirrus assets.<!--@public-only--> SIL OFL 1.1
+Pilot's Guide 190-02183-03 Rev. A and Dec 22, 2026 oracle capture. No Garmin/Cirrus assets.
+Nav data &amp; charts: FAA CIFP/NASR/d-TPP (public domain), cycle 2026-11-26,
+KCDW-region subset, static — may be stale. Geography: Natural Earth (public
+domain). METAR/TAF/SIGMET/PIREP/cells/surface: Iowa Environmental Mesonet,
+Iowa State University; alerts: NOAA/NWS (public domain). Winds aloft &amp;
+freezing level: Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>
+(CC BY 4.0). Radar: Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>.
+Lightning/cloud tops: synthetic SAMPLE in the public build, labelled in the sim.<!--@public-only--> SIL OFL 1.1
 font credit applies to the legacy app font system reused later.<!--@/public-only--></p></footer>
 <script>const PERSP_VARIANT="__VARIANT__";</script>
 <!--@persp-overlay-->
+<script src="data-faa.js"></script><script src="data-map.js"></script><script src="wx.js"></script><script src="charts-data.js"></script>
 <script src="perspective.js"></script>
 </body></html>

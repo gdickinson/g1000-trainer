@@ -45,11 +45,40 @@ if (!html.includes("<!--@persp-overlay-->"))
 html = html.replace("<!--@persp-overlay-->", overlayJs);
 const js = strip(fs.readFileSync(new URL("app/perspective.js", root), "utf8"));
 html = html.replace('<script src="perspective.js"></script>', "<script>\n" + js + "\n</script>");
+// Slice 26: inline the shared legacy data modules (same files the
+// legacy bundle uses; legacy build untouched). data-faa's tail
+// mutates legacy WPTS/PROCDB bindings — Perspective reads
+// FAA_WPTS/FAA_PROCDB directly, so that tail is stripped here.
+// wx.js overlay-lightning seam: full variant may inject the
+// private wx-ltng.js from the overlay dir; public = synthetic
+// SAMPLE only (placeholder stripped).
+for (const f of ["data-faa.js", "data-map.js", "wx.js", "charts-data.js"]) {
+  let dataJs = strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
+  if (f === "data-faa.js") {
+    const cut = dataJs.indexOf("// Replace synthetic DB");
+    if (cut < 0) throw new Error("data-faa.js tail marker missing");
+    dataJs = dataJs.slice(0, cut);
+  }
+  if (f === "wx.js") {
+    const ltng = variant === "full" && overlay &&
+      fs.existsSync(path.join(overlay, "wx-ltng.js"))
+      ? fs.readFileSync(path.join(overlay, "wx-ltng.js"), "utf8") : "";
+    dataJs = dataJs.replace("/*@overlay-ltng*/", ltng);
+  }
+  const tag = '<script src="' + f + '"></script>';
+  if (!html.includes(tag)) throw new Error("perspective.html missing " + tag);
+  html = html.replace(tag, "<script>\n" + dataJs + "\n</script>");
+}
 if (/@(?:full|public)-only|__VARIANT__|@persp-overlay/.test(html))
   throw new Error("unresolved marker");
 if (variant === "public") {
   if (/blitzortung/i.test(html)) throw new Error("public bundle contains private lightning feed");
-  if (/data:image\/(png|webp)/.test(html)) throw new Error("public bundle contains PNG/WebP data URI");
+  // PNG data URIs banned; WebP allowed only as FAA d-TPP plate
+  // images from charts-data.js (public domain, same as legacy).
+  if (/data:image\/png/.test(html)) throw new Error("public bundle contains PNG data URI");
+  const noCharts = html.replace(/CHART_IMGS[\s\S]*?<\/script>/, "");
+  if (/data:image\/webp/.test(noCharts))
+    throw new Error("public bundle contains non-chart WebP data URI");
   if (/font-persp-full|textures-persp-full|font-full|textures-full/.test(html))
     throw new Error("private asset referenced in public bundle");
   if (/perspective\/full/.test(html)) throw new Error("public bundle links private gated path");

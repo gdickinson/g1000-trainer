@@ -428,6 +428,8 @@ function perspExpireSublevel(nowMs) {
 }
 function mfdRowLabels() {
   if (S.mfdRow) return PERSP.mfdRows[S.mfdRow];
+  if (typeof PAGE_DEFS !== "undefined" && PAGE_DEFS[S.mfdPage])
+    return PAGE_DEFS[S.mfdPage].row.slice();
   const row = (PERSP.mfdRows[S.mfdPage] || Array(12).fill(B)).slice();
   if (S.mfdPage === "Navigation Map") row[9] = S.detail;
   return row;
@@ -603,6 +605,12 @@ function perspPressMFD(i) {
   else if (S.mfdPage === "Engine" && label === "Anti-Ice") S.mfdRow = "Anti-Ice";
   else if (S.mfdPage === "Engine" && label === "Assist") S.assist = !S.assist;
   else if (S.mfdPage === "Engine" && label === "Fuel-W&B") S.mfdRow = "Initial Usable Fuel";
+  else if (PAGE_DEFS[S.mfdPage]) {
+    const key = S.mfdPage + ":" + label;
+    S.pageOpts[key] = !S.pageOpts[key];
+    setStatus(label + " " + (S.pageOpts[key] ? "selected" : "deselected") +
+      " — candidate page (" + PAGE_DEFS[S.mfdPage].src + "), not captured.");
+  }
   else setStatus(label + " — sublevel/behaviour not captured; not invented.");
   perspRender();
 }
@@ -2008,6 +2016,67 @@ function drawNRST(c) {
   ["KIXD–ILS 36","KIXD–RNAVGPS 04 LPV","KIXD–RNAVGPS 18 LNAV+","KIXD–RNAVGPS 22 LPV"]
     .forEach((t, i) => mtxt(c, t, 624, 474 + i * 26, 18, CYAN));
 }
+// ---- Slice 19 candidate MFD pages (Aux) ----
+// Page/field/softkey labels from Pilot's Guide 190-02183-03
+// (manual inventory §§7,10); layout, values and softkey positions
+// are CANDIDATE (uncaptured) and labelled as such on-page.
+const PAGE_DEFS = {
+  "XM Radio": { src: "manual pp478-482", row: ["Engine","","Radio","Info","Channel","More","","Volume","","","","Checklist"],
+    panels: [["SiriusXM Radio", ["Channel|184  Chill", "Artist|—", "Title|—", "Category|Music"]],
+             ["Presets", ["1  184 Chill", "2  150 Comedy", "3  122 CNN", "4  088 NFL"]],
+             ["Signal", ["XM Signal|----", "Subscription|----"]]] },
+  "System Status": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
+    panels: [["LRU Status", ["PFD GDU|OK", "MFD GDU|OK", "AHRS 1|OK", "ADC 1|OK", "GPS 1|OK", "GPS 2|OK"]],
+             ["Software", ["PFD|2647.N3 (manual)", "MFD|2647.N3 (manual)"]],
+             ["Electrical", ["Ess Bus|27.0 V", "Main Bus|32.0 V"]]] },
+  "System Setup": { src: "manual pp31-39", row: ["Engine","","Units","CDI","Alerts","Audio","","Defaults","","","","Checklist"],
+    panels: [["Display Units", ["Position|hddd°mm.mm'", "Nav Angle|MAG", "Temperature|°F/°C", "Fuel|GAL"]],
+             ["Settings", ["GPS CDI|0.30 NM", "FD Format|Single Cue", "BARO Alert|On", "Airspace Alert|On"]],
+             ["Crew Profile", ["Active|Default", "Profiles|SD import/export"]]] },
+  "GPS Status": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
+    panels: [["GPS Position", ["Lat|N 38°49.85'", "Lon|W094°53.49'", "Alt|---- FT", "EPU|---- NM"]],
+             ["Satellites", ["SV 12  ▂▄▆█", "SV 25  ▂▄▆", "SV 31  ▂▄", "SV 14  ▂▄▆█", "SV 02  ▂"]],
+             ["Receiver", ["GPS 1|3D Diff", "GPS 2|3D Diff", "WAAS|----"]]] },
+  "Utility": { src: "manual p39", row: ["Engine","","Timer","Trip","Scheduler","","","","","","","Checklist"],
+    panels: [["Timers", ["Flight Timer|0:35:37", "Count Up|0:00:00", "Count Down|--:--:--"]],
+             ["Trip Statistics", ["Distance|---- NM", "Avg GS|---- KT", "Fuel Used|7.6 GAL"]],
+             ["Scheduler", ["No events (candidate)"]]] },
+  "Trip Planning": { src: "manual pp268-271", row: ["Engine","","Manual","WPTs","CUM","REM","","","","","","Checklist"],
+    panels: [["Trip Plan", ["From|KIXD", "To|----", "Distance|---- NM", "ETE|--:--"]],
+             ["Fuel", ["Fuel On Board|---- GAL", "Fuel Required|---- GAL", "Reserve|---- GAL"]],
+             ["Winds", ["Cruise Alt|4500 FT", "Wind|----° / -- KT"]]] },
+  "Video": { src: "manual pp487-489", row: ["Engine","","Setup","Contrast","Bright","SAT","Reset","Hide Map","","","Back","Checklist"],
+    panels: [["Video Input 1", ["No signal (candidate)", "Contrast|50%", "Brightness|50%"]],
+             ["Video Input 2", ["No signal (candidate)"]]] },
+  "ADS-B Status": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
+    panels: [["ADS-B In", ["Traffic|OPER", "FIS-B WX|N/A", "Targets|3 (demo)"]],
+             ["ADS-B Out", ["Mode|ALT", "Flight ID|N8568S", "Squawk|1234"]]] },
+  "Connext Setup": { src: "manual pp473-475", row: ["Engine","","Pair","FPL Import","WiFi DB","Auto-Con","","","","","","Checklist"],
+    panels: [["Bluetooth", ["Name|Perspective+ (candidate)", "Paired Devices|none"]],
+             ["Flight Stream", ["FPL Import|Enabled", "Database WiFi|Off", "Auto-Connect|On"]]] },
+  "Databases": { src: "manual appendix pp519-532", row: ["Engine","","Update","Details","Restart","","","","","","","Checklist"],
+    panels: [["Active Databases", ["Navigation|----", "Terrain|----", "Obstacles|----", "Charts|----", "SafeTaxi|----"]],
+             ["Standby", ["Navigation|----", "Update via SD (candidate)"]]] },
+};
+S.pageOpts = {};
+function drawCandidatePage(c, def) {
+  prect(c, 122, 43, 718, 526, "#000");
+  const cols = def.panels.length > 2 ? 2 : 1;
+  def.panels.forEach(([title, lines], i) => {
+    const x0 = 130 + (i % cols) * 356, y0 = 52 + Math.floor(i / cols) * 196;
+    const x1 = cols === 2 ? x0 + 348 : 832, y1 = y0 + 186;
+    nPanel(c, x0, y0, x1, y1, title);
+    lines.forEach((ln, j) => {
+      const [a, b] = ln.split("|");
+      const y = y0 + 34 + j * 27;
+      if (y > y1 - 12) return;
+      mtxt(c, a, x0 + 14, y, 16, "#ddd");
+      if (b) mtxt(c, b, x1 - 14, y, 16, CYAN, "right");
+    });
+  });
+  mtxt(c, "CANDIDATE layout/values — " + def.src + "; not captured",
+       481, 545, 13, "#fa8", "center");
+}
 function drawMFD(c) {
   const title = S.mfdRow || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
@@ -2028,6 +2097,7 @@ function drawMFD(c) {
     else if (!S.mfdRow && S.mfdPage === "Active Flight Plan") drawFPL(c);
     else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
     else if (!S.mfdRow && S.mfdPage === "Nearest Airports") drawNRST(c);
+    else if (!S.mfdRow && PAGE_DEFS[S.mfdPage]) drawCandidatePage(c, PAGE_DEFS[S.mfdPage]);
     else {
       mtxt(c, title.toUpperCase(), 480, 240, 22, "#fff", "center");
       mtxt(c, PERSP.mfdRows[S.mfdRow || S.mfdPage] ?
@@ -2403,7 +2473,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
   perspSimStart, perspSimStop, perspSimStep, perspKnob, perspKnobPush,
-  simEngine,
+  simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
   perspFontRow, PERSP_ASSETS, gtxt,
   get airframe() { return perspAirframe; },

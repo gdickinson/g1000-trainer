@@ -322,4 +322,17 @@ const eng = P.simEngine();
 A(eng.pwr === 67 && eng.rpm > 2000 && eng.ff > 8, "live engine values from throttle");
 A(html17.includes('id="persp-sim-controls"'), "sim controls in HTML");
 P.perspSimStop();
+// Slice 19 Aux candidate pages
+for (const pg of ["XM Radio","System Status","System Setup","GPS Status",
+                  "Utility","Trip Planning","Video","ADS-B Status",
+                  "Connext Setup","Databases"]) {
+  A(!!P.PAGE_DEFS[pg] && P.PAGE_DEFS[pg].row.length === 12 &&
+    /manual/.test(P.PAGE_DEFS[pg].src), "Aux candidate page " + pg);
+  A(P.perspSetMFD("Aux", pg) && P.mfdRowLabels().length === 12,
+    "Aux page reachable " + pg);
+}
+P.perspSetMFD("Aux", "XM Radio"); P.perspPressMFD(4);
+A(S.pageOpts["XM Radio:Channel"] === true && /candidate/.test(S.status),
+  "XM Channel candidate softkey toggles, labelled");
+P.perspSetMFD("Map", "Navigation Map");
 console.log("ALL PASS (perspective)");

@@ -414,3 +414,12 @@ APR/ALT/VS/FLC/VNV/LVL engage with FD chevron and candidate-
 labelled annunciations (no engaged capture). Arrow keys fly
 AP-off, +/- throttle. Model is plausible demo dynamics, not
 flight-model fidelity. Local only, no push.
+
+## Slice 19 Aux candidate pages (Dec 22, 2026)
+XM Radio, System Status, System Setup, GPS Status, Utility,
+Trip Planning, Video, ADS-B Status, Connext Setup and Databases
+pages implemented as candidate pages: page/field/softkey labels
+from Pilot's Guide 190-02183-03 (manual inventory §§7,10),
+layout/values/softkey positions uncaptured and labelled
+CANDIDATE on-page and in status text. Softkeys toggle candidate
+options. Local only, no push.

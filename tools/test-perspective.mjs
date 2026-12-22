@@ -74,7 +74,7 @@ A(JSON.stringify(g.asiX) === JSON.stringify([154 / 1024, 241 / 1024]) &&
 A(g.hsi.x === 460 / 1024 && g.hsi.y === 582 / 768 && g.hsi.rW === 160.3 / 1024,
   "HSI centre guest(460,582) tick-outer 160.3 slice10");
 A(g.eisW === 0.146 && g.inset.y[0] === 0.657 && g.inset.y[1] === 0.926, "EIS strip + inset native PNG");
-A(g.sky[0] === "#191166" && g.ground[0] === "#a93a0e" && g.land === "#738421" && g.hsiDisc === "#1c1314" && g.font.xScale === 0.84 && g.softBg === "#191919",
+A(g.sky[0] === "#191166" && g.ground[0] === "#a93a0e" && g.land === "#6b8021" && g.hsiDisc === "#1c1314" && g.font.xScale === 0.84 && g.softBg === "#191919",
   "SVT-off measured colours sky/ground/land/softkey");
 A(g.svtLocked === true && S.svtLocked === true && !JSON.stringify(g).includes("runway"), "SVT locked out, no runway");
 P.perspPressPFD(3); P.perspPressPFD(0); A(S.pfdRow === "svt", "PFD Opt > SVT sublevel");
@@ -82,7 +82,7 @@ P.perspPressPFD(1); A(S.pfdRow === "svt" && !S.toggles["svt:Terrain"], "Terrain 
 P.perspPressPFD(10); P.perspPressPFD(10); A(S.pfdRow === "top", "SVT Back x2 to top");
 A((html.match(/width="1280" height="902"/g) || []).length === 2, "both canvases 1280x902");
 A(html.includes("#343434"), "bezel colour in HTML");
-A(g.land === "#738421", "land colour geom (slice7)");
+A(g.land === "#6b8021", "land colour geom (slice7)");
 const js8 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
 A(js8.includes("Slice 8: MFD native-PNG rebuild (840x592"), "slice8 native MFD");
 A(js8.includes("nPanel(c, 613, 62, 833, 243") && js8.includes("nPanel(c, 142, 62, 542, 292") &&
@@ -184,4 +184,19 @@ const html12 = fs.readFileSync(new URL("../app/perspective.html", import.meta.ur
 A(html12.includes('id="persp-gmc-panel"') && html12.includes('id="persp-gcu-panel"') &&
   html12.includes("1352/976") && html12.includes("MFD right bezel blank"),
   "bezel/GMC/GCU panels in HTML");
+// Slice 13 declutter + geometry/interaction/mobile
+S.detail = "All"; A(P.detailDensity() === 1, "Detail All density 1");
+S.detail = "1"; A(P.detailDensity() === 0.25, "Detail 1 density 0.25");
+S.detail = "All";
+P.perspSetMFD("Map", "Navigation Map"); P.perspPressMFD(8);
+A(S.detail === "3" && P.mfdRowLabels()[9] === "3", "MFD Detail cycle + value cell");
+S.detail = "All";
+A(Math.abs(164 / 1352 - 0.1213) < 0.001 && Math.abs(1024 / 1352 - 0.7574) < 0.001 &&
+  Math.abs(768 / 976 - 0.7869) < 0.001, "bezel display rect percentages");
+const html13 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+A(html13.includes('name="viewport"') && html13.includes("@media (max-width:600px)") &&
+  html13.includes("width:min(680px,97vw)") && html13.includes("aspect-ratio:1352/976") &&
+  html13.includes("left:12.13%") && html13.includes("width:75.74%"),
+  "mobile viewport + responsive bezel geometry");
+A(html13.includes('id="persp-start"'), "click-to-start retained (mobile)");
 console.log("ALL PASS (perspective)");

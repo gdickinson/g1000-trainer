@@ -61,7 +61,7 @@ const PERSP = {
     inset: { x: [0, 0.233], y: [0.657, 0.926] }, eisW: 0.146,
     sky: ["#191166", "#2c2886", "#423daf", "#6a69f7"],
     ground: ["#a93a0e", "#92320d", "#542511", "#26120b", "#190a0a"],
-    land: "#738421", hsiDisc: "#1c1314",
+    land: "#6b8021", hsiDisc: "#1c1314",
     // Font measured native PNG @840x592: HSI/tape cap 13px, digit w ~9.5px
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: true },
@@ -207,7 +207,9 @@ function perspExpireSublevel(nowMs) {
 }
 function mfdRowLabels() {
   if (S.mfdRow) return PERSP.mfdRows[S.mfdRow];
-  return PERSP.mfdRows[S.mfdPage] || Array(12).fill(B);
+  const row = (PERSP.mfdRows[S.mfdPage] || Array(12).fill(B)).slice();
+  if (S.mfdPage === "Navigation Map") row[9] = S.detail;
+  return row;
 }
 function setStatus(t) {
   S.status = t;
@@ -347,6 +349,10 @@ function perspPressMFD(i) {
   } else if (S.mfdRow === "Initial Usable Fuel") {
     if (label === "W&B") perspSetMFD("Aux", "Weight and Balance");
     else setStatus("Initial Usable Fuel: " + label + " (behaviour not captured).");
+  } else if (label === "Detail" || (label === "All" && S.mfdPage === "Navigation Map")) {
+    const cyc = ["All", "3", "2", "1"];
+    S.detail = cyc[(cyc.indexOf(S.detail) + 1) % cyc.length];
+    setStatus("Map Detail " + S.detail + " (declutter density).");
   } else if (label === "Engine") perspSetMFD("EIS", "Engine");
   else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
   else if (label === "Charts") perspSetMFD("Map", "IFR/VFR Charts");
@@ -728,13 +734,14 @@ function drawPFDInner(c) {
     ptxt(c, "KIXD", ix + iw * 0.58 + 38, iy + ih * 0.60 + 16, 25, "#000", "center");
     // Slice 7 inset density (original symbology, measured colours):
     // obstacle asterisks, traffic tags, waypoint diamonds, cyan triangles
-    const obst = (ox, oy, sc) => { c.strokeStyle = "#a00"; c.lineWidth = 3;
+    const obst = (ox, oy, sc) => { c.strokeStyle = "#a00"; c.lineWidth = 2;
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
         pline(c, [[ox - sc * Math.cos(a), oy - sc * Math.sin(a)],
-                  [ox + sc * Math.cos(a), oy + sc * Math.sin(a)]], "#a00", 3); } };
+                  [ox + sc * Math.cos(a), oy + sc * Math.sin(a)]], "#a00", 2); } };
     [[0.10,0.42],[0.30,0.18],[0.58,0.16],[0.70,0.30],[0.82,0.22],[0.66,0.44],
      [0.74,0.52],[0.60,0.56],[0.18,0.86],[0.88,0.66],[0.42,0.30],[0.95,0.40]]
-      .forEach(([fx, fy]) => obst(ix + iw * fx, iy + ih * fy, 11));
+      .filter((_, i) => i / 12 < detailDensity())
+      .forEach(([fx, fy]) => obst(ix + iw * fx, iy + ih * fy, 8));
     const diamond = (ox, oy, sc) => { c.fillStyle = "#fff"; c.strokeStyle = "#000"; c.lineWidth = 2;
       c.beginPath(); c.moveTo(ox, oy - sc); c.lineTo(ox + sc, oy); c.lineTo(ox, oy + sc);
       c.lineTo(ox - sc, oy); c.closePath(); c.fill(); c.stroke(); };
@@ -1228,15 +1235,23 @@ function drawEnginePage(c) {
   mtxt(c, "Density Alt  _____ FT", 703, 500, 16, "#ddd", "center");
   mtxt(c, "OAT  55°F  13°C  (ISA +0°C)", 703, 530, 16, "#fff", "center");
 }
+// Declutter density by Detail level (All/3/2/1): fraction of
+// obstacle/label symbology drawn. Styling measured slice 13 vs
+// native crops: land median #6b7e21, obstacle-red coverage was
+// 2-4x native (stars too large), airspace blue under-drawn.
+function detailDensity() {
+  return { All: 1, "3": 0.7, "2": 0.45, "1": 0.25 }[S.detail] ?? 1;
+}
 function mapBase(c, x0, x1, labels) {
-  prect(c, x0, 43, x1 - x0, 526, "#677d20");
+  const dens = detailDensity();
+  prect(c, x0, 43, x1 - x0, 526, "#6b7e21");
   // subtle land variation patches (original)
   c.fillStyle = "rgba(85,105,35,.25)";
   [[0.1,90,0.35,180],[0.55,60,0.3,150],[0.2,380,0.4,160],[0.65,400,0.3,140]].forEach(([fx,y,fw,h]) =>
     c.fillRect(x0 + (x1 - x0) * fx, y, (x1 - x0) * fw, h));
-  c.strokeStyle = "#2470d8"; c.lineWidth = 2;
+  c.strokeStyle = "#2470d8"; c.lineWidth = 3;
   c.beginPath(); c.moveTo(x0, 190); c.quadraticCurveTo((x0 + x1) / 2, 90, x1, 210); c.stroke();
-  c.setLineDash([5, 5]); c.lineWidth = 2.5;
+  c.setLineDash([5, 5]); c.lineWidth = 3;
   c.beginPath(); c.arc(x0 + (x1 - x0) * 0.42, 390, (x1 - x0) * 0.30, 0, 7); c.stroke();
   c.beginPath(); c.arc(x0 + (x1 - x0) * 0.74, 370, (x1 - x0) * 0.27, 0, 7); c.stroke();
   c.setLineDash([]);
@@ -1244,16 +1259,20 @@ function mapBase(c, x0, x1, labels) {
     pline(c, [[x0 + (x1 - x0) * a, b], [x0 + (x1 - x0) * cc, d]], "rgba(60,60,40,.55)", 1.2));
   // obstacle stars + fix triangles at capture density (original symbology)
   const obst = (x, y, s) => { for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
-    pline(c, [[x - s * Math.cos(a), y - s * Math.sin(a)], [x + s * Math.cos(a), y + s * Math.sin(a)]], "#8b1a1a", 3); } };
+    pline(c, [[x - s * Math.cos(a), y - s * Math.sin(a)], [x + s * Math.cos(a), y + s * Math.sin(a)]], "#8b1a1a", 2); } };
   [[0.16,110],[0.30,150],[0.44,105],[0.58,140],[0.70,115],[0.84,160],[0.24,230],[0.40,260],
    [0.56,220],[0.68,280],[0.80,240],[0.92,300],[0.18,360],[0.34,420],[0.52,350],[0.64,430],
-   [0.78,380],[0.90,450],[0.28,500],[0.46,520],[0.72,510],[0.12,450]].forEach(([fx, y]) =>
-    obst(x0 + (x1 - x0) * fx, y, 10));
+   [0.78,380],[0.90,450],[0.28,500],[0.46,520],[0.72,510],[0.12,450]]
+    .filter((_, i) => i / 22 < dens).forEach(([fx, y]) =>
+    obst(x0 + (x1 - x0) * fx, y, 7));
   c.fillStyle = "#35b6c9";
   [[0.35,210],[0.62,235],[0.45,340],[0.78,480],[0.22,300],[0.88,200]].forEach(([fx, y]) => {
     const x = x0 + (x1 - x0) * fx;
     c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x - 8, y + 7); c.lineTo(x + 8, y + 7); c.closePath(); c.fill(); });
-  if (labels) labels.forEach(([t, fx, y]) => mtxt(c, t, x0 + (x1 - x0) * fx, y, 14, "#222", "center"));
+  if (labels) labels.filter((_, i) => i / labels.length < dens || dens === 1)
+    .forEach(([t, fx, y]) => mtxt(c, t, x0 + (x1 - x0) * fx, y, 14, "#222", "center"));
+  // Native magenta coverage ~0.05% is the course/route line; its
+  // path is data-dependent, not drawn as fixed symbology here.
 }
 function mapChrome(c, x0, north) {
   prect(c, x0 + 3, 46, north ? 76 : 62, 18, "#000");
@@ -1724,6 +1743,6 @@ if (typeof document !== "undefined") {
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
-  pfdRowLabels, mfdRowLabels, drawPFD, drawMFD,
+  pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity,
   get airframe() { return perspAirframe; },
 };

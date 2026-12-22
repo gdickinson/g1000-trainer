@@ -75,12 +75,23 @@ Placeholders in the build are labelled as placeholders on screen.
   LVL. ESP, hypoxia auto-descent, SVT, TAWS-B, ADS-B traffic, XM/FIS-B/
   Connext weather, split-screen charts, checklists, Connext/Bluetooth.
 
-## Unknowns (do not invent)
-Native raster exact value, font face; map/page symbology depiction;
-SR22 EIS/softkeys; Anti-Ice 12th key; rows for Map pages other than
-Nav Map and Aux pages other than W&B; full Engine-page gauge layout;
-gauge band thresholds; AFCS annunciations with modes engaged; Demo Mode
-POS/VEL defaults; chosen option fit; post-2647.N3 changes.
+## Unknowns (do not invent) — updated slice 13
+Font face (OFL stack, advance-matched); map symbology is original
+density-matched placeholder, not chart data; SR22 V-speeds, demo
+numerics, Engine softkey row (inferred candidate), gauge bands/
+limits; popup rects/fields for TMR/REF, XPDR Code, DME tuning,
+Nearest, Alerts (candidate anchor only); AFCS engaged
+annunciations, ESP/LVL annunciation form, armed/active colours
+beyond manual; Sensors ADC/AHRS subrows, Lightning subrow, Bearing
+GPS/Off cycle, AOA indicator form, Wind Option1/2 with data,
+Meters overlay; Anti-Ice 12th key; rows for Map pages other than
+Nav Map and Aux pages other than W&B; reversionary mode; per-key
+bezel/GCU/GMC rects; std/arc HSI variant selection; ASI exact
+visible range, VSI usable-height form, pitch exact guest scale;
+Demo Mode POS/VEL defaults; chosen option fit; post-2647.N3
+changes. Capture list, in priority order: SR22 PFD/TMR-REF/EIS/
+Engine; popup windows; AFCS engaged modes; reversionary;
+Show Touchpoints bezel rects.
 
 ## Architecture / sharing decisions
 Second entry, not a variant or mode switch: `app/perspective.html` +
@@ -102,9 +113,10 @@ ENGINE-on-PFD lesson), click-to-start, selection guard, press feedback.
 ## Capture checklist — remaining (WebGPU Chrome, oracle trainer)
 Done Dec 22, 2026: PFD L1+sublevels, MFD groups/pages/rows listed above,
 EIS SR20+SR22T, GMC/GCU labels, boot flow.
-Still to capture: Ctrl+S PNG dimensions (native raster exact); SR22
-everything; remaining Map/Aux page rows; AFCS modes engaged;
-Demo POS/VEL defaults; bezel close-ups.
+Still to capture: SR22 everything; popup windows (TMR/REF, XPDR
+Code, DME, Nearest, Alerts); AFCS modes engaged; remaining Map/Aux
+page rows; Demo POS/VEL defaults; bezel touchpoints. Native raster
+settled slice 10: guest 1024x768, display 840x592 anisotropic.
 
 ## Plan
 Slice 1: inventory + static prototype + build/test seam.
@@ -293,4 +305,24 @@ original key layouts, verbatim labels. Diff vs native crops:
 PFD 25.71 (Message inverted), Nav 22.79, EIS 29.09, WPT 29.74,
 W&B 29.53, FPL 25.93, CHKLST 29.21, NRST 34.49. Blocked: popup
 captures, AFCS engaged capture, per-key bezel/GCU/GMC rects.
+Local only, no push/deploy.
+
+## Slice 13 map density/declutter, tests, unknowns (Dec 22, 2026)
+Measured vs native 840x592 crops: obstacle-red coverage was
+nav 1.07% vs native 0.48%, FPL 2.08 vs 0.53, inset 3.36 vs 1.33;
+land median native #6b7e21. Obstacle stars shrunk (map 10->7px,
+inset 11->8 raster px, stroke 3->2), land #6b7e21 (map) /
+#6b8021 (inset; airport-diagram pages keep brighter #738421,
+measured), airspace blue stroke 2->3. Resulting coverage nav red
+0.51% / blue 1.45% (native 0.48/1.34), median exact. Declutter:
+Detail All/3/2/1 (PFD Map/HSI and MFD Nav Map, value cell) scales
+obstacle/label density 1/0.7/0.45/0.25. Tests added: declutter
+density, MFD Detail cycle, bezel display-rect percentages,
+mobile viewport/responsive bezel/click-to-start; mobile page
+screenshot audited at 390px. Diff vs native crops: PFD 25.68,
+Nav 22.53, EIS 29.09, WPT 29.74, W&B 29.53, FPL 25.69, CHKLST
+29.21, NRST 34.49 (slice 12: 25.71/22.79/29.09/29.74/29.53/
+25.93/29.21/34.49). Unknowns/capture list refreshed above.
+Residuals: font face, map symbology placeholder density (not
+chart data), inset black coverage still high (traffic tags).
 Local only, no push/deploy.

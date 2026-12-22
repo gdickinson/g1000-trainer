@@ -456,3 +456,29 @@ side-by-side to 1180px each (wrap on narrow), GMC/GCU panels to
 (cap 3200) with guest transforms scaled accordingly, re-render
 on resize. Verified 2560px (unit 1176px) and 390px mobile (no
 horizontal overflow, 2x backing). Local only, no push.
+
+## Slice 23 softkey alignment (Dec 22, 2026)
+Guy: bezel buttons did not align with the onscreen softkey markers.
+Re-measured on the native 1110x751 unit PNGs (display x134-973
+y59-650): onscreen softkey cells pitch 70 native (840/12), centres
+169+70i; hardware button faces/triangle centroids pitch ~66.7
+native, centres ~188.8+66.7i (face runs and white-triangle
+centroids agree) — the native rows are centred as a group but the
+pitches differ, so native button-vs-cell offset runs +19.8px at
+softkey 1 through ~0 at softkey 7 to -16.4px at softkey 12.
+(Slice 17's "softkey pitch 70 native" described the onscreen cells,
+not the button row.) Our artwork row sat at 230+85.33i against cell
+centres 206.67+85.33i: a constant +23.33 artwork px (+19.2
+native-equivalent) at every position, both units. Fix: button
+centres derived from the display rect itself,
+164+(i+0.5)*1024/12 (softkeyX0 = 164+1024/24, pitch = 1024/12
+exactly, softkeyY 898 unchanged), %-positioned over the same unit
+box as the canvas, whose display-rect percentages went from 2dp to
+6dp (12.130178%/75.739645% etc.). Hardware button centre x now
+equals onscreen cell centre x by construction at any scale, PFD
+and MFD — a deliberate departure from the native button-row
+position/pitch in favour of marker alignment. Verified by
+screenshot with a vertical grid overlay through button+cell
+centres and by DOM rect measurement at 2560/1400/390px viewports
+(max |offset| 0.018 CSS px, subpixel layout quantisation; was
+~+20.3px at a 1180px unit). Local only, no push.

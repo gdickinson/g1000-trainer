@@ -137,10 +137,11 @@ A(!/garmin.*(font|texture|asset)|atlas_|\.rgba/.test(js9),
 // Slice 12 popups/state/AFCS/bezel geometry
 A(JSON.stringify(PERSP.bezel.display) === "[164,76,1024,768]" &&
   PERSP.bezel.w === 1352 && PERSP.bezel.h === 976 &&
-  PERSP.bezel.softkeyY === 898 && PERSP.bezel.softkeyX0 === 230 &&
+  PERSP.bezel.softkeyY === 898 &&
+  PERSP.bezel.softkeyX0 === 164 + 1024 / 24 &&
   PERSP.gmc.native[0] === 800 &&
   PERSP.gcu.native[0] === 748 && PERSP.gcu.wheels.length === 4,
-  "bezel/GMC/GCU geometry constants (slice17 softkey 230,898)");
+  "bezel/GMC/GCU geometry constants (slice23 softkeyX0 display-derived, y898)");
 A(JSON.stringify(PERSP.popupRect) === "[716,491,302,220]" &&
   PERSP.popupRectCandidate === true && PERSP.afcsCandidate === true,
   "popup/AFCS candidate-labelled");
@@ -197,8 +198,8 @@ A(Math.abs(164 / 1352 - 0.1213) < 0.001 && Math.abs(1024 / 1352 - 0.7574) < 0.00
 const html13 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
 A(html13.includes('name="viewport"') && html13.includes("@media (max-width:600px)") &&
   html13.includes("flex:1 1 340px") && html13.includes("aspect-ratio:1352/976") &&
-  html13.includes("left:12.13%") && html13.includes("width:75.74%"),
-  "mobile viewport + responsive bezel geometry");
+  html13.includes("left:12.130178%") && html13.includes("width:75.739645%"),
+  "mobile viewport + responsive bezel geometry (slice23 6dp canvas %)");
 A(html13.includes('id="persp-start"'), "click-to-start retained (mobile)");
 
 // Slice 14 private/full seam: markers, placeholder, synthetic fixture
@@ -261,8 +262,9 @@ A(js8.includes('row("GAL Used"') && js8.includes(", 284, 19)") &&
 A(html.includes("flex:1 1 340px") && !html.includes("97vw"),
   "mobile unit width no horizontal overflow");
 // Slice 17 bezel/keyboard fidelity: exact panel rects + seam
-A(PERSP.bezel.softkeyPitch === 85.33 &&
-  Math.abs(PERSP.bezel.softkeyX0 + 11 * PERSP.bezel.softkeyPitch - 1168.6) < 0.1 &&
+A(PERSP.bezel.softkeyPitch === 1024 / 12 &&
+  Math.abs(PERSP.bezel.softkeyX0 + 11 * PERSP.bezel.softkeyPitch -
+           (164 + 23 * 1024 / 24)) < 1e-9 &&
   JSON.stringify(PERSP.bezel.softkeyRect) === "[54,29]" &&
   PERSP.bezel.pfdKnobs[3][1] === 1276 && PERSP.bezel.mfdKnobs[1][1] === 76 &&
   PERSP.bezel.screws.length === 6 && PERSP.bezel.garmin[0] === 676,
@@ -288,8 +290,8 @@ const html17 = fs.readFileSync(new URL("../app/perspective.html", import.meta.ur
 const js17 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
 A(html17.includes("container-type:inline-size") && html17.includes(".ghost button") &&
   js17.includes("bezelSVG") && js17.includes("panelImg") &&
-  js17.includes('"GARMIN"') && !js17.includes("206.7"),
-  "vector bezel/panel art + generic panel-image seam, old softkey x gone");
+  js17.includes('"GARMIN"') && !js17.includes("softkeyX0: 230"),
+  "vector bezel/panel art + generic panel-image seam, slice17 softkey x230 gone (slice23)");
 // Slice 18 motion/sim + control coupling
 S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
 P.perspSimStart(); S.sim.altSel = 4500; S.sim.hdgBug = 355;
@@ -371,4 +373,30 @@ const html22 = fs.readFileSync(new URL("../app/perspective.html", import.meta.ur
 A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   html22.includes("max-width:1180px") && !html22.includes("min(680px"),
   "slice22 scalable stage/units to 2400px");
+// Slice 23 softkey alignment: hardware button centre x == onscreen
+// cell centre x for all 12 positions, both units (shared geometry).
+// Cell centre artwork = display.x + (i+0.5)*display.w/12; button
+// centre = softkeyX0 + i*softkeyPitch, %-positioned over the same
+// unit box as the canvas, so equality here is equality at any scale.
+{
+  const Bz = PERSP.bezel;
+  let maxOff = 0;
+  for (let i = 0; i < 12; i++) {
+    const cell = Bz.display[0] + (i + 0.5) * Bz.display[2] / 12;
+    const btn = Bz.softkeyX0 + i * Bz.softkeyPitch;
+    maxOff = Math.max(maxOff, Math.abs(btn - cell));
+  }
+  A(maxOff < 1e-9,
+    "slice23 button centre == cell centre all 12 (max offset " +
+    maxOff.toExponential(1) + " artwork px; was +23.33)");
+  A(js9.includes("B.display[0] + (i + 0.5) * B.display[2] / 12"),
+    "slice23 buildUnit derives button centre from display rect");
+  const html23 = fs.readFileSync(
+    new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html23.includes("left:12.130178%") &&
+    html23.includes("width:75.739645%") &&
+    html23.includes("top:7.786885%") &&
+    html23.includes("height:78.688525%"),
+    "slice23 canvas display-rect % at 6dp (164/1352 etc.)");
+}
 console.log("ALL PASS (perspective)");

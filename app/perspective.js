@@ -156,15 +156,27 @@ const PERSP = {
   // Slice 17 geometry (supersedes slice 12 layout guesses). Bezel
   // artwork 1352x976, display rect (164,76,1024,768), knob columns
   // x76 (MFD) / x1276 (PFD). Native 1110x751 unit measured pixel-
-  // exact (display x134-973 y59-650, strips 134/137/59/101, softkey
-  // pitch 70 native = 85.33 artwork) and mapped anisotropically
-  // x*1352/1110, y*976/751. Hardware softkey 1 centre native
-  // (188,691) = artwork (230,898), matching the shell auto-tap
-  // (230,878) in 1352x956 input space; face 44x22 native.
+  // exact (display x134-973 y59-650, strips 134/137/59/101) and
+  // mapped anisotropically x*1352/1110, y*976/751; face 44x22 native.
+  // Slice 23 softkey alignment (Guy: bezel buttons did not line up
+  // with the onscreen softkey markers). Re-measured on the native
+  // unit PNGs: onscreen cells pitch 70 native (840/12), centres
+  // 169+70i; hardware button triangle centroids pitch ~66.7 native,
+  // centres ~188.8+66.7i — native offset +19.8px at softkey 1
+  // falling to -16.4px at softkey 12 (rows centred as a group,
+  // pitches differ). Our artwork row was 230+85.33i vs cell centres
+  // 206.67+85.33i: a constant +23.33 artwork px (+19.2 native-equiv)
+  // at every position. Fix: derive the button row from the display
+  // rect itself — centre i = display.x + (i+0.5)*display.w/12, i.e.
+  // softkeyX0 = 164+1024/24, pitch = 1024/12 exactly (not 85.33) —
+  // so hardware button centre x equals onscreen cell centre x by
+  // construction at any scale (%-positioned, both units). This
+  // deliberately departs from the native button-row position/pitch
+  // in favour of marker alignment. softkeyY 898 unchanged.
   // Knob tuples: [label,x,y,hitR,visualR,topLabel,bottomLabel];
   // hit radii are the shell wheel zones, visual radii measured.
   bezel: { w: 1352, h: 976, display: [164, 76, 1024, 768],
-    softkeyY: 898, softkeyX0: 230, softkeyPitch: 85.33,
+    softkeyY: 898, softkeyX0: 164 + 1024 / 24, softkeyPitch: 1024 / 12,
     softkeyRect: [54, 29],
     garmin: [676, 34], // header text centre, artwork
     screws: [[27,61],[1325,61],[27,488],[1325,488],[27,914],[1325,914]],
@@ -2486,7 +2498,13 @@ if (typeof document !== "undefined") {
         mkBtn(unit, "key bezelkey", label, rect, B.w, B.h,
               () => perspBezelKey(soft), soft));
       for (let i = 0; i < 12; i++) {
-        const cx = B.softkeyX0 + i * B.softkeyPitch, cy = B.softkeyY;
+        // Slice 23: centre from the display rect, not a free
+        // constant — identical expression to the onscreen cell
+        // centre (display.x + (i+0.5)*display.w/12), so button and
+        // cell centres coincide exactly at every scale. Equals
+        // B.softkeyX0 + i*B.softkeyPitch (asserted in tests).
+        const cx = B.display[0] + (i + 0.5) * B.display[2] / 12,
+              cy = B.softkeyY;
         mkBtn(unit, "softkey", "▲",
           [cx - B.softkeyRect[0] / 2, cy - B.softkeyRect[1] / 2,
            cx + B.softkeyRect[0] / 2, cy + B.softkeyRect[1] / 2],

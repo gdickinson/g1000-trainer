@@ -1,24 +1,53 @@
-// Perspective+ first-slice asserts: inventory fidelity + bundle guards.
-// Labels sourced from Pilot's Guide 190-02183-03 Rev. A (docs/perspective-plus.md).
+// Perspective+ asserts: oracle-capture fidelity (Dec 22, 2026) + guards.
+// Rows/EIS verbatim from capture; SR22 uncaptured placeholder.
 import fs from "fs"; import vm from "vm";
 const A = (c, m) => { if (!c) throw new Error("ASSERT " + m); console.log("ok -", m); };
 const js = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
 const ctx = { console }; vm.createContext(ctx); vm.runInContext(js, ctx);
-const { PERSP, perspSetAirframe } = ctx.__PERSP;
-A(PERSP.pfdSoftL1.length === 12 && PERSP.pfdSoftL1[0] === "", "PFD L1 12 keys, pos1 blank (Fig 1-9)");
-A(PERSP.pfdSoftL1[1] === "Map/HSI" && PERSP.pfdSoftL1[11] === "Alerts", "PFD L1 Map/HSI..Alerts");
-A(!PERSP.pfdSoftL1.includes("ENGINE") && !PERSP.pfdSoftL1.includes("INSET"),
-  "no legacy ENGINE/INSET softkeys invented on Perspective PFD");
-A(PERSP.mfdSoftL1[0] === "Engine" && PERSP.mfdSoftL1[1] === "Map Opt", "MFD nav-map L1 Engine/Map Opt left (Fig 3-1)");
-A(JSON.stringify(PERSP.pageGroups) === JSON.stringify(["Map","WPT","Aux","FPL","NRST","EIS"]),
-  "MFD page groups Table 1-5");
-A(PERSP.airframes.SR20.cyl === 4 && PERSP.airframes.SR22.cyl === 6 && PERSP.airframes.SR22T.tit,
-  "EIS cylinders/TIT per airframe Figs 3-2/3-3");
-A(PERSP.gmcKeys.includes("LVL") && PERSP.gmcKeys.includes("VNV") && !PERSP.gmcKeys.includes("VNAV"),
-  "GMC 707 LVL + VNV naming (not VNAV)");
-A(perspSetAirframe("SR20") && !perspSetAirframe("C172"), "airframe selector rejects non-Cirrus");
+const P = ctx.__PERSP, { PERSP, S } = P;
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+A(eq(PERSP.pfdRows.top, ["Engine","Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR","Ident","TMR/REF","Nearest","Alerts"]),
+  "PFD top row verbatim (Engine first, OBS greyed pos5)");
+A(eq(PERSP.pfdRows.mapHsi.slice(0,3), ["Layout","Detail","All"]) &&
+  PERSP.pfdRows.mapHsi[10] === "Back" && PERSP.pfdRows.mapHsi[11] === "Message", "Map/HSI sublevel verbatim");
+A(PERSP.pfdRows.pfdOpt[5] === "Bearing1" && PERSP.pfdRows.pfdOpt[7] === "Bearing2", "PFD Opt bearings pos6/8");
+A(eq(PERSP.pfdRows.xpdrCode, ["0","1","2","3","4","5","6","7","Ident","BKSP","Back","Message"]), "XPDR Code row verbatim");
+A(eq(PERSP.mfdGroups, ["Map","WPT","Aux","FPL","CHKLST","NRST","EIS"]), "MFD groups incl CHKLST");
+A(eq(PERSP.mfdRows["Navigation Map"], ["Engine","","Map Opt","","","","","","Detail","All","Charts","Checklist"]),
+  "MFD Nav Map row verbatim");
+A(PERSP.mfdRows["Engine"][1] === "Anti-Ice" && PERSP.mfdRows["Engine"][5] === "Assist" &&
+  !JSON.stringify(PERSP.mfdRows).includes("Lean"), "EIS Engine row, no Lean/System invented");
+A(PERSP.airframes.SR20.eis.pwr === 67 && PERSP.airframes.SR20.fuelGal === 56 &&
+  PERSP.airframes.SR22T.fuelGal === 92 && PERSP.airframes.SR22T.eis.egt === 1550, "EIS captured values");
+A(PERSP.airframes.SR22.captured === false && PERSP.airframes.SR22.eis === null, "SR22 placeholder, not invented");
+A(PERSP.gmcKeys.includes("LVL") && PERSP.gmcKeys.includes("VNV") && !PERSP.gmcKeys.includes("VNAV"), "GMC LVL+VNV");
+A(PERSP.gcuAlpha.includes("Q") && PERSP.gcuAlpha.includes("BKSP") && PERSP.gcuKeys.includes("EMERG"), "GCU QWERTY+EMERG");
+// State machine
+P.perspPressPFD(1); A(S.pfdRow === "mapHsi", "Map/HSI opens sublevel");
+P.perspPressPFD(0); A(S.pfdRow === "layout", "Layout sub-sublevel");
+P.perspPressPFD(1); A(S.layout === "Inset Map", "Layout select");
+P.perspPressPFD(10); P.perspPressPFD(10); A(S.pfdRow === "top", "Back x2 to top");
+P.perspPressPFD(4); A(S.pfdRow === "top", "OBS greyed no-op");
+P.perspPressPFD(5); A(S.cdi === "VOR1", "CDI GPS->VOR1");
+P.perspPressPFD(0); A(S.engineWindow === true && S.pfdRow === "top", "SR20 Engine toggle, no sublevel");
+P.perspPressPFD(7); P.perspPressPFD(7); A(S.pfdRow === "xpdrCode", "XPDR Code entry");
+[1,2,3,4].forEach(d => P.perspPressPFD(d));
+A(S.xpdrCode === "1234" && S.pfdRow === "xpdr", "code entry 1234 returns to XPDR row");
+P.perspBezelKey("PFD MENU"); A(S.popup === "setup", "MENU PFD Setup");
+P.perspBezelKey("PFD MENU"); A(S.popup === "demo", "MENU again Demo POS/VEL");
+P.perspSetAirframe("SR22T"); P.perspPressPFD(0);
+A(S.pfdRow === "engineT" && P.pfdRowLabels()[1] === "System", "SR22T Engine/System sublevel");
+P.perspSetAirframe("SR20");
+P.perspPressMFD(0); A(S.mfdGroup === "EIS" && S.mfdPage === "Engine", "MFD Engine softkey -> EIS page");
+P.perspPressMFD(1); A(S.mfdRow === "Anti-Ice", "Anti-Ice sublevel");
+P.perspPressMFD(11); A(S.mfdRow === null, "Anti-Ice Back");
+P.perspPressMFD(10); A(S.mfdRow === "Initial Usable Fuel", "Fuel-W&B -> Initial Usable Fuel");
+P.perspPressMFD(11); A(S.mfdGroup === "Aux", "W&B key -> Aux W&B");
+A(P.perspSetMFD("FPL") && P.mfdRowLabels()[5] === "VNV Prof", "FPL page row");
+A(!P.perspSetMFD("BOGUS") && !P.perspSetAirframe("C172"), "rejects non-Cirrus");
 const html = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
 A(html.includes("Not affiliated with or endorsed by Garmin"), "disclaimer present");
 A(!html.includes("/full"), "no private-variant link");
-A(html.includes('id="persp-start"'), "click-to-start overlay present");
+A(html.includes('id="persp-start"') && html.includes('id="persp-groups"'), "click-to-start + page tabs");
+A(html.includes("MFD right bezel blank"), "MFD right bezel blank per capture");
 console.log("ALL PASS (perspective)");

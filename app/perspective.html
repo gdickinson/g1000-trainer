@@ -22,6 +22,7 @@ a{color:#7cf}
 .key{background:#333;border:1px solid #666;color:#eee;border-radius:6px;padding:8px 4px;
  font-size:11px;min-width:58px;cursor:pointer}
 .key.pressed{background:#0af;color:#000}
+.key.lvl{background:#145;color:#9cf;border-color:#48f;box-shadow:inset 0 0 0 2px #fa0}
 canvas{flex:none;width:min(560px,calc(100vw - 120px));height:auto;background:#000;display:block}
 .panel{max-width:1500px;margin:14px auto;background:#1c1c1c;border:1px solid #444;
  border-radius:12px;padding:12px 16px}
@@ -31,25 +32,29 @@ canvas{flex:none;width:min(560px,calc(100vw - 120px));height:auto;background:#00
 #persp-start{position:absolute;inset:0;background:rgba(0,0,0,.72);color:#fff;
  display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;z-index:5}
 .note{color:#fa8;font-size:13px}
+@media (max-width:600px){.knob{width:44px;height:44px;font-size:8px}.key{min-width:44px}
+canvas{width:min(560px,calc(100vw - 84px))}.unit{padding:6px;gap:5px}}
 </style></head><body>
 <header>
 <h1>Perspective+ Trainer, Right in the Browser</h1>
 <p>Unofficial clean-room trainer for the Cirrus SR20/SR22/SR22T Perspective+
 (Garmin G1000 NXi). Not affiliated with or endorsed by Garmin or Cirrus.
 Not for navigation. <a href="../">Legacy G1000 trainer</a></p>
-<p class="note">First slice: static PFD+MFD prototype at 1024×768 (measured
-from manual figures; native raster unknown), softkey/page inventory from the
-Pilot's Guide. Map depiction and sublevel softkey positions are explicit
-placeholders pending oracle captures — see docs/perspective-plus.md.</p>
+<p class="note">Slice 2: interactive softkeys. Rows, EIS values, page groups
+and panel labels verbatim from the Dec 22, 2026 oracle capture; click the
+softkey row on either display. Map/page depiction, native raster/geometry
+and SR22 EIS remain explicit placeholders — see docs/perspective-plus.md.</p>
 <div class="row" role="group" aria-label="Airframe">
 <button class="key" data-airframe="SR20">SR20</button>
 <button class="key" data-airframe="SR22">SR22</button>
 <button class="key" data-airframe="SR22T">SR22T</button>
 </div>
-<p id="persp-status">SR22 selected.</p>
+<p id="persp-status">SR20 selected. Click softkeys on either display.</p>
 </header>
 <main id="stage">
 <div id="persp-start">Click to start</div>
+<div class="row" id="persp-groups" role="group" aria-label="MFD page groups"></div>
+<div class="row" id="persp-pages" role="group" aria-label="MFD pages" style="margin:6px 0 10px"></div>
 <div id="units">
  <section class="unit" aria-label="PFD">
   <canvas id="persp-pfd" width="1024" height="768"></canvas>
@@ -70,42 +75,22 @@ placeholders pending oracle captures — see docs/perspective-plus.md.</p>
    <div class="knob">NAV VOL/ID</div><div class="knob">NAV</div>
   </div>
   <canvas id="persp-mfd" width="1024" height="768"></canvas>
-  <div class="strip">
-   <div class="knob">RANGE/PAN</div>
-   <button class="key" data-soft="MFD MENU">MENU</button>
-   <button class="key" data-soft="MFD PROC">PROC</button>
-   <button class="key" data-soft="MFD ENT">ENT</button>
-   <button class="key" data-soft="MFD CLR">CLR</button>
-   <button class="key" data-soft="MFD FPL">FPL</button>
-   <button class="key" data-soft="MFD Direct-to">D→</button>
-   <div class="knob">FMS</div>
-  </div>
+  <div class="strip"><div class="knob">MFD right bezel blank</div></div>
  </section>
 </div>
 <section class="panel"><h2>GMC 707 AFCS controller</h2>
-<div class="row">
-<button class="key" data-soft="GMC APR">APR</button><button class="key" data-soft="GMC HDG">HDG</button>
-<button class="key" data-soft="GMC NAV">NAV</button><button class="key" data-soft="GMC AP">AP</button>
-<button class="key" data-soft="GMC LVL">LVL</button><button class="key" data-soft="GMC FD">FD</button>
-<button class="key" data-soft="GMC FLC">FLC</button><button class="key" data-soft="GMC VNV">VNV</button>
-<button class="key" data-soft="GMC VS">VS</button><button class="key" data-soft="GMC ALT">ALT</button>
-<div class="knob">HDG</div><div class="knob">ALT SEL</div><div class="knob">NOSE UP/DN</div>
-</div></section>
+<div class="row" id="persp-gmc-knobs"></div>
+<div class="row" id="persp-gmc" style="margin-top:8px"></div></section>
 <section class="panel"><h2>GCU 479 display controller</h2>
-<div class="row">
-<button class="key" data-soft="GCU DRCT TO">DRCT TO</button><button class="key" data-soft="GCU MENU">MENU</button>
-<button class="key" data-soft="GCU FPL">FPL</button><button class="key" data-soft="GCU PROC">PROC</button>
-<button class="key" data-soft="GCU CLR">CLR</button><button class="key" data-soft="GCU ENT">ENT</button>
-<button class="key" data-soft="GCU HOME">HOME</button><button class="key" data-soft="GCU COM">COM</button>
-<button class="key" data-soft="GCU NAV">NAV</button><button class="key" data-soft="GCU CRS">CRS</button>
-<button class="key" data-soft="GCU XPDR">XPDR</button><button class="key" data-soft="GCU IDENT">IDENT</button>
-<div class="knob">FMS</div><div class="knob">VOL</div>
-</div>
-<p class="note">Full alphanumeric keypad inventoried in docs; not yet drawn.</p>
+<div class="row" id="persp-gcu-knobs"></div>
+<div class="row" id="persp-gcu" style="margin-top:8px"></div>
+<div class="row" id="persp-gcu-num" style="margin-top:8px"></div>
+<div class="row" id="persp-gcu-alpha" style="margin-top:8px"></div>
+<p class="note">Labels verbatim from oracle capture; key behaviour not yet modelled.</p>
 </section>
 </main>
 <footer><p>Original redrawn symbology; labels/layout facts from the Garmin
-Pilot's Guide 190-02183-03 Rev. A. No Garmin/Cirrus assets. SIL OFL 1.1
+Pilot's Guide 190-02183-03 Rev. A and Dec 22, 2026 oracle capture. No Garmin/Cirrus assets. SIL OFL 1.1
 font credit applies to the legacy app font system reused later.</p></footer>
 <script src="perspective.js"></script>
 </body></html>

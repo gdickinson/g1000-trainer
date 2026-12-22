@@ -830,6 +830,10 @@ function drawPFDInner(c) {
   prect(c, X(0.707), Y(0.569), X(0.082), Y(0.053), "#000");
   ptxt(c, "FEET", X(0.748), Y(0.583), 20, CYAN, "center");
   ptxt(c, "29.92IN", X(0.742), Y(0.610), 27, CYAN, "center");
+  // Bottom info strip background first: inset (bottom y548 display)
+  // and HSI disc overlap it and draw on top, as in the native capture
+  // (TA OFF SCALE / UNRES boxes sit inside the strip area).
+  prect(c, 0, Y(g.infoY), X(1), Y(g.softY - g.infoY), "#000");
   // Inset map + GS/TAS + wind + DME (measured rects)
   if (S.layout === "Inset Map" || S.layout === "Inset Trfc") {
     const ix = 0, iw = X(g.inset.x[1]), iy = Y(g.inset.y[0]), ih = Y(g.inset.y[1] - g.inset.y[0]);
@@ -873,8 +877,8 @@ function drawPFDInner(c) {
       c.fillStyle = CYAN; c.beginPath();
       c.moveTo(ix + iw * fx, iy + ih * fy - 10); c.lineTo(ix + iw * fx + 14, iy + ih * fy + 8);
       c.lineTo(ix + iw * fx - 14, iy + ih * fy + 8); c.closePath(); c.fill(); });
-    const tag = (t, fx, fy) => { prect(c, ix + iw * fx, iy + ih * fy, 62, 28, "#000");
-      ptxt(c, t, ix + iw * fx + 31, iy + ih * fy + 14, 26, "#fff", "center"); };
+    const tag = (t, fx, fy) => { prect(c, ix + iw * fx, iy + ih * fy, 56, 24, "#000");
+      ptxt(c, t, ix + iw * fx + 28, iy + ih * fy + 12, 24, "#fff", "center"); };
     tag("+50", 0.36, 0.13); tag("+99", 0.20, 0.36); tag("+12", 0.24, 0.66); tag("-26", 0.20, 0.78);
     ptxt(c, "300", ix + iw * 0.20, iy + ih * 0.50, 22, "#fff", "center");
     ptxt(c, "DIBUE", ix + iw * 0.24, iy + ih * 0.57, 19, "#fff", "center");
@@ -882,11 +886,11 @@ function drawPFDInner(c) {
     c.strokeStyle = "rgba(60,60,40,.8)"; c.lineWidth = 2;
     pline(c, [[ix, iy + ih * 0.24], [ix + iw * 0.5, iy + ih * 0.18], [ix + iw, iy + ih * 0.30]], "rgba(60,60,40,.8)", 2);
     pline(c, [[ix + iw * 0.1, iy + ih], [ix + iw * 0.45, iy + ih * 0.55], [ix + iw * 0.9, iy]], "rgba(90,90,60,.7)", 2);
-    prect(c, ix + 5, iy + 5, 72, 22, "#000");
-    ptxt(c, "HDG UP", ix + 41, iy + 16, 19, CYAN, "center");
-    prect(c, ix + 5, iy + 29, 68, 40, "#000", CYAN);
-    ptxt(c, "AUTO", ix + 39, iy + 42, 17, CYAN, "center");
-    ptxt(c, "7.5NM", ix + 39, iy + 60, 20, "#fff", "center");
+    prect(c, ix + 5, iy + 5, 64, 20, "#000");
+    ptxt(c, "HDG UP", ix + 37, iy + 15, 19, CYAN, "center");
+    prect(c, ix + 5, iy + 27, 62, 36, "#000", CYAN);
+    ptxt(c, "AUTO", ix + 36, iy + 40, 17, CYAN, "center");
+    ptxt(c, "7.5NM", ix + 36, iy + 57, 20, "#fff", "center");
     c.fillStyle = "#fff"; c.strokeStyle = "#333"; c.beginPath();
     c.moveTo(ix + 30, iy + 96); c.lineTo(ix + 16, iy + 140); c.lineTo(ix + 30, iy + 128);
     c.lineTo(ix + 44, iy + 140); c.closePath(); c.fill(); c.stroke();
@@ -1011,8 +1015,7 @@ function drawPFDInner(c) {
     c.lineTo(hx + 20, hyy - rLabY + 35); c.lineTo(hx + 20, hyy - rLabY + 18); c.lineTo(hx, hyy - rLabY + 26);
     c.closePath(); c.fill();
   }
-  // Bottom info strip
-  prect(c, 0, Y(g.infoY), X(1), Y(g.softY - g.infoY), "#000");
+  // Bottom info strip text (background drawn before inset/HSI)
   ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
   ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
   ptxt(c, "XPDR", X(0.732), Y(0.944), 20, "#fff");
@@ -1198,31 +1201,31 @@ function drawEISStrip(c) {
   mtxt(c, String(q(e.pwr)), 92, 104, 30, e.pwr === null ? "#fa8" : "#fff", "center");
   const row = (lab, val, y, vs) => { mtxt(c, lab, 5, y, 15, "#ddd");
     mtxt(c, String(val), 117, y, vs || 20, "#fff", "right"); };
-  row("RPM", q(e.rpm), 132); row('Man "Hg', q(e.man), 158);
-  // Fuel L/R + FFlow bars y178-248
+  row("RPM", q(e.rpm), 124); row('Man "Hg', q(e.man), 148);
+  // Fuel L/R + FFlow bars y166-232 (native anchors, slice 16)
   [["L", 0.62, 14], ["R", 0.58, 52]].forEach(([lab, f, bx]) => {
-    prect(c, bx + 3, 178, 11, 70, "#151515", "#666");
-    if (e.used !== null) prect(c, bx + 3, 178 + 70 * (1 - f), 11, 70 * f, "#00ff00");
-    mtxt(c, lab, bx + 8, 262, 16, "#fff", "center");
+    prect(c, bx + 3, 166, 11, 66, "#151515", "#666");
+    if (e.used !== null) prect(c, bx + 3, 166 + 66 * (1 - f), 11, 66 * f, "#00ff00");
+    mtxt(c, lab, bx + 8, 246, 16, "#fff", "center");
   });
   (af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0])
-    .forEach(v => mtxt(c, String(v), 41, 178 + 70 * (1 - v / (af.fuelScaleMax * 1.12)), 11, "#bbb", "center"));
-  mtxt(c, "F", 41, 168, 12, "#bbb", "center");
-  prect(c, 96, 178, 12, 70, "#151515", "#666");
+    .forEach(v => mtxt(c, String(v), 41, 166 + 66 * (1 - v / (af.fuelScaleMax * 1.12)), 11, "#bbb", "center"));
+  mtxt(c, "F", 41, 160, 12, "#bbb", "center");
+  prect(c, 96, 166, 12, 66, "#151515", "#666");
   if (af.ffBand === "black-rop-lop") {
     // SR22: black ROP/LOP band; height unknown (?), mid-scale.
-    prect(c, 93, 206, 18, 12, "#000", "#fff");
-    mtxt(c, "?", 86, 212, 14, "#fa8", "center");
+    prect(c, 93, 194, 18, 12, "#000", "#fff");
+    mtxt(c, "?", 86, 200, 14, "#fa8", "center");
   } else {
     c.fillStyle = "#fff"; c.beginPath();
-    c.moveTo(88, 213); c.lineTo(100, 205); c.lineTo(100, 221); c.closePath(); c.fill();
-    pline(c, [[102, 213], [118, 213]], CYAN, 3);
+    c.moveTo(88, 201); c.lineTo(100, 193); c.lineTo(100, 209); c.closePath(); c.fill();
+    pline(c, [[102, 201], [118, 201]], CYAN, 3);
   }
-  mtxt(c, q(e.ff), 86, 262, 19, "#fff", "right");
-  mtxt(c, "GAL", 32, 282, 13, "#bbb", "center");
-  mtxt(c, "FFlow GPH", 117, 282, 13, "#bbb", "right");
-  pline(c, [[3, 294], [119, 294]], "#555", 1);
-  row("GAL Used", e.used === null ? q(null) : e.used.toFixed(1), 308, 19);
+  mtxt(c, q(e.ff), 86, 246, 19, "#fff", "right");
+  mtxt(c, "GAL", 32, 262, 13, "#bbb", "center");
+  mtxt(c, "FFlow GPH", 117, 262, 13, "#bbb", "right");
+  pline(c, [[3, 271], [119, 271]], "#555", 1);
+  row("GAL Used", e.used === null ? q(null) : e.used.toFixed(1), 284, 19);
   const oilBar = (lab, val, frac, y) => {
     row(lab, q(val), y, 19);
     prect(c, 5, y + 14, 112, 8, "#151515", "#555");
@@ -1232,21 +1235,21 @@ function drawEISStrip(c) {
     c.moveTo(tx, y + 25); c.lineTo(tx - 6, y + 13); c.lineTo(tx + 6, y + 13);
     c.closePath(); c.fill(); }
   };
-  oilBar("Oil °F", e.oilF, 0.55, 336);
-  oilBar("Oil PSI", e.oilPsi, 0.5, 378);
-  let y = 414;
-  row("Batt1 A", q(e.batt), y, 19); y += 26;
-  row("Ess Bus V", q(e.ess), y, 19); y += 16;
+  oilBar("Oil °F", e.oilF, 0.55, 308);
+  oilBar("Oil PSI", e.oilPsi, 0.5, 344);
+  let y = 382;
+  row("Batt1 A", q(e.batt), y, 19); y += 22;
+  row("Ess Bus V", q(e.ess), y, 19); y += 14;
   const barPanel = (lab, val, top) => {
     const bw = 104 / af.cyl;
     for (let i = 0; i < af.cyl; i++) { const bx = 8 + i * bw;
-      prect(c, bx + 3, top, Math.max(6, bw - 10), 26, "#101010");
-      if (val !== null) prect(c, bx + 3, top + 8, Math.max(6, bw - 10), 18, "#00ff00");
-      mtxt(c, String(i + 1), bx + bw / 2, top + 34, 13, i === 0 ? CYAN : "#ddd", "center");
+      prect(c, bx + 3, top, Math.max(6, bw - 10), 38, "#101010");
+      if (val !== null) prect(c, bx + 3, top + 6, Math.max(6, bw - 10), 32, "#00ff00");
+      mtxt(c, String(i + 1), bx + bw / 2, top + 46, 13, i === 0 ? CYAN : "#ddd", "center");
       if (S.assist && lab.startsWith("EGT")) { c.fillStyle = CYAN; c.fillRect(bx, top + 5, bw - 6, 3); } }
-    mtxt(c, lab + " °F", 5, top + 48, 15, "#ddd");
-    mtxt(c, String(q(val)), 115, top + 48, 19, val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "right");
-    return top + 52;
+    mtxt(c, lab + " °F", 5, top + 62, 15, "#ddd");
+    mtxt(c, String(q(val)), 115, top + 62, 19, val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "right");
+    return top + 72;
   };
   y = barPanel("CHT", e.cht, y + 2);
   barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, y);
@@ -1256,11 +1259,12 @@ function drawEISStrip(c) {
 // r(1+tickLenFrac), label radius 0.8r-10 guest, needle quad
 // 0.4778w x 0.1194h, arc drawn as 49-segment polyline. cx/cy/r here
 // are native display px; geometry ratios are guest-exact, so
-// the gauge is circular in guest coords, elliptical on display. SR20 page
-// gauges measured native centres x80+170i (guest cx 98, pitch 207,
-// matching the 188px rect family pitch) cy130 r66 (guest cy 182,
-// r 80.5): rect family pitch snapped, radius/centre from PNG, not
-// the 188 diameter, which contradicts the capture.
+// the gauge is circular in guest coords, elliptical on display. SR20
+// page gauges inverse-mapped from the native Engine capture (slice
+// 16): green arc extent x18-142 -> cx80 r62 display, arc top y69 ->
+// cy128 (ry 58); centres x80+170i. Guest: cx97.5, pitch 207,
+// cy166, r75.6, diameter 151 guest px — not the 188px rect family,
+// which contradicts the capture.
 function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
   const G = PERSP.guest.gauge, s = PERSP.guest.s, rg = r / s;
   const a0 = G.sweep[0] * Math.PI / 180, sweep = (G.sweep[1] - G.sweep[0]) * Math.PI / 180;
@@ -1310,7 +1314,7 @@ function drawEnginePage(c) {
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   if (perspAirframe === "SR22")
     mtxt(c, "SR22: structure manual-proven; ? = unknown demo value, not captured", 420, 56, 14, "#fa8", "center");
-  const cy = 130, r = 66;
+  const cy = 128, r = 62;
   nGauge(c, 80, cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
   nGauge(c, 250, cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
   nGauge(c, 420, cy, r, 'Man "Hg', e.man, 0, 35, [10, 15, 20, 25, 30, 35], v => v);

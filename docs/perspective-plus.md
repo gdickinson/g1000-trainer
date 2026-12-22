@@ -341,3 +341,27 @@ the gated path literal from public docs. No deploy in this slice;
 private overlay generation and gated deploy wiring live in the
 private repo. Public rendering is unchanged when assets are absent
 (synthetic-fixture seam test in `tools/test-perspective.mjs`).
+
+## Slice 16 inset/EIS/anchors/perf/mobile polish (Dec 22, 2026)
+Inset black coverage was 26.0% vs native 12.9% (840x592 crop):
+root cause was draw order — the bottom info-strip background
+overpainted the inset bottom (TA OFF SCALE / UNRES boxes) and HSI
+disc overlap. Background now draws before inset/HSI; traffic tags
+shrunk to native 37x16 display px (56x24 raster), HDG/AUTO boxes
+to native width. Result inset black 15.7% (native 12.9), PFD diff
+25.58 (slice 13: 25.68).
+EIS Engine gauges inverse-mapped from native green-arc extent
+(x18-142, arc top y69): centres x80+170i, cy128, r62 display;
+guest cx97.5, pitch 207, cy166, r75.6, diameter 151 guest px —
+the 188px rect family contradicts the capture and is not used.
+Text-anchor audit (OCR word centres, native vs render, all 8
+pages): PFD median dx-1/dy-2, FPL -1/-2, NRST 0/-1; the outlier
+was the MFD EIS strip, whose rows drifted +8..+35px low. Strip
+rows re-anchored to native projection measurements (RPM124,
+Man148, fuel bars 166-232, GAL Used284, OilF308, OilPSI344,
+Batt382, Ess404, CHT label482, EGT554; CHT/EGT bars taller).
+Nav diff 22.66 -> 21.93, NRST 34.87 -> 34.15.
+Performance: no rAF loop (1s expiry interval only); full
+two-canvas render measured 8.0ms in headless Chrome. Mobile:
+390px screenshot audited; unit/panel widths 97vw -> 100% to remove
+horizontal overflow. Local only, no push/deploy.

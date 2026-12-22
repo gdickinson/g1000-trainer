@@ -195,7 +195,7 @@ A(Math.abs(164 / 1352 - 0.1213) < 0.001 && Math.abs(1024 / 1352 - 0.7574) < 0.00
   Math.abs(768 / 976 - 0.7869) < 0.001, "bezel display rect percentages");
 const html13 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
 A(html13.includes('name="viewport"') && html13.includes("@media (max-width:600px)") &&
-  html13.includes("width:min(680px,97vw)") && html13.includes("aspect-ratio:1352/976") &&
+  html13.includes("width:min(680px,100%)") && html13.includes("aspect-ratio:1352/976") &&
   html13.includes("left:12.13%") && html13.includes("width:75.74%"),
   "mobile viewport + responsive bezel geometry");
 A(html13.includes('id="persp-start"'), "click-to-start retained (mobile)");
@@ -246,4 +246,17 @@ P2.gtxt(stub, "A◆", 0, 0, 15 * 1.25 / 0.66, "#fff", "left", 1.25,
         true, "Arial", 700, 15);
 A(calls.some(c => c[0] === "fillText") && ctx2.__PERSP_FALLBACKS__ === 1,
   "missing glyph per-glyph fallback counted");
+// Slice 16: inset/info draw order, EIS gauge inverse-map, strip anchors
+A(js8.indexOf("Bottom info strip background first") <
+  js8.indexOf("Inset map + GS/TAS") &&
+  js8.indexOf('ptxt(c, "TA OFF SCALE", ix + 79') > js8.indexOf("Inset map + GS/TAS"),
+  "info background before inset (TA/UNRES not overpainted)");
+A(js8.includes("const cy = 128, r = 62;") &&
+  js8.includes("diameter 151 guest px"),
+  "EIS gauge cy128 r62 inverse-mapped (guest d151, not 188)");
+A(js8.includes('row("GAL Used"') && js8.includes(", 284, 19)") &&
+  js8.includes('oilBar("Oil °F", e.oilF, 0.55, 308)'),
+  "EIS strip anchors GAL Used284 OilF308 native");
+A(html.includes("width:min(680px,100%)") && !html.includes("97vw"),
+  "mobile unit width no horizontal overflow");
 console.log("ALL PASS (perspective)");

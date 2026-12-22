@@ -62,7 +62,8 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
  if(dual&&innerEl&&innerEl.style){ const p=dual/d*100,o=(100-p)/2;
   innerEl.style.cssText=`left:${o}%;top:${o}%;width:${p}%;height:${p}%`; }
  const ang={outer:0,inner:0};
- const turn=(dir,ring,sh)=>{ ang[ring]=(ang[ring]+dir*(ring==="outer"?7.5:15))%360;
+ const turn=(dir,ring,sh)=>{ if(drag)drag.turned=(drag.turned||0)+1;
+  ang[ring]=(ang[ring]+dir*(ring==="outer"?7.5:15))%360;
   if(ptr&&ptr.style){ // pointer tick sits in the ring that turned
    if(dual&&ring==="outer"){ptr.style.top="1%";ptr.style.height="13%";ptr.style.transformOrigin="50% 377%";}
    else if(dual){ptr.style.top="17%";ptr.style.height="20%";ptr.style.transformOrigin="50% 165%";}
@@ -101,22 +102,48 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
  const fracX=e=>{ if(e&&typeof e.clientX==="number"&&k.getBoundingClientRect){
     const r=k.getBoundingClientRect(); if(r.width)return (e.clientX-r.left)/r.width; }
    if(e&&typeof e.offsetX==="number")return e.offsetX/d; return 0.5; };
+ // Touch tap = push/step, decided on pointerUP, not the trailing click:
+ // real finger taps jitter, and cumulative |dy| movement used to trip
+ // click-suppression so the push never fired (Guy Dec 21 touchscreen).
+ // A tap is short (<380ms, before hold-sheet), stays within 14 screen
+ // px displacement from touchdown, and turned no detents. Dual inner
+ // disc anywhere pushes (physical inner knob); single-knob centre
+ // half pushes, outer quarters step -/+; dual outer annulus steps.
+ const handleTouchTap=info=>{ const f=info.frac,r=info.ring; reg.lastRing=r;
+  const push=()=>{ const now=Date.now();
+   if(reg.dblFn&&now-lastCentreTap<400){lastCentreTap=0;reg.dblFn();return;}
+   lastCentreTap=now;
+   if(pushFn)pushFn(); else turn(1,r,false); };
+  if(dual&&r==="inner"){push();return;}
+  if(f<0.25){turn(-1,r,false);return;}
+  if(f>0.75){turn(1,r,false);return;}
+  if(dual){turn(1,r,false);return;} // outer annulus top/bottom
+  push(); };
  k.addEventListener("pointerdown",e=>{ let r=effRing(e,"inner");
   const touch=e.pointerType==="touch"||e.pointerType==="pen";
   if(!r&&touch)r=dual?"outer":"inner"; // enlarged mobile hit corners
   if(!r)return;
-  drag={ring:r,shift:!!e.shiftKey,y:(typeof e.clientY==="number"?e.clientY:e.offsetY)||0,acc:0,moved:0,ang:null,angAcc:0};
+  const sx=typeof e.clientX==="number"?e.clientX:e.offsetX,
+        sy=typeof e.clientY==="number"?e.clientY:e.offsetY;
+  drag={ring:r,shift:!!e.shiftKey,y:sy||0,acc:0,moved:0,ang:null,angAcc:0,
+        sx,sy,maxDist:0,turned:0};
   downInfo={touch,frac:fracX(e),ring:r,at:Date.now()};
   if(touch&&typeof globalThis!=="undefined"&&globalThis.openKnobSheet){
    if(holdTimer)clearTimeout(holdTimer);
-   holdTimer=setTimeout(()=>{ if(drag&&drag.moved<=6){
-     suppressClick=true; drag=null; globalThis.openKnobSheet(reg,r); } },380); }
+   holdTimer=setTimeout(()=>{ if(drag&&drag.maxDist<=14&&!drag.turned){
+     suppressClick=true; drag=null; downInfo=null;
+     globalThis.openKnobSheet(reg,r); } },380); }
   if(k.setPointerCapture&&e.pointerId!=null){try{k.setPointerCapture(e.pointerId);}catch(_){}} });
  k.addEventListener("pointermove",e=>{ if(!drag){ // hover: show which ring the wheel would turn
     const r=effRing(e,null); if(k.dataset){if(r)k.dataset.ring=r;else delete k.dataset.ring;} return; }
   const y=(typeof e.clientY==="number"?e.clientY:e.offsetY)||0,dy=y-drag.y; drag.y=y;
   drag.moved+=Math.abs(dy);
-  if(drag.moved>8&&holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+  {const mx=typeof e.clientX==="number"?e.clientX:e.offsetX;
+   if(typeof mx==="number"&&typeof drag.sx==="number")
+    drag.maxDist=Math.max(drag.maxDist,Math.hypot(mx-drag.sx,y-drag.sy));
+   else if(typeof drag.sy==="number")
+    drag.maxDist=Math.max(drag.maxDist,Math.abs(y-drag.sy));}
+  if(drag.maxDist>14&&holdTimer){clearTimeout(holdTimer);holdTimer=null;}
   // Circular drag (dogfood Dec 21): finger circling the dial turns it.
   // Angle about knob centre (screen coords, scale-proof); centre
   // deadzone avoids angle noise near the hub. Tangential travel must
@@ -138,20 +165,19 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
   if(!circled){ drag.acc+=dy;
    while(drag.acc<=-20){turn(1,drag.ring,drag.shift);drag.acc+=20;}
    while(drag.acc>=20){turn(-1,drag.ring,drag.shift);drag.acc-=20;} } });
- const endDrag=()=>{ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
-  if(drag&&drag.moved>4)suppressClick=true; drag=null; };
- k.addEventListener("pointerup",endDrag); k.addEventListener("pointercancel",endDrag);
+ const endDrag=(e,cancelled)=>{ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+  const info=downInfo,wasDrag=drag; drag=null;
+  if(!cancelled&&info&&info.touch&&wasDrag&&
+     Date.now()-info.at<380&&wasDrag.maxDist<=14&&!wasDrag.turned){
+   suppressClick=true; downInfo=null; handleTouchTap(info); return; }
+  if(wasDrag&&(wasDrag.turned||wasDrag.maxDist>4||wasDrag.moved>4))
+   suppressClick=true; };
+ k.addEventListener("pointerup",e=>endDrag(e,false));
+ k.addEventListener("pointercancel",e=>endDrag(e,true));
  k.addEventListener("pointerleave",()=>{ if(k.dataset)delete k.dataset.ring; });
  k.addEventListener("click",e=>{ if(suppressClick){suppressClick=false;return;}
-  if(downInfo&&downInfo.touch){ // touch tap zones; ring = ring grabbed
-   const f=downInfo.frac,r=downInfo.ring; reg.lastRing=r;
-   if(f<1/3){turn(-1,r,false);return;}
-   if(f>2/3){turn(1,r,false);return;}
-   const now=Date.now();
-   if(reg.dblFn&&now-lastCentreTap<400){lastCentreTap=0;reg.dblFn();return;}
-   lastCentreTap=now;
-   if(pushFn)pushFn(); else turn(1,r,false);
-   return; }
+  if(downInfo&&downInfo.touch){ // click-only touch (no pointerup seen)
+   const info=downInfo; downInfo=null; handleTouchTap(info); return; }
   const raw=ringAt(e,"inner"); if(!raw)return;
   if(pushFn&&raw==="inner"&&!(dual&&e&&e.shiftKey))pushFn();
   else { const r=effRing(e,"inner"); if(r)turn(1,r,e&&e.shiftKey); } });

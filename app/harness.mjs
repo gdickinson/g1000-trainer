@@ -1112,6 +1112,41 @@ console.log("ALL PASS (NRST/TMR)");
  fire(hdgKnob,"pointermove",{pointerType:"touch",pointerId:1,clientY:40});
  fire(hdgKnob,"pointerup",{pointerType:"touch",pointerId:1});
  A(S.hdgBug===126,"touch scrub 60px = +3 detents hdgBug="+S.hdgBug);
+ // Touch push regression (Guy Dec 21): finger jitter during a centre
+ // tap accumulates >4px movement but displacement stays small; push
+ // must fire on pointerup, trailing click must not double-push.
+ S.hdg=200; S.hdgBug=126;
+ fire(hdgKnob,"pointerdown",{pointerType:"touch",pointerId:2,offsetX:43,offsetY:43,clientX:43,clientY:43});
+ for(const[mx,my]of[[46,41],[40,46],[45,44],[42,42]])
+  fire(hdgKnob,"pointermove",{pointerType:"touch",pointerId:2,clientX:mx,clientY:my});
+ fire(hdgKnob,"pointerup",{pointerType:"touch",pointerId:2,clientX:42,clientY:42});
+ A(S.hdgBug===200,"touch centre tap with jitter pushes HDG SYNC hdgBug="+S.hdgBug);
+ S.hdg=210;
+ fire(hdgKnob,"click",{pointerType:"touch",offsetX:43,offsetY:43});
+ A(S.hdgBug===200,"trailing click after touch push suppressed");
+ // Drag away from centre: no push on release
+ fire(hdgKnob,"pointerdown",{pointerType:"touch",pointerId:3,offsetX:43,offsetY:43,clientX:43,clientY:43});
+ fire(hdgKnob,"pointermove",{pointerType:"touch",pointerId:3,clientX:43,clientY:75});
+ fire(hdgKnob,"pointerup",{pointerType:"touch",pointerId:3,clientX:43,clientY:75});
+ fire(hdgKnob,"click",{pointerType:"touch",offsetX:43,offsetY:43});
+ A(S.hdgBug!==210,"touch drag from centre does not push hdgBug="+S.hdgBug);
+ // Dual knob: tap inner disc off-centre (left of centre, still inner
+ // ring) pushes, does not step; FMS cursor toggles.
+ {const fk=findKnob("mfdUnit","FMS"); S.mfd.page="NAVMAP"; S.mfd.cursorOn=false;
+  fire(fk,"pointerdown",{pointerType:"touch",pointerId:4,offsetX:32,offsetY:43,clientX:32,clientY:43});
+  fire(fk,"pointermove",{pointerType:"touch",pointerId:4,clientX:34,clientY:41});
+  fire(fk,"pointerup",{pointerType:"touch",pointerId:4,clientX:34,clientY:41});
+  fire(fk,"click",{pointerType:"touch",offsetX:32,offsetY:43});
+  A(S.mfd.cursorOn===true&&S.mfd.page==="NAVMAP",
+    "touch tap dual inner disc pushes FMS CRSR page="+S.mfd.page);}
+ // CRS/BARO touch centre tap pushes CRS CTR; second quick tap BARO STD
+ {const ck2=findKnob("pfdUnit","CRS/BARO"); S.baro=29.50; S.crs=1;
+  const tap=()=>{fire(ck2,"pointerdown",{pointerType:"touch",pointerId:5,offsetX:39,offsetY:39,clientX:39,clientY:39});
+   fire(ck2,"pointerup",{pointerType:"touch",pointerId:5,clientX:39,clientY:39});
+   fire(ck2,"click",{pointerType:"touch",offsetX:39,offsetY:39});};
+  tap(); A(S.crs!==1&&Math.abs(S.baro-29.50)<1e-9,
+    "touch tap CRS/BARO centre pushes CRS CTR crs="+S.crs);
+  tap(); A(S.baro===29.92,"touch double-tap CRS/BARO centre BARO STD");}
  console.log("ALL PASS (PFD FPL/PROC + instance guard)");
 }
 

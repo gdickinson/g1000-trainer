@@ -85,8 +85,8 @@ annunciations, ESP/LVL annunciation form, armed/active colours
 beyond manual; Sensors ADC/AHRS subrows, Lightning subrow, Bearing
 GPS/Off cycle, AOA indicator form, Wind Option1/2 with data,
 Meters overlay; Anti-Ice 12th key; rows for Map pages other than
-Nav Map and Aux pages other than W&B; reversionary mode; per-key
-bezel/GCU/GMC rects; std/arc HSI variant selection; ASI exact
+Nav Map and Aux pages other than W&B; reversionary mode;
+std/arc HSI variant selection; ASI exact
 visible range, VSI usable-height form, pitch exact guest scale;
 Demo Mode POS/VEL defaults; chosen option fit; post-2647.N3
 changes. Capture list, in priority order: SR22 PFD/TMR-REF/EIS/
@@ -365,3 +365,32 @@ Performance: no rAF loop (1s expiry interval only); full
 two-canvas render measured 8.0ms in headless Chrome. Mobile:
 390px screenshot audited; unit/panel widths 97vw -> 100% to remove
 horizontal overflow. Local only, no push/deploy.
+
+## Slice 17 bezel/keyboard fidelity (Dec 22, 2026)
+Reference inventory: deployed panel control rects (GMC 800x270,
+18 records; GCU 748x664, 79 records) and panel bitmaps
+(1024x1024 24bpp, occupied crops above) are available to the
+private overlay only; no loose bezel image exists (guest quads,
+2300x2048 capture texture), so bezel art is public vector and the
+full-variant seam is ready for bezel images if ever extracted.
+Native 1110x751 units measured pixel-exact: display x134-973
+y59-650, strips 134/137/59/101, softkey pitch 70 native,
+hardware softkey-1 centre native (188,691) = artwork (230,898)
+— correcting slice 12's 206.7 — face 44x22 native, PFD key cols
+x1006-1042/1054-1090 rows y510-536/546-572/582-608, GARMIN
+header white bbox x525-591 y15-24, bezel #343434, bands #1f1f1f.
+Public redraw: original SVG panel art (gradients, printed
+labels, arrows/markers, screws, dividers, SD slot, lamp) with
+HTML buttons as the visual keys/knobs on exact rects/centres —
+PFD/MFD bezels (knob columns x1276/x76, concentric knob faces,
+flip-flop, D->/MENU/FPL/PROC/CLR/ENT grid, 12 hardware
+softkeys), GMC 707 (10 exact key rects, HDG/ALT SEL knobs,
+ribbed DN/UP pitch wheel, LVL cyan, AP boxed), GCU 479 (55
+visual keys: function grid, numeric blue-ring row + +/-, QWERTY
+47px keys pitch 60/78, BKSP/CLR/ENT, HOME, flip-flop/EMERG,
+VFR bracket, RANGE/FMS/MULTI/VOL knobs). Private seam: overlay
+panel images replace GMC/GCU SVG art, same buttons become
+transparent hit areas. Residuals: unit aspect 1352/976 vs
+native presentation 1110/751 (display-rect fractions match);
+knob visual radii measured approx (±3 artwork px); MFD blue
+tuning arcs reproduced as printed art. Local only, no push.

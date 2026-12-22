@@ -153,22 +153,91 @@ const PERSP = {
              "CRS CTR","VOL PUSH SQ/ID"],
   gcuAlpha: "QWERTYUIOPASDFGHJKLZXCVBNM".split("").concat(["BKSP","CLR","SPC",".","ENT"]),
   gcuNumeric: "0123456789".split(""),
-  // Slice 12 geometry. Bezel artwork 1352x976, display rect derived
-  // (164,76,1024,768): symmetric 164px side strips, knob columns
-  // x76 (MFD) / x1276 (PFD). Softkey hardware centres
-  // x=206.7+(i-1)*85.33, y~896 artwork. Per-key rects beyond the
-  // knob/wheel zones below are unknown (original panel layout).
+  // Slice 17 geometry (supersedes slice 12 layout guesses). Bezel
+  // artwork 1352x976, display rect (164,76,1024,768), knob columns
+  // x76 (MFD) / x1276 (PFD). Native 1110x751 unit measured pixel-
+  // exact (display x134-973 y59-650, strips 134/137/59/101, softkey
+  // pitch 70 native = 85.33 artwork) and mapped anisotropically
+  // x*1352/1110, y*976/751. Hardware softkey 1 centre native
+  // (188,691) = artwork (230,898), matching the shell auto-tap
+  // (230,878) in 1352x956 input space; face 44x22 native.
+  // Knob tuples: [label,x,y,hitR,visualR,topLabel,bottomLabel];
+  // hit radii are the shell wheel zones, visual radii measured.
   bezel: { w: 1352, h: 976, display: [164, 76, 1024, 768],
-    softkeyY: 896, softkeyX0: 206.7, softkeyPitch: 85.33,
-    pfdKnobs: [["COM VOL/SQ",1276,61,43],["COM",1276,211,67],
-               ["BARO",1276,362,50],["RANGE/PAN",1276,557,74],
-               ["FMS",1276,893,67]],
-    mfdKnobs: [["NAV VOL/ID",76,61,43],["NAV",76,211,67]] },
+    softkeyY: 898, softkeyX0: 230, softkeyPitch: 85.33,
+    softkeyRect: [54, 29],
+    garmin: [676, 34], // header text centre, artwork
+    screws: [[27,61],[1325,61],[27,488],[1325,488],[27,914],[1325,914]],
+    pfdKnobs: [["COM VOL/SQ",1276,61,43,24,"","VOL PUSH SQ"],
+               ["COM",1276,211,67,38,"COM","PUSH 1-2"],
+               ["BARO",1276,362,50,38,"BARO","PUSH STD"],
+               ["RANGE/PAN",1276,557,74,32,"RANGE","PUSH PAN"],
+               ["FMS",1276,893,67,34,"FMS","PUSH CRSR"]],
+    mfdKnobs: [["NAV VOL/ID",76,61,43,27,"","VOL PUSH ID"],
+               ["NAV",76,211,67,40,"NAV","PUSH 1-2"]],
+    // PFD right-strip keys, native cols x1006-1042/1054-1090,
+    // rows y510-536/546-572/582-608 -> artwork rects [x1,y1,x2,y2].
+    pfdKeys: [["D→","PFD Direct-to",[1225,663,1269,697]],
+              ["MENU","PFD MENU",[1284,663,1328,697]],
+              ["FPL","PFD FPL",[1225,710,1269,744]],
+              ["PROC","PFD PROC",[1284,710,1328,744]],
+              ["CLR","PFD CLR",[1225,757,1269,790]],
+              ["ENT","PFD ENT",[1284,757,1328,790]]],
+    pfdFlip: [1225, 90, 1269, 124], mfdFlip: [107, 90, 151, 124] },
+  // GMC/GCU key rects are the deployed panel control rects
+  // (geometry facts, 800x270 / 748x664 panel-native px); visual
+  // faces coincide with the hit rects. Labels as printed.
   gmc: { native: [800, 270], composite: [7, 33, 799, 267],
     hdgKnob: [106, 97, 72], altKnob: [693, 97, 72],
-    pitchWheel: [480, 65, 64, 140] },
+    knobVisualR: 40, pitchWheel: [478, 62, 546, 208],
+    lamp: [402, 66, 11], dividers: [255, 462],
+    screws: [[28,135],[772,135]],
+    keys: [["APR",[174,43,237,89]],["HDG",[76,199,139,245]],
+           ["NAV",[174,199,237,245]],["AP",[273,83,336,129]],
+           ["LVL",[371,83,434,129]],["FD",[273,161,336,207]],
+           ["FLC",[563,43,626,89]],["VNV",[563,122,626,168]],
+           ["VS",[563,199,626,245]],["ALT",[662,199,725,245]]] },
   gcu: { native: [748, 664], composite: [821, 33, 518, 469],
-    wheels: [[99,102,58],[385,102,53],[674,102,54],[674,253,37]] },
+    wheels: [[99,102,58],[385,102,53],[674,102,54],[674,253,37]],
+    wheelVisualR: [42, 42, 42, 26],
+    // [printed label, press label, rect, style]
+    keys: [["DRCT TO","Direct-to",[167,47,231,94],"fn"],
+           ["MENU","MENU",[261,47,325,94],"fn"],
+           ["COM","COM",[460,47,524,94],"fn"],
+           ["CRS","CRS",[553,47,617,94],"fn"],
+           ["FPL","FPL",[167,131,231,178],"fn"],
+           ["PROC","PROC",[261,131,325,178],"fn"],
+           ["NAV","NAV",[460,131,524,178],"fn"],
+           ["XPDR","XPDR",[553,131,617,178],"fn"],
+           ["CLR","CLR",[167,214,231,261],"fn"],
+           ["ENT","ENT",[261,214,325,261],"boxed"],
+           ["HOME","HOME",[354,214,418,261],"home"],
+           ["⇄","FLIP FLOP",[460,214,524,261],"fn"],
+           ["IDENT","IDENT",[553,214,617,261],"fn"],
+           ["1","1",[34,334,77,377],"num"],["2","2",[94,334,137,377],"num"],
+           ["3","3",[153,334,196,377],"num"],["4","4",[213,334,256,377],"num"],
+           ["5","5",[273,334,316,377],"num"],["6","6",[333,334,376,377],"num"],
+           ["7","7",[393,334,436,377],"num"],["8","8",[453,334,496,377],"num"],
+           ["9","9",[513,334,556,377],"num"],["0","0",[573,334,616,377],"num"],
+           ["+/-","+/-",[651,334,696,379],"fn"],
+           ["Q","Q",[32,412,79,459],"alpha"],["W","W",[92,412,139,459],"alpha"],
+           ["E","E",[152,412,199,459],"alpha"],["R","R",[212,412,259,459],"alpha"],
+           ["T","T",[272,412,319,459],"alpha"],["Y","Y",[332,412,379,459],"alpha"],
+           ["U","U",[392,412,439,459],"alpha"],["I","I",[452,412,499,459],"alpha"],
+           ["O","O",[512,412,559,459],"alpha"],["P","P",[572,412,619,459],"alpha"],
+           ["BKSP","BKSP",[642,412,706,459],"fn"],
+           ["A","A",[62,490,109,537],"alpha"],["S","S",[122,490,169,537],"alpha"],
+           ["D","D",[182,490,229,537],"alpha"],["F","F",[242,490,289,537],"alpha"],
+           ["G","G",[302,490,349,537],"alpha"],["H","H",[362,490,409,537],"alpha"],
+           ["J","J",[422,490,469,537],"alpha"],["K","K",[482,490,529,537],"alpha"],
+           ["L","L",[542,490,589,537],"alpha"],
+           ["CLR","CLR",[642,490,706,537],"fn"],
+           ["Z","Z",[92,568,139,615],"alpha"],["X","X",[152,568,199,615],"alpha"],
+           ["C","C",[212,568,259,615],"alpha"],["V","V",[272,568,319,615],"alpha"],
+           ["B","B",[332,568,379,615],"alpha"],["N","N",[392,568,439,615],"alpha"],
+           ["M","M",[452,568,499,615],"alpha"],["SPC","SPC",[512,568,559,615],"alpha"],
+           [".",".",[572,568,619,615],"alpha"],
+           ["ENT","ENT",[642,568,706,615],"boxed"]] },
   // Popup rect: only the Demo POS/VEL exemplar is measured
   // guest (716,491,302,220); other popups share the anchor as a
   // CANDIDATE (no capture), height by row count.
@@ -1798,86 +1867,216 @@ if (typeof document !== "undefined") {
       gt.appendChild(b);
     });
     buildPages();
-    // Original bezel/GMC/GCU panels positioned from PERSP geometry
-    // (bezel 1352x976 display 164,76,1024,768; GMC 800x270; GCU
-    // 748x664). Knob/wheel zones measured; key rects original.
+    // Slice 17: original vector bezel/GMC/GCU artwork traced from
+    // measured geometry (native unit + panel control rects). The
+    // SVG layer carries panel shading, printed labels, arrows,
+    // screws and dividers; HTML buttons are the visual keys/knobs
+    // themselves, positioned on the exact rects/centres, so hit
+    // areas coincide with the artwork. If the private overlay
+    // supplies panel images (generic panels seam), they replace
+    // the SVG art and the same buttons become transparent hit
+    // areas over them; absent overlay = public vector art.
     const pct = (v, total) => (100 * v / total) + "%";
-    const mkBtn = (parent, cls, label, x, y, wPct, onClick, title) => {
+    const panelImg = name => (typeof PERSP_ASSETS !== "undefined" &&
+      PERSP_ASSETS && PERSP_ASSETS.panels && PERSP_ASSETS.panels[name] &&
+      PERSP_ASSETS.panels[name].src) || null;
+    const mkBtn = (parent, cls, label, rect, W, H, onClick, title) => {
       const b = document.createElement("button");
-      b.className = cls; b.textContent = label; if (title) b.title = title;
-      b.style.left = x; b.style.top = y; if (wPct) b.style.width = wPct;
+      b.className = cls; if (title) b.title = title;
+      b.setAttribute("aria-label", title || label);
+      const span = document.createElement("span");
+      span.textContent = label; b.appendChild(span);
+      b.style.left = pct(rect[0], W); b.style.top = pct(rect[1], H);
+      b.style.width = pct(rect[2] - rect[0], W);
+      b.style.height = pct(rect[3] - rect[1], H);
       b.addEventListener("click", () => {
         b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 220);
         onClick();
       });
       parent.appendChild(b); return b;
     };
-    const buildUnit = (id, knobs, keys, press) => {
-      const unit = document.getElementById(id); if (!unit) return;
-      knobs.forEach(([label, x, y, r]) => {
-        const k = document.createElement("div");
-        k.className = "knob"; k.textContent = label;
-        k.style.left = pct(x, PERSP.bezel.w); k.style.top = pct(y, PERSP.bezel.h);
-        k.style.width = pct(2 * r, PERSP.bezel.w);
-        unit.appendChild(k);
-      });
-      keys.forEach(([label, soft, y]) =>
-        mkBtn(unit, "key bezelkey", label, pct(1276, PERSP.bezel.w),
-              pct(y, PERSP.bezel.h), null, () => perspBezelKey(soft)));
-      for (let i = 0; i < 12; i++)
-        mkBtn(unit, "softkey", "▲",
-          pct(PERSP.bezel.softkeyX0 + i * PERSP.bezel.softkeyPitch, PERSP.bezel.w),
-          pct(PERSP.bezel.softkeyY, PERSP.bezel.h), null, () => press(i),
-          "Softkey " + (i + 1));
+    const mkKnob = (parent, cls, label, x, y, hitR, visR, W, H, onClick) => {
+      const b = mkBtn(parent, cls, "", [x - hitR, y - hitR, x + hitR, y + hitR],
+                      W, H, onClick, label);
+      const face = document.createElement("span");
+      face.className = "knobface";
+      const d = 100 * visR / hitR;
+      face.style.width = d + "%"; face.style.height = d + "%";
+      b.appendChild(face); return b;
     };
-    buildUnit("unit-pfd", PERSP.bezel.pfdKnobs,
-      [["D→","PFD Direct-to",640],["MENU","PFD MENU",676],["FPL","PFD FPL",712],
-       ["PROC","PFD PROC",748],["CLR","PFD CLR",784],["ENT","PFD ENT",820]],
-      perspPressPFD);
-    buildUnit("unit-mfd", PERSP.bezel.mfdKnobs, [], perspPressMFD);
+    const artLayer = (parent, name, svg) => {
+      const d = document.createElement("div");
+      d.className = "art"; d.setAttribute("aria-hidden", "true");
+      const src = panelImg(name);
+      if (src) { d.classList.add("photo"); d.style.backgroundImage =
+                   "url(" + src + ")"; parent.classList.add("ghost"); }
+      else d.innerHTML = svg;
+      parent.insertBefore(d, parent.firstChild); return d;
+    };
+    const screw = (x, y, r) =>
+      `<circle cx="${x}" cy="${y}" r="${r}" class="screw"/><circle cx="${x}" cy="${y}" r="${r * 0.32}" class="screwhole"/>`;
+    const txt = (x, y, s, size, cls, anchor) =>
+      `<text x="${x}" y="${y}" font-size="${size}" class="${cls || "lab"}" text-anchor="${anchor || "middle"}">${s}</text>`;
+    const tri = (x, y, s, dir) => dir === "up"
+      ? `<path d="M${x} ${y - s} L${x + s} ${y + s * 0.7} L${x - s} ${y + s * 0.7} Z" class="tri"/>`
+      : `<path d="M${x} ${y + s} L${x + s} ${y - s * 0.7} L${x - s} ${y - s * 0.7} Z" class="tri"/>`;
+    const DEFS = `<defs>
+      <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#3d3d3d"/><stop offset=".5" stop-color="#343434"/>
+        <stop offset="1" stop-color="#2b2b2b"/></linearGradient>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a2a2a"/><stop offset="1" stop-color="#171717"/></linearGradient>
+      <radialGradient id="kg" cx=".38" cy=".34" r=".85">
+        <stop offset="0" stop-color="#5a5a5a"/><stop offset=".55" stop-color="#333"/>
+        <stop offset="1" stop-color="#141414"/></radialGradient></defs>`;
+    function bezelSVG(isPFD) {
+      const B = PERSP.bezel, knobs = isPFD ? B.pfdKnobs : B.mfdKnobs;
+      let s = `<svg viewBox="0 0 1352 976" preserveAspectRatio="none">${DEFS}
+        <rect width="1352" height="976" fill="url(#pg)"/>
+        <polygon points="164,0 1188,0 1188,76 164,76" fill="url(#bg)"/>
+        <polygon points="164,844 1188,844 1188,976 164,976" fill="url(#bg)"/>
+        <rect x="160" y="72" width="1032" height="776" fill="none" stroke="#101010" stroke-width="5"/>
+        ${txt(B.garmin[0], B.garmin[1] + 8, "GARMIN", 25, "garminlab")}`;
+      B.screws.forEach(([x, y]) => { s += screw(x, y, 17); });
+      knobs.forEach(([label, x, y, hitR, visR, top, bottom]) => {
+        if (top) s += txt(x, y - visR - 16, top, 27, "lab strong");
+        if (bottom) {
+          const words = bottom.split(" ");
+          if (label.includes("VOL") && x > 676) // PFD: left of knob
+            s += txt(x - visR - 6, y - 2, words[0], 15, "lab small", "end") +
+                 txt(x - visR - 6, y + 16, words.slice(1).join(" "), 15, "lab small", "end");
+          else if (label.includes("VOL")) // MFD: below knob
+            s += txt(x, y + visR + 20, words.slice(0, 2).join(" "), 15, "lab small") +
+                 txt(x, y + visR + 38, words[2] || "", 15, "lab small");
+          else if (words.length > 1)
+            s += txt(x, y + visR + 26, words[0], 18, "lab small") +
+                 txt(x, y + visR + 50, words.slice(1).join(" "), 21, "lab");
+          else s += txt(x, y + visR + 30, bottom, 20, "lab");
+        }
+      });
+      if (isPFD) {
+        // SD slot with card, left of COM/BARO column; flip-flop
+        // EMERG sublabel; DEFAULT MAP under CLR; RANGE arrows.
+        s += `<rect x="1210" y="180" width="15" height="128" rx="4" fill="#0d0d14" stroke="#555"/>
+          <rect x="1213" y="196" width="9" height="96" fill="#2b3a9e"/>
+          ${txt(1247, 140, "EMERG", 14, "lab small")}
+          ${txt(1247, 812, "DEFAULT", 14, "lab small")}${txt(1247, 830, "MAP", 14, "lab small")}
+          ${tri(1276, 557 - 48, 11, "up")}${tri(1276, 557 + 48, 11, "down")}
+          ${tri(1276 - 48, 557, 11, "down").replace("class=\"tri\"", "class=\"tri\" transform=\"rotate(90 1228 557)\"")}
+          ${tri(1276 + 48, 557, 11, "down").replace("class=\"tri\"", "class=\"tri\" transform=\"rotate(-90 1324 557)\"")}
+          ${txt(1222, 528, "−", 24, "lab")}${txt(1330, 528, "+", 22, "lab")}`;
+      } else {
+        // MFD: blue tuning arrows around NAV/VOL (native artwork),
+        // SD cover below NAV, right strip blank.
+        const arc = (x, y, r, a0, a1) => {
+          const p = a => [x + r * Math.cos(a), y + r * Math.sin(a)];
+          const [x0, y0] = p(a0), [x1, y1] = p(a1);
+          return `<path d="M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}" class="bluearc"/>` +
+            tri(x1, y1, 10, "down");
+        };
+        s += arc(76, 61, 42, -2.4, -0.7) + arc(76, 61, 42, 0.7, 2.4) +
+             arc(76, 211, 58, -2.6, -0.5) + arc(76, 211, 58, 0.5, 2.6) +
+             `<polygon points="96,268 142,292 96,316" fill="#2e2e2e" stroke="#222"/>`;
+      }
+      return s + "</svg>";
+    }
+    const buildUnit = (id, isPFD, press) => {
+      const unit = document.getElementById(id); if (!unit) return;
+      const B = PERSP.bezel;
+      artLayer(unit, isPFD ? "bezelPfd" : "bezelMfd", bezelSVG(isPFD));
+      (isPFD ? B.pfdKnobs : B.mfdKnobs).forEach(([label, x, y, hitR, visR]) =>
+        mkKnob(unit, "knobbtn", label, x, y, hitR, visR, B.w, B.h,
+               () => setStatus(label + " knob — behaviour not modelled.")));
+      const flip = isPFD ? B.pfdFlip : B.mfdFlip;
+      mkBtn(unit, "key bezelkey flip", "⇄", flip, B.w, B.h,
+            () => setStatus((isPFD ? "COM" : "NAV") +
+              " flip-flop — behaviour not modelled."),
+            (isPFD ? "COM" : "NAV") + " flip-flop");
+      if (isPFD) B.pfdKeys.forEach(([label, soft, rect]) =>
+        mkBtn(unit, "key bezelkey", label, rect, B.w, B.h,
+              () => perspBezelKey(soft), soft));
+      for (let i = 0; i < 12; i++) {
+        const cx = B.softkeyX0 + i * B.softkeyPitch, cy = B.softkeyY;
+        mkBtn(unit, "softkey", "▲",
+          [cx - B.softkeyRect[0] / 2, cy - B.softkeyRect[1] / 2,
+           cx + B.softkeyRect[0] / 2, cy + B.softkeyRect[1] / 2],
+          B.w, B.h, () => press(i), "Softkey " + (i + 1));
+      }
+    };
+    buildUnit("unit-pfd", true, perspPressPFD);
+    buildUnit("unit-mfd", false, perspPressMFD);
     const gmcPanel = document.getElementById("persp-gmc-panel");
     if (gmcPanel) {
-      const [gw, gh] = PERSP.gmc.native;
-      [["HDG PUSH SYNC", ...PERSP.gmc.hdgKnob], ["ALT SEL PUSH SYNC", ...PERSP.gmc.altKnob]]
-        .forEach(([label, x, y, r]) => {
-          const k = document.createElement("div");
-          k.className = "hwknob"; k.textContent = label;
-          k.style.left = pct(x, gw); k.style.top = pct(y, gh);
-          k.style.width = pct(2 * r, gw); gmcPanel.appendChild(k);
-        });
-      const [wx, wy, ww, wh] = PERSP.gmc.pitchWheel;
-      const wheel = document.createElement("div");
-      wheel.className = "wheel"; wheel.textContent = "DN / UP";
-      wheel.style.left = pct(wx, gw); wheel.style.top = pct(wy, gh);
-      wheel.style.width = pct(ww, gw); wheel.style.height = pct(wh, gh);
-      gmcPanel.appendChild(wheel);
-      [["APR",215,55],["HDG",285,55],["NAV",355,55],["AP",215,140],
-       ["FD",285,140],["LVL",355,140],["FLC",215,225],["VNV",285,225],
-       ["VS",355,225],["ALT",620,225]].forEach(([label, x, y]) =>
-        mkBtn(gmcPanel, "key hwkey" + (label === "LVL" ? " lvl" : ""), label,
-              pct(x, gw), pct(y, gh), pct(62, gw), () => perspPressGMC(label)));
+      const [gw, gh] = PERSP.gmc.native, G = PERSP.gmc;
+      let s = `<svg viewBox="0 0 800 270" preserveAspectRatio="none">${DEFS}
+        <rect width="800" height="270" rx="26" fill="#2e343b"/>
+        <rect width="800" height="270" rx="26" fill="url(#pg)" opacity=".55"/>
+        ${G.dividers.map(x => `<line x1="${x}" y1="34" x2="${x}" y2="252" class="divider"/>`).join("")}
+        ${G.screws.map(([x, y]) => screw(x, y, 9)).join("")}
+        <circle cx="${G.lamp[0]}" cy="${G.lamp[1]}" r="${G.lamp[2]}" fill="#c9a86a" stroke="#7a6238"/>
+        ${txt(106, 34, "HDG", 27, "lab strong")}${txt(693, 34, "ALT SEL", 27, "lab strong")}
+        ${txt(106, 168, "PUSH SYNC", 19, "lab")}${txt(693, 168, "PUSH SYNC", 19, "lab")}
+        ${txt(462, 92, "DN", 20, "lab")}${txt(462, 196, "UP", 20, "lab")}
+        <line x1="462" y1="104" x2="462" y2="178" class="divider"/>
+        ${tri(462, 100, 8, "up")}${tri(462, 182, 8, "down")}`;
+      // White marker triangles above keys (FD marker sits between
+      // AP and FD, as printed).
+      G.keys.forEach(([label, r]) => {
+        if (label !== "ALT") s += tri((r[0] + r[2]) / 2, r[1] - 16, 11, "down");
+      });
+      // Pitch wheel: ribbed thumbwheel in a slot.
+      const [wx1, wy1, wx2, wy2] = G.pitchWheel;
+      s += `<rect x="${wx1}" y="${wy1}" width="${wx2 - wx1}" height="${wy2 - wy1}" rx="10" fill="#15181c" stroke="#4a5058"/>`;
+      for (let y = wy1 + 8; y < wy2 - 4; y += 9)
+        s += `<line x1="${wx1 + 7}" y1="${y}" x2="${wx2 - 7}" y2="${y}" stroke="#3c424a" stroke-width="3"/>`;
+      artLayer(gmcPanel, "gmc", s + "</svg>");
+      mkKnob(gmcPanel, "hwknob", "HDG PUSH SYNC", G.hdgKnob[0], G.hdgKnob[1],
+             G.hdgKnob[2], G.knobVisualR, gw, gh,
+             () => setStatus("HDG knob — behaviour not modelled."));
+      mkKnob(gmcPanel, "hwknob", "ALT SEL PUSH SYNC", G.altKnob[0], G.altKnob[1],
+             G.altKnob[2], G.knobVisualR, gw, gh,
+             () => setStatus("ALT SEL knob — behaviour not modelled."));
+      mkBtn(gmcPanel, "wheelbtn", "", G.pitchWheel, gw, gh,
+            () => setStatus("DN/UP pitch wheel — behaviour not modelled."),
+            "DN/UP pitch wheel");
+      G.keys.forEach(([label, rect]) =>
+        mkBtn(gmcPanel, "key hwkey" + (label === "LVL" ? " lvl" : "") +
+              (label === "AP" ? " apkey" : ""), label, rect, gw, gh,
+              () => perspPressGMC(label), "GMC " + label));
     }
     const gcuPanel = document.getElementById("persp-gcu-panel");
     if (gcuPanel) {
-      const [gw, gh] = PERSP.gcu.native;
+      const [gw, gh] = PERSP.gcu.native, C = PERSP.gcu;
+      let s = `<svg viewBox="0 0 748 664" preserveAspectRatio="none">${DEFS}
+        <rect width="748" height="664" rx="30" fill="url(#pg)"/>
+        <rect x="14" y="14" width="448" height="306" rx="18" fill="none" stroke="#262626" stroke-width="3"/>
+        ${screw(28, 300, 8)}${screw(720, 300, 8)}
+        <circle cx="248" cy="26" r="9" fill="#777"/>
+        ${txt(99, 36, "RANGE", 25, "lab strong")}
+        ${txt(72, 168, "PUSH", 17, "lab")}${txt(126, 168, "PAN", 19, "lab strong")}
+        ${tri(99, 152, 9, "down")}${txt(34, 84, "−", 24, "lab")}${txt(164, 84, "+", 22, "lab")}
+        ${tri(99, 48, 10, "up")}${tri(45, 102, 10, "down").replace("class=\"tri\"", "class=\"tri\" transform=\"rotate(90 45 102)\"")}
+        ${tri(153, 102, 10, "down").replace("class=\"tri\"", "class=\"tri\" transform=\"rotate(-90 153 102)\"")}
+        ${txt(385, 36, "FMS", 25, "lab strong")}
+        ${txt(385, 166, "PUSH", 17, "lab")}${txt(385, 188, "CRSR", 19, "lab")}
+        ${txt(674, 30, "COM/NAV", 23, "lab strong")}${txt(674, 54, "CRS/XPDR", 23, "lab strong")}
+        ${txt(674, 166, "PUSH 1/2", 17, "lab")}${txt(674, 188, "CRS CTR", 17, "lab")}
+        ${txt(674, 214, "VOL", 23, "lab strong")}
+        ${txt(674, 300, "PUSH", 16, "lab")}${txt(674, 320, "SQ/ID", 16, "lab")}
+        ${txt(538, 122, "VFR", 17, "lab")}
+        <path d="M538 130 L538 154 L552 154" fill="none" stroke="#ccc" stroke-width="2"/>
+        ${txt(492, 292, "EMERG", 16, "lab")}${tri(492, 274, 7, "up")}`;
+      artLayer(gcuPanel, "gcu", s + "</svg>");
       const wheelLabels = ["RANGE PUSH PAN", "FMS PUSH CRSR",
-                           "COM/NAV/CRS/XPDR PUSH 1/2", "VOL PUSH SQ/ID"];
-      PERSP.gcu.wheels.forEach(([x, y, r], i) => {
-        const k = document.createElement("div");
-        k.className = "hwknob"; k.textContent = wheelLabels[i];
-        k.style.left = pct(x, gw); k.style.top = pct(y, gh);
-        k.style.width = pct(2 * r, gw); gcuPanel.appendChild(k);
-      });
-      const row = (labels, y, x0, dx, w) => labels.forEach((label, i) =>
-        mkBtn(gcuPanel, "key hwkey", label, pct(x0 + i * dx, gw), pct(y, gh),
-              pct(w, gw), () => perspPressGCU(label)));
-      row(["COM", "CRS", "NAV", "XPDR"], 205, 150, 110, 92);
-      row(["Direct-to", "MENU", "FPL", "PROC", "CLR", "ENT", "HOME"], 300, 70, 92, 84);
-      row(["EMERG", "IDENT", "VFR", "CRS CTR"], 355, 130, 130, 110);
-      row(PERSP.gcuNumeric, 425, 70, 68, 58);
-      row("QWERTYUIOP".split(""), 495, 60, 68, 58);
-      row("ASDFGHJKL".split(""), 560, 95, 68, 58);
-      row(["Z","X","C","V","B","N","M","BKSP","SPC","."], 625, 60, 68, 58);
+                           "COM/NAV/CRS/XPDR PUSH 1/2 CRS CTR", "VOL PUSH SQ/ID"];
+      C.wheels.forEach(([x, y, r], i) =>
+        mkKnob(gcuPanel, "hwknob" + (i === 2 ? " bluenob" : ""), wheelLabels[i],
+               x, y, r, C.wheelVisualR[i], gw, gh,
+               () => setStatus(wheelLabels[i] + " knob — behaviour not modelled.")));
+      C.keys.forEach(([label, press, rect, style]) =>
+        mkBtn(gcuPanel, "key hwkey gcu-" + style,
+              style === "home" ? "⌂" : label, rect, gw, gh,
+              () => perspPressGCU(press), "GCU " + press));
     }
     setInterval(() => perspExpireSublevel(Date.now()), 1000);
     const pfd = document.getElementById("persp-pfd"), mfd = document.getElementById("persp-mfd");

@@ -137,9 +137,10 @@ A(!/garmin.*(font|texture|asset)|atlas_|\.rgba/.test(js9),
 // Slice 12 popups/state/AFCS/bezel geometry
 A(JSON.stringify(PERSP.bezel.display) === "[164,76,1024,768]" &&
   PERSP.bezel.w === 1352 && PERSP.bezel.h === 976 &&
-  PERSP.bezel.softkeyY === 896 && PERSP.gmc.native[0] === 800 &&
+  PERSP.bezel.softkeyY === 898 && PERSP.bezel.softkeyX0 === 230 &&
+  PERSP.gmc.native[0] === 800 &&
   PERSP.gcu.native[0] === 748 && PERSP.gcu.wheels.length === 4,
-  "bezel/GMC/GCU geometry constants");
+  "bezel/GMC/GCU geometry constants (slice17 softkey 230,898)");
 A(JSON.stringify(PERSP.popupRect) === "[716,491,302,220]" &&
   PERSP.popupRectCandidate === true && PERSP.afcsCandidate === true,
   "popup/AFCS candidate-labelled");
@@ -259,4 +260,34 @@ A(js8.includes('row("GAL Used"') && js8.includes(", 284, 19)") &&
   "EIS strip anchors GAL Used284 OilF308 native");
 A(html.includes("width:min(680px,100%)") && !html.includes("97vw"),
   "mobile unit width no horizontal overflow");
+// Slice 17 bezel/keyboard fidelity: exact panel rects + seam
+A(PERSP.bezel.softkeyPitch === 85.33 &&
+  Math.abs(PERSP.bezel.softkeyX0 + 11 * PERSP.bezel.softkeyPitch - 1168.6) < 0.1 &&
+  JSON.stringify(PERSP.bezel.softkeyRect) === "[54,29]" &&
+  PERSP.bezel.pfdKnobs[3][1] === 1276 && PERSP.bezel.mfdKnobs[1][1] === 76 &&
+  PERSP.bezel.screws.length === 6 && PERSP.bezel.garmin[0] === 676,
+  "bezel softkey row/knob columns/screws/GARMIN header");
+A(JSON.stringify(PERSP.bezel.pfdKeys.map(k => k[0])) ===
+    JSON.stringify(["D\u2192","MENU","FPL","PROC","CLR","ENT"]) &&
+  JSON.stringify(PERSP.bezel.pfdKeys[1][2]) === "[1284,663,1328,697]",
+  "PFD bezel key grid exact rects");
+A(PERSP.gmc.keys.length === 10 &&
+  JSON.stringify(PERSP.gmc.keys.find(k => k[0] === "LVL")[1]) === "[371,83,434,129]" &&
+  JSON.stringify(PERSP.gmc.keys.find(k => k[0] === "ALT")[1]) === "[662,199,725,245]" &&
+  JSON.stringify(PERSP.gmc.pitchWheel) === "[478,62,546,208]" &&
+  PERSP.gmc.hdgKnob[0] === 106 && PERSP.gmc.altKnob[0] === 693,
+  "GMC exact key rects/knobs/pitch wheel");
+A(PERSP.gcu.keys.length === 55 &&
+  JSON.stringify(PERSP.gcu.keys.find(k => k[0] === "Q")[2]) === "[32,412,79,459]" &&
+  JSON.stringify(PERSP.gcu.keys.find(k => k[0] === "BKSP")[2]) === "[642,412,706,459]" &&
+  JSON.stringify(PERSP.gcu.keys.find(k => k[0] === "+/-")[2]) === "[651,334,696,379]" &&
+  PERSP.gcu.keys.filter(k => k[3] === "num").length === 10 &&
+  PERSP.gcu.keys.filter(k => k[3] === "alpha").length === 28,
+  "GCU exact key rects (55 visual keys, numeric+QWERTY grids)");
+const html17 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+const js17 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+A(html17.includes("container-type:inline-size") && html17.includes(".ghost button") &&
+  js17.includes("bezelSVG") && js17.includes("panelImg") &&
+  js17.includes('"GARMIN"') && !js17.includes("206.7"),
+  "vector bezel/panel art + generic panel-image seam, old softkey x gone");
 console.log("ALL PASS (perspective)");

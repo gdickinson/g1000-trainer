@@ -16,8 +16,8 @@ vm.runInContext([faaJs, readApp("data-map.js"), readApp("wx.js"),
   chartJs, js].join("\n"), ctx);
 const P = ctx.__PERSP, { PERSP, S } = P;
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-A(eq(PERSP.pfdRows.top, ["Engine","Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR","Ident","TMR/REF","Nearest","Alerts"]),
-  "PFD top row verbatim (Engine first, OBS greyed pos5)");
+A(eq(PERSP.pfdRows.top, ["","Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR","Ident","TMR/REF","Nearest","Alerts"]),
+  "PFD top row verbatim (slot1 blank proven, DME not ADF/DME)");
 A(eq(PERSP.pfdRows.mapHsi.slice(0,3), ["Layout","Detail","All"]) &&
   PERSP.pfdRows.mapHsi[10] === "Back" && PERSP.pfdRows.mapHsi[11] === "Message", "Map/HSI sublevel verbatim");
 A(PERSP.pfdRows.pfdOpt[5] === "Bearing1" && PERSP.pfdRows.pfdOpt[7] === "Bearing2", "PFD Opt bearings pos6/8");
@@ -48,15 +48,15 @@ P.perspPressPFD(1); A(S.layout === "Inset Map", "Layout select");
 P.perspPressPFD(10); P.perspPressPFD(10); A(S.pfdRow === "top", "Back x2 to top");
 P.perspPressPFD(4); A(S.pfdRow === "top", "OBS greyed no-op");
 P.perspPressPFD(5); A(S.cdi === "VOR1", "CDI GPS->VOR1");
-P.perspPressPFD(0); A(S.engineWindow === true && S.pfdRow === "top", "SR20 Engine toggle, no sublevel");
+P.perspOpenEngine(); A(S.engineWindow === true && S.pfdRow === "top", "SR20 Engine toggle, no sublevel (access capture-only)");
 P.perspPressPFD(7); P.perspPressPFD(7); A(S.pfdRow === "xpdrCode", "XPDR Code entry");
 [1,2,3,4].forEach(d => P.perspPressPFD(d));
 A(S.xpdrCode === "1234" && S.pfdRow === "xpdr", "code entry 1234 returns to XPDR row");
 P.perspBezelKey("PFD MENU"); A(S.popup === "setup", "MENU PFD Setup");
 P.perspBezelKey("PFD MENU"); A(S.popup === "demo", "MENU again Demo POS/VEL");
-P.perspSetAirframe("SR22T"); P.perspPressPFD(0);
+P.perspSetAirframe("SR22T"); P.perspOpenEngine();
 A(S.pfdRow === "engineT" && P.pfdRowLabels()[1] === "System", "SR22T Engine/System sublevel");
-P.perspSetAirframe("SR22"); P.perspPressPFD(0);
+P.perspSetAirframe("SR22"); P.perspOpenEngine();
 A(S.pfdRow === "engineT" && /inferred candidate/.test(S.status), "SR22 Engine row inferred candidate, labelled");
 P.perspSetAirframe("SR20");
 P.perspPressMFD(0); A(S.mfdGroup === "EIS" && S.mfdPage === "Engine", "MFD Engine softkey -> EIS page");
@@ -680,8 +680,10 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "slice25 Airport APR subpage candidate");
   P.perspPressMFD(4); A(S.airportSub === "Info", "slice25 Airport Info default");
   P.perspSetMFD("FPL", "Active Flight Plan"); P.perspPressMFD(4);
-  A(S.fplView === "Narrow", "slice25 FPL View Narrow candidate");
-  P.perspPressMFD(4); A(S.fplView === "Wide", "slice25 FPL View Wide");
+  P.perspPressMFD(5);
+  A(S.fplView === "Narrow", "slice25/29 FPL View Narrow candidate");
+  P.perspPressMFD(4); P.perspPressMFD(11);
+  A(S.fplView === "Wide", "slice25/29 FPL View Wide");
   // SR22 unknowns stay ? in candidate pages (no borrowed values)
   P.perspSetAirframe("SR22");
   A(PERSP.airframes.SR22.v === null && PERSP.airframes.SR22.eis.ess === null,
@@ -887,5 +889,83 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   S.sim = P.SIM0(); S.cdi = "GPS"; S.bearing1 = "NAV1";
   S.bearing2 = "NAV2"; S.nav.active = []; S.xpdrCode = "1234";
   S.xpdrMode = "STBY"; P.perspSetMFD("Map", "Navigation Map");
+}
+
+// Slice 29 phase-B de-candidating
+{
+  const js29 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  A(PERSP.airframes.SR22T.v.vy === 103 && PERSP.airframes.SR22T.v.vglide === 92 &&
+    PERSP.airframes.SR22T.v.vx === 88 && PERSP.airframes.SR22T.v.vrotate === 77,
+    "slice29 SR22T V-speeds Vy103 Vglide92 Vx88 Vrotate77");
+  A(PERSP.airframes.SR22.v === null && PERSP.airframes.SR22.fuelGalInferred === true &&
+    Object.values(PERSP.airframes.SR22.eis).every(v => v === null),
+    "slice29 SR22 structure only, numerics ?/null, fuel inferred");
+  A(eq(PERSP.mfdPages.WPT, ["Airport Info","Intersection Info","NDB Info","VOR Info","VRP Info","User Waypoint"]) &&
+    PERSP.mfdPages.NRST.includes("Nearest VRP") &&
+    PERSP.mfdPages.Aux.includes("Maintenance WiFi Setup") &&
+    PERSP.mfdPages.Aux.includes("Connext") &&
+    PERSP.mfdPages.FPL.includes("SurfaceWatch Setup") &&
+    !JSON.stringify(PERSP.mfdPages).includes("Weather Radar") &&
+    PERSP.mfdPages.Map.includes("TAWS-B"),
+    "slice29 descriptor titles/groups, VRP, no Weather Radar page");
+  A(P.perspSetMFD("WPT", "VRP Info") && P.PAGE_DEFS["VRP Info"] &&
+    P.perspSetMFD("Aux", "Connext") && P.perspSetMFD("FPL", "SurfaceWatch Setup"),
+    "slice29 new descriptor pages navigable candidate");
+  const hv = PERSP.guest.hsiVariants;
+  A(hv.std.cx === 460 && hv.std.cy === 582 && hv.std.r === 146 &&
+    hv.arc.cy === 641 && hv.arc.r === 175 && hv.arc.inner === 75 &&
+    hv.ovrly.cy === 641 && hv.ovrly.r === 175, "slice29 HSI std/arc/ovrly geometry");
+  S.layout = "Inset Map";
+  A(P.hsiVariant().name === "std" && P.hsiVariant().candidate === false,
+    "slice29 HSI std default proven");
+  S.layout = "HSI Map";
+  A(P.hsiVariant().name === "arc" && P.hsiVariant().candidate === true,
+    "slice29 HSI arc mode candidate-labelled");
+  S.layout = "Inset Map";
+  A(!js29.includes('"ADF/DME"') && !js29.includes('"Option3"') &&
+    !js29.includes('"XPDR1"') && !PERSP.mfdRows["Initial Usable Fuel"].includes("Enter") &&
+    PERSP.mfdRows["Initial Usable Fuel"][11] === "W&B" &&
+    PERSP.mfdRows.Engine[10] === "Fuel-W&B",
+    "slice29 softkey label reconciliations oracle wins");
+  A(eq(PERSP.mfdRows["FPL View"].filter(Boolean),
+       ["Narrow","Leg-Leg","CUM","Back","Wide"]) &&
+    PERSP.mfdRows["FPL View"][11] === "Wide" &&
+    PERSP.mfdRows["W&B Graph"].includes("Zoom") &&
+    PERSP.mfdRows["Checklist Ops"].includes("Check"),
+    "slice29 FPL View/W&B Graph/Checklist proven vocabulary candidate slots");
+  P.perspSetMFD("FPL", "Active Flight Plan"); P.perspPressMFD(4);
+  A(S.mfdRow === "FPL View", "slice29 View opens sublevel");
+  P.perspPressMFD(5);
+  A(S.fplView === "Narrow" && S.mfdRow === null, "slice29 FPL View Narrow select");
+  P.perspSetMFD("FPL", "Flight Plan Catalog");
+  A(["New","Activate","Invert","Edit","Copy","Delete","Import","Export"]
+      .every(l => P.mfdRowLabels().includes(l)),
+    "slice29 Catalog proven vocabulary");
+  P.perspSetMFD("Aux", "Weight and Balance"); P.perspPressMFD(2);
+  A(S.mfdRow === "W&B Graph", "slice29 W&B Graph sublevel");
+  P.perspPressMFD(10); A(S.mfdRow === null, "slice29 W&B Graph Back");
+  A(js29.includes('popupBox(c, "Direct To"') &&
+    js29.includes('"DME Tuning Mode "') &&
+    js29.includes('popupBox(c, "References"') &&
+    js29.includes('popupBox(c, "Nearest Airports"') &&
+    js29.includes('"FUEL QTY"') && js29.includes('"SIMULATOR"'),
+    "slice29 popup titles/fields proven");
+  A(P.afcsClamp("pit", 25) === 20 && P.afcsClamp("pit", 3.26) === 3.5 &&
+    P.afcsClamp("vs", 9999) === 1500 && P.afcsClamp("vs", -9999) === -3000 &&
+    P.afcsClamp("flc", 50) === 80 && P.afcsClamp("flc", 200) === 185 &&
+    P.afcsClamp("roll", 40) === 25,
+    "slice29 AFCS manual ranges/steps PIT/VS/FLC/roll");
+  const ann29 = P.afcsAnnunciations();
+  A(ann29.armedColor === "#fff" && ann29.esp.minAgl === 200 &&
+    eq(ann29.hypoxia, [14900, 14000, 12500]) && ann29.candidate === true,
+    "slice29 AFCS state model armed white, ESP/hypoxia, candidate form");
+  A(P.advanceFit("TMR/REF").width === 65 && P.advanceFit("TMR/REF").fits &&
+    P.advanceFit("CHRT Opt").fits && P.advanceFit("Fuel-W&B").fits &&
+    !P.advanceFit("Weight and Balance").fits &&
+    P.advanceFit("bogus") === null,
+    "slice29 atlas advance fit vs 85.33 pitch");
+  const html29 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html29.includes("Slice 29"), "slice29 page note");
+  P.perspSetMFD("Map", "Navigation Map"); S.fplView = "Wide";
 }
 console.log("ALL PASS (perspective)");

@@ -656,3 +656,35 @@ real DTK/DIS/ETE/DEST. Residuals: audio panel/marker/ADF not
 modelled, LOC/GS deviation candidate (no glideslope geometry in
 subset), DME tuning-mode form candidate. Local only, no
 push/deploy.
+
+## Slice 29 phase-B de-candidating (Dec 22, 2026, parity item 4)
+Applied every proven/derived correction from DLL/manual mining
+(oracle browser unavailable, not blocking): MFD page-descriptor
+titles/groups/order for the Cirrus/manual subset (WPT/NRST gain
+VRP, Aux gains Maintenance WiFi Setup + Connext in descriptor
+order, FPL gains SurfaceWatch Setup; generic Weather Radar /
+Weight Planning / diagnostics / AOA pages NOT shipped, TAWS-B
+oracle title kept); field-registry HSI variants (std
+(460,582)/r146 proven default, arc/overlay (460,641)/r175 with
+arc inner 75 — mode selection candidate-labelled); softkey
+reconciliations (PFD slot 1 blank proven, DME not ADF/DME,
+Fuel-W&B not Fuel, W&B not Enter, no Option 3 / XPDR1/2 /
+WX Radar rows; FPL View Wide/Narrow/Leg-Leg/CUM/Back, W&B
+Graph Zoom/Back, Checklist Check/Return/Exit and Catalog
+New/Activate/Invert/Edit/Copy/Delete/Import/Export as proven
+vocabulary with candidate slots); popup titles/fields proven
+(References, DME Tuning Mode, Nearest Airports, Direct To,
+Procedures, Alerts FUEL QTY/SIMULATOR; rects beyond the Demo
+POS/VEL exemplar stay candidate); AFCS manual state model and
+ranges (armed white/active green, 10 s flash, PIT -15..+20 in
+0.5 steps, roll 25, VS -3000..+1500 in 100s, FLC 80-185,
+ESP >200 ft AGL, hypoxia 14,900/14,000/12,500 — engaged
+annunciation form candidate); SR22T V-speed correction
+Vy 103 / Vglide 92 / Vx 88 / Vrotate 77; SR22 structure only
+with ? numerics (no borrowed values, 92 gal inferred only);
+atlas advance-sum fit table vs 85.33 guest softkey pitch
+(chunk assignment candidate). Capture-only items remain
+candidate-labelled; capture list reprioritised (SR22, popups,
+AFCS engaged, PFD sublevels, MFD groups, EIS, bezel).
+390 asserts PASS, leak audit PASS, legacy bundle byte-identical
+(sha256 a5c236ba…). Local only, no push/deploy.

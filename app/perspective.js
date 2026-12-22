@@ -26,6 +26,15 @@ const PERSP = {
     softPitch: 1024 / 12,
     horizon: { cx: 460, cy: 285 },
     hsi: { cx: 460, cy: 582, r: 146, tickOuter: 160.3 },
+    // Slice 29 field-registry HSI variants (phase-B mining):
+    // standard rose (460,582) r146; arc and overlay variants share
+    // centre (460,641) r175, arc carrying an extra 75 parameter.
+    // Which display mode selects arc vs standard is capture-only;
+    // HSI Map/Trfc layouts use the arc geometry as a labelled
+    // candidate, all other layouts the proven standard rose.
+    hsiVariants: { std: { cx: 460, cy: 582, r: 146 },
+                   arc: { cx: 460, cy: 641, r: 175, inner: 75 },
+                   ovrly: { cx: 460, cy: 641, r: 175 } },
     fields: { asi: [154, 115, 87, 340], alt: [703, 114, 106, 342],
               vsi: [808, 131, 55, 307] },
     // Tick/pitch scales, guest px: ALT 57.0/100ft (=342/600ft range),
@@ -95,11 +104,15 @@ const PERSP = {
              oilPsi: null, batt: null, ess: 27.0, cht: null, egt: 1550,
              titLR: true, alt1: null, alt2: null, m1: 32.0, m2: 32.0,
              tks: 2.6, o2: 1750 },
-      v: { vx: 88, vy: 92, vglide: 103, vrotate: 77 } },
+      v: { vx: 88, vy: 103, vglide: 92, vrotate: 77 } },
   },
   // PFD softkey rows verbatim, oracle capture Dec 22, 2026 (12 positions).
   pfdRows: {
-    top: ["Engine","Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR",
+    // Slot 1 blank (screenshots + manual Fig 1-9; an earlier text
+    // note saying Engine is rejected). Reversionary/EIS-on-PFD
+    // slot-1 behaviour is capture-only. Slot 7 is DME (not the
+    // generic-table ADF/DME label).
+    top: [B,"Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR",
           "Ident","TMR/REF","Nearest","Alerts"],
     engineT: ["Engine","System",B,B,B,B,B,B,B,B,"Back","Alerts"],
     mapHsi: ["Layout","Detail","All","Traffic","TER","WX LGND","NEXRAD",
@@ -121,13 +134,23 @@ const PERSP = {
   mfdPages: {
     Map: ["Navigation Map","IFR/VFR Charts","Traffic Map","Stormscope",
           "Weather Data Link","TAWS-B"],
-    WPT: ["Airport Info","Intersection Info","VOR Info","NDB Info","User Waypoint"],
+    // Descriptor-table order (slice 29), Cirrus/manual subset:
+    // WPT/NRST gain VRP (manual hierarchy), Aux gains Maintenance
+    // WiFi Setup + Connext and follows descriptor order; generic
+    // pages with no Cirrus/manual evidence (Weather Radar, Weight
+    // Planning, Satellite Phone, diagnostics, AOA) are NOT listed.
+    WPT: ["Airport Info","Intersection Info","NDB Info","VOR Info",
+          "VRP Info","User Waypoint"],
     Aux: ["Weight and Balance","Trip Planning","Utility","GPS Status",
-          "System Status","XM Radio","System Setup","Video","ADS-B Status",
-          "Connext Setup","Databases"],
-    FPL: ["Active Flight Plan","Standby Flight Plan","Flight Plan Catalog"],
+          "System Setup","XM Radio","Maintenance WiFi Setup","Connext",
+          "System Status","Video","ADS-B Status","Connext Setup",
+          "Databases"],
+    FPL: ["Active Flight Plan","Standby Flight Plan","Flight Plan Catalog",
+          "SurfaceWatch Setup"],
     CHKLST: ["Checklist"],
-    NRST: ["Nearest Airports","Nearest Intersections","Nearest NDB","Nearest VOR","Nearest User WPTS","Nearest Frequencies","Nearest Airspaces"],
+    NRST: ["Nearest Airports","Nearest Intersections","Nearest NDB",
+           "Nearest VOR","Nearest VRP","Nearest User WPTS",
+           "Nearest Frequencies","Nearest Airspaces"],
     EIS: ["Engine"],
   },
   // MFD softkey rows verbatim per captured page; uncaptured pages get a
@@ -148,6 +171,13 @@ const PERSP = {
     // positions are candidate, Back returns to the Nav Map row.
     "Map Opt": ["Engine",B,"Traffic","Inset","TER","AWY","STRMSCP",
                 "NEXRAD","METAR","Legend","Back","Checklist"],
+    // Slice 29 proven-vocabulary sublevels, candidate slots:
+    // FPL View (Wide/Narrow/Leg-Leg/CUM/Back), W&B Graph
+    // (Zoom/Back, manual tree), Checklist Check/Return/Exit.
+    "FPL View": [B,B,B,B,B,"Narrow","Leg-Leg",B,"CUM","Back",B,"Wide"],
+    "W&B Graph": ["Engine",B,"Zoom",B,B,B,B,B,B,B,"Back","Checklist"],
+    "Checklist Ops": ["Engine",B,"Group","Checklist","Check","Return",
+                      "Exit",B,B,B,B,"EMER"],
   },
   // GMC 707 / GCU 479 labels verbatim, oracle capture Dec 22, 2026.
   gmcKeys: ["APR","HDG","NAV","AP","FD","LVL","FLC","VNV","VS","ALT"],
@@ -267,8 +297,25 @@ const PERSP = {
   // VS -3000..+1500 fpm in 100s, FLC 80-185 kt, armed->active
   // flash 10 s. Annunciation strings/positions beyond the manual
   // mode names + Fig 7-2 layout remain candidate (no capture).
-  afcsLimits: { pit: [-15, 20], rollDeg: 25, vs: [-3000, 1500],
-                vsStep: 100, flc: [80, 185], flashMs: 10000 },
+  afcsLimits: { pit: [-15, 20], pitStep: 0.5, rollDeg: 25,
+                vs: [-3000, 1500], vsStep: 100, flc: [80, 185],
+                flcStep: 1, flashMs: 10000,
+                // Manual: ESP active >200 ft AGL, sustained
+                // engagement auto-engages AP in LVL; hypoxia
+                // descent >14,900 ft to 14,000 then 12,500 ft.
+                // Thresholds proven, annunciation form candidate.
+                espMinAgl: 200, hypoxia: [14900, 14000, 12500] },
+  // Slice 29 atlas advance fit (proven advance sums, guest px;
+  // chunk assignment itself candidate): label widths at the
+  // softkey-size chunk used for fit checks. Centring/fit must
+  // use advance sums, never bitmap width. Softkey pitch 85.33.
+  advanceFit: { pitch: 1024 / 12,
+    widths: { "TMR/REF": 65, "References": 83,
+              "DME Tuning Mode": 134, "Nearest Airports": 123,
+              "Procedures": 81, "MINSPD": 54, "MAXSPD": 64,
+              "CHRT Opt": 77, "Fuel-W&B": 74, "Anti-Ice": 62,
+              "Weight and Balance": 147,
+              "Nearest Frequencies": 150 } },
   // Popup anchor constants from the measured Demo POS/VEL
   // exemplar: right edge 716+302=1018, bottom 491+220=711 guest;
   // other popups share right/bottom as candidate, width/height
@@ -997,6 +1044,42 @@ const stdBank = tas => Math.atan(3 * Math.max(tas, 60) / 1091) / D2R;
 // VNV = VPTH + ALTV. Exact strings for APR/VNV/LVL, cell
 // boundaries and ESP/MINSPD/MAXSPD form are candidate (no
 // engaged capture) and labelled as such.
+// Slice 29: HSI variant geometry proven (std 460,582/r146;
+ // arc/ovrly 460,641/r175, arc inner 75); mode selection is
+// capture-only, so HSI Map/Trfc -> arc is a labelled candidate.
+function hsiVariant() {
+  const v = PERSP.guest.hsiVariants;
+  return (S.layout === "HSI Map" || S.layout === "HSI Trfc")
+    ? { ...v.arc, name: "arc", candidate: true }
+    : { ...v.std, name: "std", candidate: false };
+}
+// Manual AFCS reference clamps/steps (proven ranges; annunciation
+// text/layout remain candidate until engaged capture).
+function afcsClamp(kind, v) {
+  const L = PERSP.afcsLimits;
+  if (kind === "pit") return clamp(Math.round(v / L.pitStep) * L.pitStep, L.pit[0], L.pit[1]);
+  if (kind === "vs") return clamp(Math.round(v / L.vsStep) * L.vsStep, L.vs[0], L.vs[1]);
+  if (kind === "flc") return clamp(Math.round(v / L.flcStep) * L.flcStep, L.flc[0], L.flc[1]);
+  if (kind === "roll") return clamp(v, -L.rollDeg, L.rollDeg);
+  return v;
+}
+// Atlas advance fit: proven advance-sum widths vs softkey pitch.
+function advanceFit(label) {
+  const w = PERSP.advanceFit.widths[label];
+  return w === undefined ? null
+    : { label, width: w, pitch: PERSP.advanceFit.pitch,
+        fits: w <= PERSP.advanceFit.pitch };
+}
+// PFD slot 1 is blank (proven); Engine/System row access path is
+// capture-only (reversionary candidate). This opener keeps the
+// proven SR22T row reachable in the demo without inventing a key.
+function perspOpenEngine() {
+  if (perspAirframe === "SR22T") goRow("engineT");
+  else if (perspAirframe === "SR20") S.engineWindow = !S.engineWindow;
+  else { goRow("engineT");
+    setStatus("SR22 Engine/System row is an inferred candidate (= SR22T), not captured."); }
+  perspRender(); return true;
+}
 function afcsAnnunciations(nowMs) {
   const a = S.afcs, m = S.sim, armed = [];
   const navSrc = S.cdi === "GPS" ? "GPS" : "VOR";
@@ -1027,6 +1110,15 @@ function afcsAnnunciations(nowMs) {
   const now = nowMs === undefined ? Date.now() : nowMs;
   return { lat, vert, centre: a.ap ? "AP" : a.fd ? "FD" : null,
            armed, flash: now < (a.flashUntil || 0),
+           // State model (manual): armed white / active green,
+           // reference beside active, 10 s armed->active flash,
+           // data-loss reversion flashes yellow (form candidate).
+           armedColor: "#fff", activeColor: GRN,
+           reversion: a.reversion ? { color: "#ff0", flashing: true,
+                                      candidate: true } : null,
+           esp: { minAgl: PERSP.afcsLimits.espMinAgl,
+                  active: !!m.espActive, candidate: true },
+           hypoxia: PERSP.afcsLimits.hypoxia,
            candidate: true, limits: PERSP.afcsLimits };
 }
 function simAnnunciations() {
@@ -1797,6 +1889,21 @@ function perspPressMFD(i) {
     const cyc = ["All", "3", "2", "1"];
     S.detail = cyc[(cyc.indexOf(S.detail) + 1) % cyc.length];
     setStatus("Map Detail " + S.detail + " (declutter density).");
+  } else if (S.mfdRow === "FPL View") {
+    if (label === "Back") S.mfdRow = null;
+    else if (label === "Wide" || label === "Narrow") {
+      S.fplView = label; S.mfdRow = null;
+      setStatus("FPL View " + label + " — candidate layout/slot.");
+    } else setStatus(label + " — proven vocabulary, candidate slot/behaviour.");
+  } else if (S.mfdRow === "W&B Graph") {
+    if (label === "Back") S.mfdRow = null;
+    else if (label === "Engine") perspSetMFD("EIS", "Engine");
+    else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
+    else setStatus("W&B Graph " + label + " — manual tree, candidate slot.");
+  } else if (S.mfdRow === "Checklist Ops") {
+    if (label === "Exit") S.mfdRow = null;
+    else if (label === "Engine") perspSetMFD("EIS", "Engine");
+    else setStatus("Checklist " + label + " — proven vocabulary, candidate slot.");
   } else if (S.mfdRow === "Map Opt") {
     if (label === "Back") S.mfdRow = null;
     else if (label === "Engine") perspSetMFD("EIS", "Engine");
@@ -1807,6 +1914,13 @@ function perspPressMFD(i) {
   } else if (label === "Map Opt" && S.mfdPage === "Navigation Map" && !S.mfdRow) {
     S.mfdRow = "Map Opt";
     setStatus("Map Opt sublevel — manual labels, candidate slots, not captured.");
+  } else if (S.mfdPage === "Weight and Balance" && label === "Graph" && !S.mfdRow) {
+    S.mfdRow = "W&B Graph";
+    setStatus("W&B Graph — manual Zoom/Back tree, candidate slots.");
+  } else if (S.mfdPage === "Checklist" &&
+             (label === "Group" || label === "Checklist") && !S.mfdRow) {
+    S.mfdRow = "Checklist Ops";
+    setStatus("Checklist ops — Check/Return/Exit vocabulary proven, slots candidate.");
   } else if (label === "Engine") perspSetMFD("EIS", "Engine");
   else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
   else if (label === "Charts") perspSetMFD("Map", "IFR/VFR Charts");
@@ -1849,8 +1963,8 @@ function perspPressMFD(i) {
       m2.entryKind = "fpl-add"; m2.entry = ""; S.popup = "entry";
       setStatus("FPL add waypoint: type on GCU, ENT adds at cursor end.");
     } else if (label === "View") {
-      S.fplView = S.fplView === "Wide" ? "Narrow" : "Wide";
-      setStatus("FPL View " + S.fplView + " — manual Wide/Narrow, candidate layout.");
+      S.mfdRow = "FPL View";
+      setStatus("FPL View sublevel — Wide/Narrow/Leg-Leg/CUM vocabulary proven, slots candidate.");
     } else if (label === "VNV Prof") {
       const dest = S.nav.active[S.nav.active.length - 1];
       if (dest && !S.nav.vnv.wpt) S.nav.vnv.wpt = dest;
@@ -1882,7 +1996,9 @@ function perspPressMFD(i) {
       setStatus(e ? "Preview " + e.name + ": " + e.legs.join(" ")
         : "Catalog empty — nothing to preview.");
       if (e) perspSetMFD("Map", "Navigation Map");
-    } else if (label === "Activate") perspCatalogActivate();
+    } else if (["Invert","Edit","Copy","Import","Export"].includes(label))
+      setStatus("Catalog " + label + " — proven vocabulary, candidate slot/behaviour.");
+    else if (label === "Activate") perspCatalogActivate();
     else if (label === "Delete") {
       if (S.mfdPage === "Flight Plan Catalog") perspCatalogDelete();
       else perspFplDelete();
@@ -2623,10 +2739,11 @@ function drawPFDInner(c) {
   // long-tick outer ~160.3 guest px (decoded canvas table, PNG-
   // verified). Anisotropic presentation: guest circles are ellipses
   // in raster (ry/rx=sy/sx=0.9396). Disc = tick-outer ellipse.
-  const hx = gX(PERSP.guest.hsi.cx), hyy = gY(PERSP.guest.hsi.cy);
+  const hsiVar = hsiVariant();
+  const hx = gX(hsiVar.cx), hyy = gY(hsiVar.cy);
   const sq = PERSP.guest.sy / PERSP.guest.sx;
-  const rOutX = PERSP.guest.hsi.tickOuter * 1.25, rOutY = rOutX * sq;
-  const rLabX = PERSP.guest.hsi.r * 1.25, rLabY = rLabX * sq;
+  const rOutX = hsiVar.r * (PERSP.guest.hsi.tickOuter / PERSP.guest.hsi.r) * 1.25, rOutY = rOutX * sq;
+  const rLabX = hsiVar.r * 1.25, rLabY = rLabX * sq;
   const r = rOutX;
   // Disc/ring is the 146 guest radius; long ticks extend beyond it
   // to 160.3 (horizontal tick extent), ring vertical extent 146.
@@ -2678,8 +2795,8 @@ function drawPFDInner(c) {
     const long = d % 10 === 0;
     // Long ticks span label radius 146 -> outer 160.3 guest px;
     // short = 0.57 x long (instanced tick pair ratio).
-    const rInG = PERSP.guest.hsi.tickOuter -
-      (PERSP.guest.hsi.tickOuter - PERSP.guest.hsi.r) * (long ? 1 : PERSP.guest.hsiTickRatio);
+    const rInG = hsiVar.r * (PERSP.guest.hsi.tickOuter / PERSP.guest.hsi.r) -
+      hsiVar.r * (PERSP.guest.hsi.tickOuter / PERSP.guest.hsi.r - 1) * (long ? 1 : PERSP.guest.hsiTickRatio);
     if (!ticksDrawn)
       pline(c, [[hx + rInG * 1.25 * ca, hyy + rInG * 1.25 * sq * sa],
                 [hx + rOutX * ca, hyy + rOutY * sa]], "#fff", d % 30 === 0 ? 4 : 3);
@@ -2696,7 +2813,7 @@ function drawPFDInner(c) {
   const cc = S.cdi === "GPS" ? MAG : GRN;
   // Course arrow spans the rose diameter (shaft segments with centre
   // gap, head tip at the 146 label radius).
-  const rShipY = PERSP.guest.hsi.r * 0.25 * 1.25 * sq;
+  const rShipY = hsiVar.r * 0.25 * 1.25 * sq;
   // Overlay course arrow: full-diameter part rotated as a whole,
   // tinted by CDI source; vector arrow is the absent-assets fallback.
   c.save(); c.translate(hx, hyy); c.scale(1, sq);
@@ -2869,7 +2986,7 @@ function drawPFDInner(c) {
       : ["Active Flight Plan", "KIXD / " + (S.sim.dto || "------")]);
   if (S.popup === "dto") {
     const matches = S.sim.entry ? perspSearch(S.sim.entry, 4) : [];
-    popupBox(c, "Direct-to",
+    popupBox(c, "Direct To",
       ["Waypoint|" + (S.sim.entry || "____")]
         .concat(matches.map(w => w.id + "|" + (w.name || "").slice(0, 18) +
           " " + distNm(S.sim, w).toFixed(0) + "NM"))
@@ -4355,13 +4472,26 @@ Object.assign(PAGE_DEFS, {
   "Standby Flight Plan": { src: "manual pp198-225", row: ["Engine","","Map Opt","New WPT","View","","","","","ACT Leg","Charts","Checklist"],
     panels: [["Standby Flight Plan", ["Route|?", "Activate|? (candidate)"]]],
     subs: { View: ["Flight Plan View", ["Wide/Narrow|?"]] } },
-  "Flight Plan Catalog": { src: "manual pp225-233", row: ["Engine","","New","Store","Preview","Activate","Delete","","","","","Checklist"],
+  "Flight Plan Catalog": { src: "manual pp225-233", row: ["Engine","","New","Activate","Invert","Edit","Copy","Delete","Import","Export","Preview","Checklist"],
     panels: [["Stored Flight Plans", ["Catalog|?"]]],
     subs: { New: ["New Flight Plan", ["Route|?"]],
             Store: ["Store Flight Plan", ["Name|?"]],
             Preview: ["Preview Flight Plan", ["Map preview|?"]],
             Activate: ["Activate Flight Plan", ["Confirm|? (candidate)"]],
             Delete: ["Delete Flight Plan", ["Confirm|? (candidate)"]] } },
+});
+Object.assign(PAGE_DEFS, {
+  // Slice 29 descriptor/manual pages; layout/rows candidate, ? values.
+  "VRP Info": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["VRP", ["ID|?", "Lat/Lon|----", "Nearest VOR|----"]]] },
+  "Nearest VRP": { src: "manual Table 1-5", row: ["Engine","","Map Opt","","","","","","","","","Checklist"],
+    panels: [["Nearest VRP", ["List|?", "BRG/DIS|----"]]] },
+  "Maintenance WiFi Setup": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
+    panels: [["Maintenance WiFi", ["SSID|?", "Status|?"]]] },
+  "Connext": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
+    panels: [["Connext", ["Device|?", "Status|?"]]] },
+  "SurfaceWatch Setup": { src: "manual Table 1-5", row: ["Engine","","","","","","","","","","","Checklist"],
+    panels: [["SurfaceWatch", ["Setup|? (candidate)"]]] },
 });
 S.pageOpts = {};
 
@@ -5257,6 +5387,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspSimStart, perspSimStop, perspSimStep, perspKnob, perspKnobPush,
   perspScenario, perspYokeInput, perspSetThrottle, perspSetTrim,
   perspSetWind, perspMapPan, simAnnunciations, afcsAnnunciations, popupLayout, mapOffsetPx, stdBank,
+  hsiVariant, afcsClamp, advanceFit, perspOpenEngine,
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
   perspFontRow, PERSP_ASSETS, gtxt,

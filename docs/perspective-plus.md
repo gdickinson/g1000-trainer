@@ -394,3 +394,23 @@ transparent hit areas. Residuals: unit aspect 1352/976 vs
 native presentation 1110/751 (display-rect fractions match);
 knob visual radii measured approx (±3 artwork px); MFD blue
 tuning arcs reproduced as printed art. Local only, no push.
+
+## Slice 18 motion/sim + control coupling (Dec 22, 2026)
+Demo flight dynamics loop (rAF, only while running; ground state
+= capture state until started): attitude pitch/roll with horizon
+pitch shift + roll rotation, coordinated turn, energy trade
+(throttle/pitch -> IAS), altitude/VS, position, moving traffic
+with relative-alt tags, live engine (%Pwr/RPM/Man/FFlow/oil/
+CHT/EGT from throttle; SR22 unknowns stay ?), live tapes/HSI/
+heading bug/course, GS/TAS, FLT/UTC clocks, map range/DTO leg.
+Controls drive state: knob drag/wheel (Shift = coarse/outer
+ring) + click-push for HDG bug/sync, ALT SEL/sync, BARO/STD,
+COM/NAV standby tuning + flip-flop, CRS/centre, RANGE, FMS
+page group/page, GCU MULTI by selected COM/NAV/CRS/XPDR, VOL,
+DN/UP pitch wheel -> VS select; GCU Direct-to/MENU/FPL/PROC/
+CLR/ENT/HOME, COM/NAV/CRS/XPDR select, QWERTY/numeric entry
+(DTO waypoint, scratch), flip-flop, IDENT; GMC AP/FD/HDG/NAV/
+APR/ALT/VS/FLC/VNV/LVL engage with FD chevron and candidate-
+labelled annunciations (no engaged capture). Arrow keys fly
+AP-off, +/- throttle. Model is plausible demo dynamics, not
+flight-model fidelity. Local only, no push.

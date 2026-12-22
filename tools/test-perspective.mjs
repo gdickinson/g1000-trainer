@@ -290,4 +290,36 @@ A(html17.includes("container-type:inline-size") && html17.includes(".ghost butto
   js17.includes("bezelSVG") && js17.includes("panelImg") &&
   js17.includes('"GARMIN"') && !js17.includes("206.7"),
   "vector bezel/panel art + generic panel-image seam, old softkey x gone");
+// Slice 18 motion/sim + control coupling
+S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
+P.perspSimStart(); S.sim.altSel = 4500; S.sim.hdgBug = 355;
+A(S.sim.running && S.sim.ias > 100 && S.sim.alt === 4500, "demo flight airborne start");
+const h0 = S.sim.hdg;
+P.perspKnob("HDG", 30); A(S.sim.hdgBug === 25, "HDG knob bug 355+30=025");
+P.perspPressGMC("AP"); P.perspPressGMC("HDG"); P.perspPressGMC("ALT");
+for (let i = 0; i < 240; i++) P.perspSimStep(0.25);
+A(Math.abs(((S.sim.hdg - 25 + 540) % 360) - 180) < 12,
+  "AP HDG mode turns toward bug (hdg " + S.sim.hdg.toFixed(0) + ")");
+A(Math.abs(S.sim.alt - S.sim.altSel) < 350, "AP ALT holds sel (alt " + Math.round(S.sim.alt) + ")");
+P.perspKnob("ALT SEL", 5); A(S.sim.altSel === 5000, "ALT SEL knob +500");
+P.perspKnob("BARO", -3); A(Math.abs(S.sim.baroIn - 29.89) < 0.001, "BARO knob");
+P.perspKnobPush("BARO"); A(S.sim.baroIn === 29.92, "BARO push STD");
+P.perspKnob("COM", 4); A(Math.abs(S.sim.com1Stby - 118.275) < 0.001, "COM tune standby");
+P.perspKnobPush("COM"); A(Math.abs(S.sim.com1 - 118.275) < 0.001, "COM flip-flop");
+P.perspPressGCU("NAV"); P.perspKnob("MULTI", -4);
+A(Math.abs(S.sim.nav1Stby - 108.0) < 0.001, "GCU NAV + MULTI tune (clamped band)");
+P.perspPressGCU("Direct-to");
+"K81".split("").forEach(k => P.perspPressGCU(k));
+A(S.sim.entry === "K81" && S.popup === "dto", "GCU QWERTY DTO entry");
+P.perspPressGCU("ENT"); A(S.sim.dto === "K81" && S.popup === null, "DTO ENT accepts");
+P.perspKnob("RANGE", 1); A(S.sim.rangeNm === 10, "RANGE knob 7.5->10NM");
+const g0 = S.mfdGroup; P.perspKnob("FMS", 1, { coarse: true });
+A(S.mfdGroup !== g0, "FMS outer knob page group");
+P.perspPressGMC("LVL");
+for (let i = 0; i < 120; i++) P.perspSimStep(0.25);
+A(Math.abs(S.sim.roll) < 3, "LVL wings level (roll " + S.sim.roll.toFixed(1) + ")");
+const eng = P.simEngine();
+A(eng.pwr === 67 && eng.rpm > 2000 && eng.ff > 8, "live engine values from throttle");
+A(html17.includes('id="persp-sim-controls"'), "sim controls in HTML");
+P.perspSimStop();
 console.log("ALL PASS (perspective)");

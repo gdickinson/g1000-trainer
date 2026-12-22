@@ -259,6 +259,158 @@ const S = { // interaction state
   altUnits: "IN", baro: "29.92IN", identUntil: 0, lastPressMs: 0,
   afcs: { ap: false, fd: false, lat: null, vert: null, armed: null },
 };
+// ---- Slice 18 demo flight dynamics + control coupling ----
+// Plausible trainer demo model (not flight-model fidelity): state
+// starts at the captured ground state; perspSimStart() puts the
+// demo airborne. AP/FD modes drive pitch/roll targets; manual
+// pitch/roll inputs (arrow keys / on-screen) work AP-off.
+// Annunciation layout remains candidate-labelled (slice 12).
+const SIM0 = () => ({
+  running: false, t: 0, hdg: 355, pitch: 0, roll: 0, ias: 0, alt: 1100,
+  vs: 0, throttle: 0.67, hdgBug: 355, altSel: 4500, vsSel: 0,
+  crs: 355, baroIn: 29.92, rangeNm: 7.5, vol: 0.6,
+  lat: 38.8308, lon: -94.8915, // KIXD demo position (capture)
+  fdPitch: 0, fdRoll: 0, manPitch: 0, manRoll: 0,
+  com1: 136.975, com1Stby: 118.175, com2: 136.975, com2Stby: 118.0,
+  nav1: 117.95, nav1Stby: 108.10, nav2: 117.95, nav2Stby: 108.0,
+  tuneTarget: "COM", entry: "", entryKind: null, dto: null,
+  traffic: [{ dx: 2.1, dy: 3.4, dh: 120, alt: 5200 },
+            { dx: -3.8, dy: 1.2, dh: 250, alt: 3800 },
+            { dx: 0.6, dy: -4.5, dh: 20, alt: 6100 }],
+});
+S.sim = SIM0();
+const wrap360 = d => ((d % 360) + 360) % 360;
+const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function perspSimStart() {
+  const m = S.sim;
+  m.running = true;
+  if (m.ias < 60) { m.ias = 118; m.alt = 4500; m.pitch = 2; m.vs = 0; }
+  setStatus("Demo flight running — AP/FD, knobs, GCU and arrow keys drive it.");
+  perspRender(); return true;
+}
+function perspSimStop() { S.sim.running = false; perspRender(); }
+function perspSimStep(dt) {
+  const m = S.sim, a = S.afcs;
+  if (!m.running || dt <= 0) return m;
+  dt = Math.min(dt, 0.25); m.t += dt;
+  // FD/AP targets (candidate mode logic, manual Fig 7-2 family)
+  let rollT = m.manRoll, pitchT = m.manPitch;
+  if (a.lat === "HDG") rollT = clamp(angDiff(m.hdgBug, m.hdg) * 0.9, -25, 25);
+  else if (a.lat === "NAV" || a.lat === "APR")
+    rollT = clamp(angDiff(m.crs, m.hdg) * 0.9, -25, 25);
+  else if (a.lat === "LVL") rollT = 0;
+  if (a.vert === "ALT" || a.vert === "LVL")
+    pitchT = clamp((m.altSel - m.alt) / 220, -6, 8);
+  else if (a.vert === "VS") pitchT = clamp(m.vsSel / 260, -8, 10);
+  else if (a.vert === "FLC") pitchT = clamp((m.ias - 110) / 9, -6, 10);
+  else if (a.vert === "VNV") pitchT = clamp((m.altSel - m.alt) / 320, -5, 6);
+  m.fdRoll = rollT; m.fdPitch = pitchT;
+  const coupled = a.ap || a.lat === "LVL";
+  const rT = coupled || a.fd ? rollT : m.manRoll;
+  const pT = coupled || a.fd ? pitchT : m.manPitch;
+  m.roll += clamp(rT - m.roll, -18 * dt, 18 * dt);
+  m.pitch += clamp(pT - m.pitch, -4 * dt, 4 * dt);
+  // Coordinated turn + energy: pitch trades speed/altitude.
+  m.hdg = wrap360(m.hdg + (m.ias > 40 ?
+    1091 * Math.tan(m.roll * Math.PI / 180) / Math.max(m.ias, 60) : 0) * dt);
+  const iasT = 42 + m.throttle * 128 - m.pitch * 3.2;
+  m.ias += clamp(iasT - m.ias, -7 * dt, 7 * dt);
+  m.vs += ((m.ias * Math.sin(m.pitch * Math.PI / 180) * 101.3 *
+            (m.ias > 55 ? 1 : m.ias / 55)) - m.vs) * Math.min(1, dt * 1.6);
+  m.alt = Math.max(700, m.alt + m.vs * dt / 60);
+  const gs = m.ias * 1.02, rad = m.hdg * Math.PI / 180;
+  m.lat += gs * Math.cos(rad) * dt / 216000;
+  m.lon += gs * Math.sin(rad) * dt / (216000 * Math.cos(m.lat * Math.PI / 180));
+  m.traffic.forEach(t => {
+    const tr = t.dh * Math.PI / 180;
+    t.dx += Math.sin(tr) * 0.028 * dt - Math.sin(rad) * gs * dt / 3600;
+    t.dy += Math.cos(tr) * 0.028 * dt - Math.cos(rad) * gs * dt / 3600;
+    if (Math.hypot(t.dx, t.dy) > 9) { t.dx *= -0.8; t.dy *= -0.8; }
+  });
+  return m;
+}
+function simEngine() {
+  // Live EIS values derived from throttle/altitude; SR22 unknowns
+  // stay unknown (null) — demo model never fills captured gaps.
+  const af = PERSP.airframes[perspAirframe], e = af.eis, m = S.sim;
+  if (!m.running || e.pwr === null) return e;
+  const pwr = Math.round(clamp(m.throttle * 100, 0, 100));
+  return { ...e, pwr,
+    rpm: Math.round(1450 + m.throttle * 1250),
+    man: +(12 + m.throttle * 19.5 - m.alt / 4200).toFixed(1),
+    ff: +(2.5 + m.throttle * 11.5).toFixed(1),
+    used: +(e.used + m.t * (2.5 + m.throttle * 11.5) / 3600).toFixed(1),
+    oilF: Math.round(150 + m.throttle * 42),
+    oilPsi: Math.round(42 + m.throttle * 26),
+    cht: Math.round(300 + m.throttle * 85),
+    egt: Math.round(1180 + m.throttle * 260) };
+}
+const fmtFreq = f => f.toFixed(3);
+function tuneFreq(target, dir, coarse) {
+  const m = S.sim, step = coarse ? 1 : 0.025;
+  const bands = { COM: [118, 136.975], NAV: [108, 117.95] };
+  const key = target === "COM" ? "com1Stby" : "nav1Stby";
+  const [lo, hi] = bands[target];
+  m[key] = clamp(Math.round((m[key] + dir * step) * 1000) / 1000, lo, hi);
+  setStatus(target + " standby " + fmtFreq(m[key]) + " (flip-flop to swap).");
+}
+// Knob turn/push coupling. dir = detents (+CW). opts.coarse =
+// outer-ring (MHz / 100ft / 10deg class steps).
+function perspKnob(name, dir, opts) {
+  const m = S.sim, coarse = !!(opts && opts.coarse);
+  if (name === "HDG") m.hdgBug = wrap360(m.hdgBug + dir * (coarse ? 10 : 1));
+  else if (name === "ALT SEL") m.altSel = clamp(m.altSel + dir * (coarse ? 500 : 100), 0, 18000);
+  else if (name === "BARO") { m.baroIn = clamp(m.baroIn + dir * 0.01, 28, 31);
+    S.baro = m.baroIn.toFixed(2) + "IN"; }
+  else if (name === "COM") tuneFreq("COM", dir, coarse);
+  else if (name === "NAV") tuneFreq("NAV", dir, coarse);
+  else if (name === "CRS") m.crs = wrap360(m.crs + dir * (coarse ? 10 : 1));
+  else if (name === "RANGE" || name === "GCU RANGE") {
+    const ranges = [1, 2, 3.5, 5, 7.5, 10, 15, 25, 50, 100];
+    let i = ranges.indexOf(m.rangeNm); if (i < 0) i = 4;
+    m.rangeNm = ranges[clamp(i + dir, 0, ranges.length - 1)];
+  }
+  else if (name === "FMS" || name === "GCU FMS") {
+    if (coarse) { const g = PERSP.mfdGroups;
+      perspSetMFD(g[(g.indexOf(S.mfdGroup) + dir + g.length) % g.length]); }
+    else { const pages = PERSP.mfdPages[S.mfdGroup];
+      perspSetMFD(S.mfdGroup,
+        pages[(pages.indexOf(S.mfdPage) + dir + pages.length) % pages.length]); }
+  }
+  else if (name === "MULTI") {
+    if (m.tuneTarget === "COM" || m.tuneTarget === "NAV")
+      tuneFreq(m.tuneTarget, dir, coarse);
+    else if (m.tuneTarget === "CRS") perspKnob("CRS", dir, opts);
+    else if (m.tuneTarget === "XPDR") {
+      const code = (parseInt(S.xpdrCode, 8) + dir + 4096) % 4096;
+      S.xpdrCode = code.toString(8).padStart(4, "0");
+      setStatus("XPDR code " + S.xpdrCode + ".");
+    }
+  }
+  else if (name === "VOL") m.vol = clamp(m.vol + dir * 0.05, 0, 1);
+  else if (name === "DN/UP") { m.vsSel = clamp(m.vsSel - dir * 100, -2000, 2000);
+    if (S.afcs.vert !== "VS") S.afcs.vert = "VS"; }
+  else setStatus(name + " knob — behaviour not modelled.");
+  perspRender(); return true;
+}
+function perspKnobPush(name) {
+  const m = S.sim;
+  if (name === "HDG") { m.hdgBug = Math.round(m.hdg); setStatus("HDG sync " + m.hdgBug + "°."); }
+  else if (name === "ALT SEL") { m.altSel = Math.round(m.alt / 100) * 100;
+    setStatus("ALT sync " + m.altSel + " ft."); }
+  else if (name === "BARO") { m.baroIn = 29.92; S.baro = "29.92IN";
+    setStatus("STD Baro 29.92 / 1013."); }
+  else if (name === "COM" || name === "NAV" || name === "FLIP FLOP") {
+    const t = name === "FLIP FLOP" ? m.tuneTarget : name;
+    if (t === "COM") [m.com1, m.com1Stby] = [m.com1Stby, m.com1];
+    else if (t === "NAV") [m.nav1, m.nav1Stby] = [m.nav1Stby, m.nav1];
+    setStatus(t + " flip-flop.");
+  }
+  else if (name === "CRS") { m.crs = Math.round(m.hdg); setStatus("CRS centre " + m.crs + "°."); }
+  else setStatus(name + " push — behaviour not modelled.");
+  perspRender(); return true;
+}
 function pfdRowLabels() {
   const row = PERSP.pfdRows[S.pfdRow].slice();
   // Slot 12: Message (inverted) unacknowledged -> Alerts after ack.
@@ -382,10 +534,11 @@ function perspPressPFD(i) {
 // active green); no engaged-mode capture exists.
 function perspPressGMC(k) {
   const a = S.afcs;
-  if (k === "AP") a.ap = !a.ap;
+  if (k === "AP") { a.ap = !a.ap; if (a.ap) a.fd = true; }
   else if (k === "FD") a.fd = !a.fd;
   else if (k === "LVL") { a.lat = a.lat === "LVL" ? null : "LVL";
-    a.vert = a.vert === "LVL" ? null : "LVL"; a.ap = true; }
+    a.vert = a.vert === "LVL" ? null : "LVL"; a.ap = true;
+    if (a.lat === "LVL") S.sim.altSel = Math.round(S.sim.alt / 100) * 100; }
   else if (["HDG", "NAV", "APR"].includes(k)) a.lat = a.lat === k ? null : k;
   else if (["ALT", "VS", "FLC", "VNV"].includes(k)) a.vert = a.vert === k ? null : k;
   else { setStatus("GMC " + k + " — behaviour not modelled."); perspRender(); return; }
@@ -393,14 +546,36 @@ function perspPressGMC(k) {
   perspRender();
 }
 function perspPressGCU(k) {
-  if (k === "HOME") perspSetMFD("Map", "Navigation Map");
+  const m = S.sim;
+  if (k === "HOME") { m.entryKind = null; perspSetMFD("Map", "Navigation Map"); }
+  else if (k === "Direct-to") { m.entryKind = "dto"; m.entry = "";
+    S.popup = "dto"; setStatus("Direct-to: type waypoint on GCU keyboard, ENT accepts."); }
   else if (k === "MENU") perspBezelKey("PFD MENU");
   else if (k === "FPL") perspBezelKey("PFD FPL");
-  else if (k === "CLR") perspBezelKey("PFD CLR");
-  else if (k === "XPDR") { S.pfdRow = "top"; S.pfdStack = []; goRow("xpdr"); }
+  else if (k === "PROC") { S.popup = "proc";
+    setStatus("PROC window — procedure list not captured (candidate)."); }
+  else if (k === "CLR") {
+    if (m.entry) m.entry = m.entry.slice(0, -1);
+    else { m.entryKind = null; perspBezelKey("PFD CLR"); } }
+  else if (k === "ENT") {
+    if (m.entryKind === "dto" && m.entry) { m.dto = m.entry; m.entryKind = null;
+      S.popup = null; S.afcs.lat = S.afcs.lat || "NAV";
+      setStatus("Direct-to " + m.dto + " active (demo leg)."); }
+    else if (m.entryKind) { setStatus("Entry " + (m.entry || "(empty)") + " accepted."); m.entryKind = null; S.popup = null; }
+    else setStatus("ENT — no active entry."); }
+  else if (["COM", "NAV", "CRS", "XPDR"].includes(k)) {
+    m.tuneTarget = k;
+    if (k === "XPDR") { S.pfdRow = "top"; S.pfdStack = []; goRow("xpdr"); }
+    setStatus(k + " selected on GCU MULTI knob — turn to tune, push flip-flop."); }
+  else if (k === "FLIP FLOP") perspKnobPush("FLIP FLOP");
   else if (k === "IDENT") { S.identUntil = Date.now() + 18000; setStatus("XPDR Ident (SPI 18 s)."); }
   else if (k === "EMERG") setStatus("EMERG code value unknown in sources — not assumed.");
-  else if (/^[0-7]$/.test(k) && S.pfdRow === "xpdrCode") perspPressPFD(Number(k));
+  else if (/^[0-7]$/.test(k) && S.pfdRow === "xpdrCode" && !m.entryKind) perspPressPFD(Number(k));
+  else if (/^[A-Z0-9 .+/-]$/.test(k) || k === "SPC" || k === "BKSP") {
+    if (k === "BKSP") m.entry = m.entry.slice(0, -1);
+    else m.entry = (m.entry + (k === "SPC" ? " " : k)).slice(0, 12);
+    if (!m.entryKind) { m.entryKind = "scratch"; S.popup = "entry"; }
+    setStatus("GCU entry: " + m.entry); }
   else setStatus("GCU " + k + " — label verbatim; behaviour not captured/modelled.");
   perspRender();
 }
@@ -437,6 +612,9 @@ function perspBezelKey(k) { // HTML bezel buttons: MENU / FPL captured on PFD
     S.popup = S.menuPresses % 2 === 1 ? "setup" : "demo";
   } else if (k === "PFD FPL") S.popup = S.popup === "fpl" ? null : "fpl";
   else if (k === "PFD CLR") { S.popup = null; S.menuPresses = 0; }
+  else if (k === "PFD Direct-to") perspPressGCU("Direct-to");
+  else if (k === "PFD PROC") perspPressGCU("PROC");
+  else if (k === "PFD ENT") perspPressGCU("ENT");
   else setStatus(k + " — behaviour not captured; not invented.");
   perspRender();
 }
@@ -760,7 +938,8 @@ function topBarPFD(c, af) {
   const g = PERSP.geom, h = Y(g.topBarH);
   prect(c, 0, 0, X(1), h, "#000");
   prect(c, 0, 0, X(0.243), h - 2, "#0d0a06", "#444");
-  ptxt(c, af.eis && af.eis.pwr !== null ? af.eis.pwr + "% Power" : "?% Power", X(0.124), h / 2, 30, af.eis && af.eis.pwr !== null ? "#fff" : "#fa8", "center");
+  const liveE = simEngine();
+  ptxt(c, liveE.pwr !== null ? liveE.pwr + "% Power" : "?% Power", X(0.124), h / 2, 30, liveE.pwr !== null ? "#fff" : "#fa8", "center");
   prect(c, X(0.254), 0, X(0.492), h - 2, "#070714", "#444");
   // AFCS annunciation cells (blank at capture; engaged layout is a
   // candidate: lateral left, AP/FD centre, vertical right, active
@@ -771,16 +950,20 @@ function topBarPFD(c, af) {
   if (a.lat) ptxt(c, a.lat, X(0.275), ay, 22, GRN, "center");
   if (a.ap || a.fd) ptxt(c, a.ap ? "AP" : "FD", X(0.45), ay, 22, GRN, "center");
   if (a.vert) ptxt(c, a.vert, X(0.54), ay, 22, GRN, "center");
+  if (S.sim.running) {
+    ptxt(c, String(Math.round(S.sim.hdgBug)).padStart(3, "0") + "°", X(0.335), h * 0.28, 19, CYAN, "center");
+    ptxt(c, String(S.sim.altSel), X(0.455), h * 0.28, 19, CYAN, "center");
+  }
   ptxt(c, "DIS", X(0.529), h * 0.28, 20, "#ccc");
   ptxt(c, "___NM", X(0.566), h * 0.28, 20, MAG);
   ptxt(c, "ETE", X(0.649), h * 0.28, 20, "#ccc");
   ptxt(c, "__:__", X(0.690), h * 0.28, 20, MAG);
   prect(c, X(0.756), 0, X(0.244), h - 2, "#070714", "#444");
-  ptxt(c, "136.975", X(0.790), h * 0.28, 29, "#fff");
-  ptxt(c, "↔118.175", X(0.875), h * 0.28, 22, CYAN);
+  ptxt(c, fmtFreq(S.sim.com1), X(0.790), h * 0.28, 29, "#fff");
+  ptxt(c, "↔" + fmtFreq(S.sim.com1Stby), X(0.875), h * 0.28, 22, CYAN);
   ptxt(c, "1C", X(0.988), h * 0.28, 20, "#fff");
-  ptxt(c, "136.975", X(0.790), h * 0.74, 29, "#bbb");
-  ptxt(c, "118.000", X(0.898), h * 0.74, 25, "#bbb");
+  ptxt(c, fmtFreq(S.sim.com2), X(0.790), h * 0.74, 29, "#bbb");
+  ptxt(c, fmtFreq(S.sim.com2Stby), X(0.898), h * 0.74, 25, "#bbb");
   ptxt(c, "2M", X(0.988), h * 0.74, 20, "#bbb");
 }
 function drawPFD(c) {
@@ -794,19 +977,23 @@ function drawPFD(c) {
   c.restore();
 }
 function drawPFDInner(c) {
-  const g = PERSP.geom, af = PERSP.airframes[perspAirframe], cx = X(g.hsi.x), hy = Y(g.horizonY);
+  const g = PERSP.geom, af = PERSP.airframes[perspAirframe], cx = X(g.hsi.x);
+  const ppd0 = PERSP.guest.tick.pitchDeg * RY;
+  const hy = Y(g.horizonY) + S.sim.pitch * ppd0, hy0 = Y(g.horizonY);
+  c.save(); c.beginPath(); c.rect(0, Y(g.topBarH), X(1), Y(g.infoY) - Y(g.topBarH)); c.clip();
+  c.translate(cx, hy0); c.rotate(-S.sim.roll * Math.PI / 180); c.translate(-cx, -hy0);
   // SVT OFF (locked out): flat royal-blue sky lightening to horizon,
   // rust ground darkening down — gradient stops sampled Dec 22, 2026.
   const sky = c.createLinearGradient(0, Y(g.topBarH), 0, hy);
   sky.addColorStop(0, g.sky[0]); sky.addColorStop(0.45, g.sky[1]);
   sky.addColorStop(0.8, g.sky[2]); sky.addColorStop(1, g.sky[3]);
-  c.fillStyle = sky; c.fillRect(0, Y(g.topBarH), X(1), hy - Y(g.topBarH));
+  c.fillStyle = sky; c.fillRect(-300, Y(g.topBarH) - 300, X(1) + 600, hy - Y(g.topBarH) + 300);
   const gr = c.createLinearGradient(0, hy, 0, Y(g.infoY));
   gr.addColorStop(0, g.ground[0]); gr.addColorStop(0.22, g.ground[1]);
   gr.addColorStop(0.45, g.ground[2]); gr.addColorStop(0.72, g.ground[3]);
   gr.addColorStop(1, g.ground[4]);
-  c.fillStyle = gr; c.fillRect(0, hy, X(1), Y(g.infoY) - hy);
-  pline(c, [[0, hy], [X(1), hy]], "#fff", 3);
+  c.fillStyle = gr; c.fillRect(-300, hy, X(1) + 600, Y(g.infoY) - hy + 300);
+  pline(c, [[-300, hy], [X(1) + 300, hy]], "#fff", 3);
   // Pitch ladder: measured ~0.0092h/deg; 10/20/30 labelled, 5 minor.
   const ppd = PERSP.guest.tick.pitchDeg * RY; // 6.92 guest px/deg
   [[20, 72], [10, 69], [-10, 69]].forEach(([d, half]) => {
@@ -838,17 +1025,33 @@ function drawPFDInner(c) {
   c.beginPath(); c.moveTo(cx - 19, hy - rry + 42); c.lineTo(cx + 19, hy - rry + 42);
   c.lineTo(cx + 13, hy - rry + 33); c.lineTo(cx - 13, hy - rry + 33); c.closePath(); c.fill();
   // Flight-director chevron (yellow wings) + fixed aircraft symbol bars
-  c.fillStyle = YEL; c.strokeStyle = "#7a6a00"; c.lineWidth = 2;
-  [[-1], [1]].forEach(([sgn]) => {
-    c.beginPath(); c.moveTo(cx, hy + 2); c.lineTo(cx + sgn * 136, hy + 30);
-    c.lineTo(cx + sgn * 92, hy + 33); c.lineTo(cx + sgn * 10, hy + 12); c.closePath(); c.fill(); c.stroke();
-  });
-  c.fillRect(cx - 262, hy - 3, 55, 6); c.fillRect(cx + 207, hy - 3, 55, 6);
+  if (S.afcs.fd || S.afcs.ap) {
+    const fdy = hy0 + clamp(S.sim.pitch - S.sim.fdPitch, -12, 12) * ppd0 * 0.55;
+    const fdx = cx + clamp(S.sim.fdRoll - S.sim.roll, -25, 25) * 2.2;
+    c.fillStyle = YEL; c.strokeStyle = "#7a6a00"; c.lineWidth = 2;
+    [[-1], [1]].forEach(([sgn]) => {
+      c.beginPath(); c.moveTo(fdx, fdy + 2); c.lineTo(fdx + sgn * 136, fdy + 30);
+      c.lineTo(fdx + sgn * 92, fdy + 33); c.lineTo(fdx + sgn * 10, fdy + 12); c.closePath(); c.fill(); c.stroke();
+    });
+  } else {
+    c.fillStyle = YEL; c.strokeStyle = "#7a6a00"; c.lineWidth = 2;
+    [[-1], [1]].forEach(([sgn]) => {
+      c.beginPath(); c.moveTo(cx, hy + 2); c.lineTo(cx + sgn * 136, hy + 30);
+      c.lineTo(cx + sgn * 92, hy + 33); c.lineTo(cx + sgn * 10, hy + 12); c.closePath(); c.fill(); c.stroke();
+    });
+  }
+  c.restore();
+  // Fixed roll index stays with the airframe (redrawn unrotated).
+  c.fillStyle = "#fff"; c.beginPath();
+  c.moveTo(cx, hy0 - rry - 1); c.lineTo(cx - 11, hy0 - rry - 22);
+  c.lineTo(cx + 11, hy0 - rry - 22); c.closePath(); c.fill();
+  c.fillStyle = YEL;
+  c.fillRect(cx - 262, hy0 - 3, 55, 6); c.fillRect(cx + 207, hy0 - 3, 55, 6);
   prect(c, X(0.906), Y(0.091), X(0.077), 25, "#000");
   ptxt(c, "ID N8568S", X(0.945), Y(0.091) + 13, 20, "#fff", "center");
   topBarPFD(c, af);
-  tape(c, g.asiX[0], g.asiX[1], 20, 10, v => String(v), () => "---", 65, "asi");
-  tape(c, g.altX[0], g.altX[1], 1100, 100, v => String(v), null, 640, "alt");
+  tape(c, g.asiX[0], g.asiX[1], Math.max(0, Math.round(S.sim.ias)), 10, v => String(v), v => v < 30 ? "---" : String(v), 65, "asi");
+  tape(c, g.altX[0], g.altX[1], Math.round(S.sim.alt / 10) * 10, 100, v => String(v), null, 640, "alt");
   // VSI (oracle crop): tape right of ALT with notched left edge at
   // horizon, ticks on left, 2/1/-1/-2 labels, black arrow pointing
   // LEFT into the notch with rectangular shaft extending right.
@@ -871,13 +1074,15 @@ function drawPFDInner(c) {
     pline(c, [[vx + 2, y], [vx + 18, y]], "#ddd", 2.5);
   });
   c.restore();
+  const vsY = hy0 - clamp(S.sim.vs, -2200, 2200) / 1000 * vsiPer;
   c.fillStyle = "#000"; c.beginPath();
-  c.moveTo(vx + 1, hy); c.lineTo(vx + 30, hy - 12); c.lineTo(vx + vw + 16, hy - 12);
-  c.lineTo(vx + vw + 16, hy + 12); c.lineTo(vx + 30, hy + 12); c.closePath(); c.fill();
+  c.moveTo(vx + 1, vsY); c.lineTo(vx + 30, vsY - 12); c.lineTo(vx + vw + 16, vsY - 12);
+  c.lineTo(vx + vw + 16, vsY + 12); c.lineTo(vx + 30, vsY + 12); c.closePath(); c.fill();
+  if (S.sim.running) ptxt(c, String(Math.round(S.sim.vs / 50) * 50), vx + vw + 8, vsY - 24, 19, "#fff", "center");
   // Selected-alt bug: black strip at ALT tape top, cyan bracket + dashes
   prect(c, X(g.altX[0]), Y(0.110), X(g.altX[1] - g.altX[0]), 37, "#000");
   ptxt(c, "⌐", X(g.altX[0]) + 14, Y(0.110) + 18, 26, CYAN, "center");
-  ptxt(c, "-----", X(g.altX[0]) + 72, Y(0.110) + 18, 22, CYAN, "center");
+  ptxt(c, S.sim.running ? String(S.sim.altSel) : "-----", X(g.altX[0]) + 72, Y(0.110) + 18, 22, CYAN, "center");
   if (af.v) [[af.v.vglide, "G"], [af.v.vy, "Y"], [af.v.vx, "X"], [af.v.vrotate, "R"]]
     .forEach(([v, l], i) => {
       ptxt(c, String(v), X(g.asiX[1]) - 9, Y(0.488 + i * 0.0287), 26, CYAN, "right");
@@ -898,7 +1103,7 @@ function drawPFDInner(c) {
     });
   prect(c, X(0.707), Y(0.569), X(0.082), Y(0.053), "#000");
   ptxt(c, "FEET", X(0.748), Y(0.583), 20, CYAN, "center");
-  ptxt(c, "29.92IN", X(0.742), Y(0.610), 27, CYAN, "center");
+  ptxt(c, S.baro, X(0.742), Y(0.610), 27, CYAN, "center");
   // Bottom info strip background first: inset (bottom y548 display)
   // and HSI disc overlap it and draw on top, as in the native capture
   // (TA OFF SCALE / UNRES boxes sit inside the strip area).
@@ -908,8 +1113,8 @@ function drawPFDInner(c) {
     const ix = 0, iw = X(g.inset.x[1]), iy = Y(g.inset.y[0]), ih = Y(g.inset.y[1] - g.inset.y[0]);
     prect(c, ix + 79, iy - 59, 107, 31, "#000");
     prect(c, ix + 194, iy - 59, 107, 31, "#000");
-    ptxt(c, "GS", ix + 92, iy - 43, 19, "#ccc"); ptxt(c, "0KT", ix + 158, iy - 43, 25, "#fff", "center");
-    ptxt(c, "TAS", ix + 207, iy - 43, 19, "#ccc"); ptxt(c, "0KT", ix + 273, iy - 43, 25, "#fff", "center");
+    ptxt(c, "GS", ix + 92, iy - 43, 19, "#ccc"); ptxt(c, Math.round(S.sim.ias * 1.02) + "KT", ix + 158, iy - 43, 25, "#fff", "center");
+    ptxt(c, "TAS", ix + 207, iy - 43, 19, "#ccc"); ptxt(c, Math.round(S.sim.ias * 1.06) + "KT", ix + 273, iy - 43, 25, "#fff", "center");
     prect(c, iw + 3, iy - 58, 93, 44, "#000");
     ptxt(c, "NO WIND", iw + 49, iy - 44, 22, "#fff", "center");
     ptxt(c, "DATA", iw + 49, iy - 20, 22, "#fff", "center");
@@ -971,7 +1176,7 @@ function drawPFDInner(c) {
     if (S.dmeInfo) { prect(c, iw + 3, Y(0.752), 92, Y(0.102), "rgba(0,0,0,.88)");
     ptxt(c, "DME", iw + 10, Y(0.770), 20, "#fff");
     ptxt(c, S.bearing1, iw + 10, Y(0.796), 23, CYAN);
-    ptxt(c, "117.95", iw + 10, Y(0.822), 23, CYAN);
+    ptxt(c, fmtFreq(S.sim.nav1), iw + 10, Y(0.822), 23, CYAN);
     ptxt(c, "--.-NM", iw + 10, Y(0.848), 20, "#fff"); }
   }
   // HSI: centre guest (460,582), ring/label radius 146 guest px,
@@ -1011,7 +1216,7 @@ function drawPFDInner(c) {
     const tickW = 4 * 1.25;
     const longH = (PERSP.guest.hsi.tickOuter - PERSP.guest.hsi.r) * 1.25;
     for (let d = 0; d < 360; d += 5) {
-      const a = (d - 355 - 90) * Math.PI / 180;
+      const a = (d - S.sim.hdg - 90) * Math.PI / 180;
       const long = d % 10 === 0;
       c.save(); c.translate(hx, hyy); c.scale(1, sq); c.rotate(a + Math.PI / 2);
       ticksDrawn = drawPart(c, "hsiTicks", 0, -rOutX, tickW,
@@ -1022,7 +1227,7 @@ function drawPFDInner(c) {
     }
   }
   for (let d = 0; d < 360; d += 5) {
-    const a = (d - 355 - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const a = (d - S.sim.hdg - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const long = d % 10 === 0;
     // Long ticks span label radius 146 -> outer 160.3 guest px;
     // short = 0.57 x long (instanced tick pair ratio).
@@ -1071,12 +1276,15 @@ function drawPFDInner(c) {
     c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
   });
   prect(c, hx - 50, hyy - rLabY - 20, 101, 37, "#000", "#fff");
-  ptxt(c, "355°", hx, hyy - rLabY - 1, 34, "#fff", "center");
+  ptxt(c, String(Math.round(S.sim.hdg) % 360).padStart(3, "0") + "°", hx, hyy - rLabY - 1, 34, "#fff", "center");
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(hx, hyy - rLabY + 17); c.lineTo(hx - 12, hyy - rLabY - 3); c.lineTo(hx + 12, hyy - rLabY - 3);
   c.closePath(); c.fill();
   // Cyan heading bug: bowtie (two triangles point-to-point, native
   // crop); overlay desired-bug part tinted cyan when present.
+  c.save(); c.translate(hx, hyy); c.scale(1, sq);
+  c.rotate(angDiff(S.sim.hdgBug, S.sim.hdg) * Math.PI / 180);
+  c.translate(-hx, -hyy);
   if (!drawPart(c, "desiredBug", hx, hyy - rLabY + 26, 48, 18,
                 { tint: CYAN })) {
     c.fillStyle = CYAN; c.beginPath();
@@ -1084,14 +1292,19 @@ function drawPFDInner(c) {
     c.lineTo(hx + 20, hyy - rLabY + 35); c.lineTo(hx + 20, hyy - rLabY + 18); c.lineTo(hx, hyy - rLabY + 26);
     c.closePath(); c.fill();
   }
+  c.restore();
   // Bottom info strip text (background drawn before inset/HSI)
   ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
   ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
   ptxt(c, "XPDR", X(0.732), Y(0.944), 20, "#fff");
   ptxt(c, `${S.pfdRow === "xpdrCode" ? (S.codeEntry + "____").slice(0, 4) : S.xpdrCode}  ${S.xpdrMode}` +
        (Date.now() < S.identUntil ? "  IDENT" : ""), X(0.769), Y(0.944), 24, "#fff");
-  ptxt(c, "FLT", X(0.846), Y(0.910), 18, "#fff"); ptxt(c, "0:35:37", X(0.954), Y(0.910), 22, "#fff", "right");
-  ptxt(c, "UTC", X(0.846), Y(0.944), 18, "#fff"); ptxt(c, "19:41:13", X(0.954), Y(0.944), 22, "#fff", "right");
+  const flt = 2137 + S.sim.t, fh = Math.floor(flt / 3600),
+    fm = String(Math.floor(flt / 60) % 60).padStart(2, "0"),
+    fs = String(Math.floor(flt) % 60).padStart(2, "0");
+  ptxt(c, "FLT", X(0.846), Y(0.910), 18, "#fff"); ptxt(c, fh + ":" + fm + ":" + fs, X(0.954), Y(0.910), 22, "#fff", "right");
+  ptxt(c, "UTC", X(0.846), Y(0.944), 18, "#fff");
+  ptxt(c, new Date().toISOString().slice(11, 19), X(0.954), Y(0.944), 22, "#fff", "right");
   if (S.engineWindow) drawEIS(c, 0, Y(g.topBarH), X(g.eisW), Y(g.softY - g.topBarH));
   if (S.popup === "dme") popupBox(c, "DME Tuning Mode NAV1",
     ["Source|NAV1 117.95", "Distance|--.-NM", "Fields|? not captured"]);
@@ -1106,9 +1319,15 @@ function drawPFDInner(c) {
   if (S.popup === "nearest") popupBox(c, "Nearest Airports", ["KIXD|084°  0.1NM", "KOJC|080°  7.3NM", "K81|183°  17.4NM"]);
   if (S.popup === "alerts") popupBox(c, "Alerts", ["FUEL QTY", "SIMULATOR"]);
   if (S.popup === "setup") popupBox(c, "PFD Setup Menu", ["PFD Display|Auto   41.07%", "MFD Display|Auto   41.07%"]);
-  if (S.popup === "demo") popupBox(c, "Demo Mode", ["Group|POS/VEL", "TRK Mode|TRK FPL+V", "Heading|355°  Air Speed 0KT",
-    "Position|N 38°49.85'", "|W094°53.49'", "Waypoint|C", "Altitude|1097FT  VS 0FPM"]);
-  if (S.popup === "fpl") popupBox(c, "Flight Plan", ["Active Flight Plan", "KIXD / ------"]);
+  if (S.popup === "demo") popupBox(c, "Demo Mode", ["Group|POS/VEL", "TRK Mode|TRK FPL+V", "Heading|" + Math.round(S.sim.hdg) + "°  Air Speed " + Math.round(S.sim.ias) + "KT",
+    "Position|N 38°49.85'", "|W094°53.49'", "Waypoint|C", "Altitude|" + Math.round(S.sim.alt) + "FT  VS " + Math.round(S.sim.vs) + "FPM"]);
+  if (S.popup === "fpl") popupBox(c, "Flight Plan", ["Active Flight Plan", "KIXD / " + (S.sim.dto || "------")]);
+  if (S.popup === "dto") popupBox(c, "Direct-to",
+    ["Waypoint|" + (S.sim.entry || "____"), "GCU QWERTY entry, ENT accepts",
+     "Fields candidate — not captured"]);
+  if (S.popup === "proc") popupBox(c, "Procedures",
+    ["DP / STAR / APR lists", "not captured — candidate window"]);
+  if (S.popup === "entry") popupBox(c, "GCU Entry", ["|" + S.sim.entry]);
   softRow(c, pfdRowLabels(), (i, s) =>
     (s === "TFC Map" && S.tfcInset) || (s === "Engine" && S.engineWindow) ||
     (S.pfdRow === "layout" && s === S.layout) || (S.pfdRow === "wind" && s === S.wind) ||
@@ -1120,7 +1339,7 @@ function drawPFDInner(c) {
 // EIS strip, measured layout: %Pwr arc, RPM/Man, fuel L/R + FFlow bars,
 // GAL Used, Oil F/PSI bars, Batt/Ess (or TIT/Alt/TKS/O2), CHT/EGT bars.
 function drawEIS(c, x, y, w, h) {
-  const af = PERSP.airframes[perspAirframe], e = af.eis, cx = x + w / 2;
+  const af = PERSP.airframes[perspAirframe], e = simEngine(), cx = x + w / 2;
   prect(c, x, y, w, h, "#000", "#444");
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   const row = (lab, val, yy, size) => {
@@ -1220,14 +1439,15 @@ function nPanel(c, x0, y0, x1, y1, title) {
 function topBarMFD(c, title) {
   prect(c, 0, 0, 840, 43, "#000");
   prect(c, 2, 2, 202, 39, "#070714", "#444");
-  mtxt(c, "N1", 5, 12, 14, "#fff"); mtxt(c, "108.10↔", 34, 12, 19, CYAN);
-  mtxt(c, "117.95", 133, 12, 20, "#fff");
-  mtxt(c, "N2", 5, 32, 14, "#bbb"); mtxt(c, "108.00", 34, 32, 19, "#bbb");
-  mtxt(c, "117.95", 133, 32, 20, "#bbb");
+  mtxt(c, "N1", 5, 12, 14, "#fff"); mtxt(c, fmtFreq(S.sim.nav1Stby) + "↔", 34, 12, 19, CYAN);
+  mtxt(c, fmtFreq(S.sim.nav1), 133, 12, 20, "#fff");
+  mtxt(c, "N2", 5, 32, 14, "#bbb"); mtxt(c, fmtFreq(S.sim.nav2Stby), 34, 32, 19, "#bbb");
+  mtxt(c, fmtFreq(S.sim.nav2), 133, 32, 20, "#bbb");
   prect(c, 208, 2, 418, 39, "#070714", "#444");
-  mtxt(c, "GS", 215, 12, 14, "#ccc"); mtxt(c, "0KT", 245, 12, 17, MAG);
+  mtxt(c, "GS", 215, 12, 14, "#ccc"); mtxt(c, Math.round(S.sim.ias * 1.02) + "KT", 245, 12, 17, MAG);
   mtxt(c, "DTK ___°", 325, 12, 14, "#ccc");
-  mtxt(c, "TRK", 416, 12, 14, "#ccc"); mtxt(c, "358°", 450, 12, 17, MAG);
+  mtxt(c, "TRK", 416, 12, 14, "#ccc");
+  mtxt(c, String(Math.round(S.sim.hdg) % 360).padStart(3, "0") + "°", 450, 12, 17, MAG);
   mtxt(c, "ETE __:__", 508, 12, 14, MAG);
   mtxt(c, title, 417, 32, 17, CYAN, "center");
   prect(c, 632, 2, 206, 39, "#070714", "#444");
@@ -1255,7 +1475,7 @@ function softRowNative(c, labels, active) {
 }
 // EIS strip x0-122 y43-569 native (MFD pages except Engine page)
 function drawEISStrip(c) {
-  const af = PERSP.airframes[perspAirframe], e = af.eis;
+  const af = PERSP.airframes[perspAirframe], e = simEngine();
   prect(c, 0, 43, 122, 526, "#000", "#444");
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
@@ -1378,7 +1598,7 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
   if (vs !== "") mtxt(c, vs, cx, cy + r * 0.66, r > 60 ? 26 : 19, "#fff", "center");
 }
 function drawEnginePage(c) {
-  const af = PERSP.airframes[perspAirframe], e = af.eis;
+  const af = PERSP.airframes[perspAirframe], e = simEngine();
   prect(c, 0, 43, 840, 526, "#000");
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   if (perspAirframe === "SR22")
@@ -1546,8 +1766,21 @@ function drawNavMap(c) {
   rangeArc(c, 470, 400, 150);
   prect(c, 330, 262, 52, 36, "#000", CYAN);
   mtxt(c, "AUTO", 356, 273, 13, CYAN, "center");
-  mtxt(c, "7.5NM", 356, 289, 15, "#fff", "center");
-  ownship(c, 470, 400, 19);
+  mtxt(c, S.sim.rangeNm + "NM", 356, 289, 15, "#fff", "center");
+  if (S.sim.dto) { pline(c, [[470, 400], [620, 210]], MAG, 3);
+    mtxt(c, S.sim.dto, 624, 206, 15, MAG); }
+  S.sim.traffic.forEach(t => {
+    const tx = 470 + t.dx / S.sim.rangeNm * 150, ty = 400 - t.dy / S.sim.rangeNm * 150;
+    if (tx < 130 || tx > 832 || ty < 52 || ty > 560) return;
+    c.fillStyle = "#fff"; c.beginPath();
+    c.moveTo(tx, ty - 9); c.lineTo(tx + 8, ty + 7); c.lineTo(tx - 8, ty + 7);
+    c.closePath(); c.fill();
+    mtxt(c, (t.alt > S.sim.alt ? "+" : "") +
+      String(Math.round((t.alt - S.sim.alt) / 100)).padStart(2, "0"),
+      tx + 12, ty, 12, "#fff");
+  });
+  c.save(); c.translate(470, 400); c.rotate(S.sim.hdg * Math.PI / 180);
+  ownship(c, 0, 0, 19); c.restore();
   prect(c, 482, 368, 56, 22, "#fff", "#333");
   mtxt(c, "KIXD", 510, 379, 17, "#000", "center");
   mtxt(c, "⚡", 822, 552, 18, "#fff", "center");
@@ -1890,19 +2123,43 @@ if (typeof document !== "undefined") {
       b.style.width = pct(rect[2] - rect[0], W);
       b.style.height = pct(rect[3] - rect[1], H);
       b.addEventListener("click", () => {
+        if (b.dataset.dragged) { delete b.dataset.dragged; return; }
         b.classList.add("pressed"); setTimeout(() => b.classList.remove("pressed"), 220);
         onClick();
       });
       parent.appendChild(b); return b;
     };
+    const knobName = label => label.replace(" VOL/SQ", "").replace(" VOL/ID", "")
+      .replace("/PAN", "").replace(" PUSH SYNC", "").replace(" PUSH PAN", "")
+      .replace(" PUSH CRSR", "").replace("COM/NAV/CRS/XPDR PUSH 1/2 CRS CTR", "MULTI")
+      .replace("VOL PUSH SQ/ID", "VOL");
+    const attachTurn = (b, name) => {
+      let lastY = null, acc = 0;
+      b.addEventListener("pointerdown", e => { lastY = e.clientY; acc = 0;
+        b.setPointerCapture && e.pointerId !== undefined &&
+          b.setPointerCapture(e.pointerId); });
+      b.addEventListener("pointermove", e => {
+        if (lastY === null) return;
+        acc += lastY - e.clientY; lastY = e.clientY;
+        const steps = Math.trunc(acc / 14);
+        if (steps) { acc -= steps * 14; b.dataset.dragged = "1";
+          perspKnob(name, steps, { coarse: e.shiftKey }); }
+      });
+      b.addEventListener("pointerup", () => { lastY = null; });
+      b.addEventListener("wheel", e => { e.preventDefault();
+        perspKnob(name, e.deltaY < 0 ? 1 : -1, { coarse: e.shiftKey });
+      }, { passive: false });
+    };
     const mkKnob = (parent, cls, label, x, y, hitR, visR, W, H, onClick) => {
+      const name = knobName(label);
       const b = mkBtn(parent, cls, "", [x - hitR, y - hitR, x + hitR, y + hitR],
-                      W, H, onClick, label);
+                      W, H, onClick || (() => perspKnobPush(name)),
+                      label + " — drag/wheel to turn, click to push");
       const face = document.createElement("span");
       face.className = "knobface";
       const d = 100 * visR / hitR;
       face.style.width = d + "%"; face.style.height = d + "%";
-      b.appendChild(face); return b;
+      b.appendChild(face); attachTurn(b, name); return b;
     };
     const artLayer = (parent, name, svg) => {
       const d = document.createElement("div");
@@ -1985,8 +2242,7 @@ if (typeof document !== "undefined") {
       const B = PERSP.bezel;
       artLayer(unit, isPFD ? "bezelPfd" : "bezelMfd", bezelSVG(isPFD));
       (isPFD ? B.pfdKnobs : B.mfdKnobs).forEach(([label, x, y, hitR, visR]) =>
-        mkKnob(unit, "knobbtn", label, x, y, hitR, visR, B.w, B.h,
-               () => setStatus(label + " knob — behaviour not modelled.")));
+        mkKnob(unit, "knobbtn", label, x, y, hitR, visR, B.w, B.h));
       const flip = isPFD ? B.pfdFlip : B.mfdFlip;
       mkBtn(unit, "key bezelkey flip", "⇄", flip, B.w, B.h,
             () => setStatus((isPFD ? "COM" : "NAV") +
@@ -2031,14 +2287,13 @@ if (typeof document !== "undefined") {
         s += `<line x1="${wx1 + 7}" y1="${y}" x2="${wx2 - 7}" y2="${y}" stroke="#3c424a" stroke-width="3"/>`;
       artLayer(gmcPanel, "gmc", s + "</svg>");
       mkKnob(gmcPanel, "hwknob", "HDG PUSH SYNC", G.hdgKnob[0], G.hdgKnob[1],
-             G.hdgKnob[2], G.knobVisualR, gw, gh,
-             () => setStatus("HDG knob — behaviour not modelled."));
+             G.hdgKnob[2], G.knobVisualR, gw, gh);
       mkKnob(gmcPanel, "hwknob", "ALT SEL PUSH SYNC", G.altKnob[0], G.altKnob[1],
-             G.altKnob[2], G.knobVisualR, gw, gh,
-             () => setStatus("ALT SEL knob — behaviour not modelled."));
-      mkBtn(gmcPanel, "wheelbtn", "", G.pitchWheel, gw, gh,
-            () => setStatus("DN/UP pitch wheel — behaviour not modelled."),
-            "DN/UP pitch wheel");
+             G.altKnob[2], G.knobVisualR, gw, gh);
+      const wheelBtn = mkBtn(gmcPanel, "wheelbtn", "", G.pitchWheel, gw, gh,
+            () => setStatus("DN/UP pitch wheel — drag to set VS."),
+            "DN/UP pitch wheel — drag/wheel");
+      attachTurn(wheelBtn, "DN/UP");
       G.keys.forEach(([label, rect]) =>
         mkBtn(gmcPanel, "key hwkey" + (label === "LVL" ? " lvl" : "") +
               (label === "AP" ? " apkey" : ""), label, rect, gw, gh,
@@ -2067,17 +2322,58 @@ if (typeof document !== "undefined") {
         <path d="M538 130 L538 154 L552 154" fill="none" stroke="#ccc" stroke-width="2"/>
         ${txt(492, 292, "EMERG", 16, "lab")}${tri(492, 274, 7, "up")}`;
       artLayer(gcuPanel, "gcu", s + "</svg>");
-      const wheelLabels = ["RANGE PUSH PAN", "FMS PUSH CRSR",
+      const wheelLabels = ["GCU RANGE", "GCU FMS",
                            "COM/NAV/CRS/XPDR PUSH 1/2 CRS CTR", "VOL PUSH SQ/ID"];
       C.wheels.forEach(([x, y, r], i) =>
         mkKnob(gcuPanel, "hwknob" + (i === 2 ? " bluenob" : ""), wheelLabels[i],
-               x, y, r, C.wheelVisualR[i], gw, gh,
-               () => setStatus(wheelLabels[i] + " knob — behaviour not modelled.")));
+               x, y, r, C.wheelVisualR[i], gw, gh));
       C.keys.forEach(([label, press, rect, style]) =>
         mkBtn(gcuPanel, "key hwkey gcu-" + style,
               style === "home" ? "⌂" : label, rect, gw, gh,
               () => perspPressGCU(press), "GCU " + press));
     }
+    // Slice 18 sim loop + flight controls
+    const simBar = document.getElementById("persp-sim-controls");
+    if (simBar) {
+      const mk = (label, fn) => { const b = document.createElement("button");
+        b.className = "key"; b.textContent = label;
+        b.addEventListener("click", fn); simBar.appendChild(b); return b; };
+      const flyBtn = mk("▶ Demo flight", () => {
+        if (S.sim.running) { perspSimStop(); flyBtn.textContent = "▶ Demo flight"; }
+        else { perspSimStart(); flyBtn.textContent = "⏸ Pause demo"; } });
+      mk("Reset", () => { const was = S.sim.running; S.sim = SIM0();
+        S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
+        if (was) perspSimStart(); perspRender(); });
+      const thr = document.createElement("input");
+      thr.type = "range"; thr.min = "0"; thr.max = "100"; thr.value = "67";
+      thr.title = "Throttle"; thr.setAttribute("aria-label", "Throttle");
+      thr.addEventListener("input", () => { S.sim.throttle = thr.value / 100; });
+      const thrLab = document.createElement("span");
+      thrLab.textContent = "Throttle"; simBar.append(thrLab, thr);
+      const hint = document.createElement("span");
+      hint.className = "note";
+      hint.textContent = "Arrow keys pitch/roll (AP off), +/- throttle, knobs drag/wheel (Shift = coarse).";
+      simBar.appendChild(hint);
+    }
+    document.addEventListener("keydown", e => {
+      const m = S.sim;
+      if (e.key === "ArrowLeft") m.manRoll = clamp(m.manRoll - 5, -30, 30);
+      else if (e.key === "ArrowRight") m.manRoll = clamp(m.manRoll + 5, -30, 30);
+      else if (e.key === "ArrowUp") m.manPitch = clamp(m.manPitch - 1, -10, 15);
+      else if (e.key === "ArrowDown") m.manPitch = clamp(m.manPitch + 1, -10, 15);
+      else if (e.key === "+" || e.key === "=") m.throttle = clamp(m.throttle + 0.05, 0, 1);
+      else if (e.key === "-") m.throttle = clamp(m.throttle - 0.05, 0, 1);
+      else return;
+      if (!m.running) perspSimStart();
+      e.preventDefault(); perspRender();
+    });
+    let lastT = performance.now();
+    const loop = now => {
+      const dt = (now - lastT) / 1000; lastT = now;
+      if (S.sim.running) { perspSimStep(dt); perspRender(); }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
     setInterval(() => perspExpireSublevel(Date.now()), 1000);
     const pfd = document.getElementById("persp-pfd"), mfd = document.getElementById("persp-mfd");
     if (pfd) pfd.addEventListener("click", ev => {
@@ -2106,6 +2402,8 @@ if (typeof document !== "undefined") {
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
+  perspSimStart, perspSimStop, perspSimStep, perspKnob, perspKnobPush,
+  simEngine,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
   perspFontRow, PERSP_ASSETS, gtxt,
   get airframe() { return perspAirframe; },

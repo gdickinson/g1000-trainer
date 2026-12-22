@@ -29,7 +29,7 @@ header button,.hbtn{background:#2a2a2a;color:#eee;border:1px solid #555;padding:
 .skey{position:absolute;width:70px;height:43px;background:linear-gradient(#565656,#333);border:1px solid #191919;
  border-radius:6px;color:#f0f0f0;cursor:pointer;padding:0;
  box-shadow:0 2px 3px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.25)}
-.skey:active{transform:translateY(1px)}
+.skey:active,.skey.pressed{transform:translateY(1px);background:linear-gradient(#8a8a8a,#555);outline:2px solid #7fd4ff;outline-offset:-2px}
 .skey .tri{display:inline-block;font-size:17px;line-height:41px;transform:scale(1.7,.72);pointer-events:none}
 /* clip-path makes the hit area the knob disc, not its square box:
    corners outside the artwork knob must not turn it or steal clicks
@@ -156,13 +156,19 @@ body.mobile-mode .brand .tag{display:none}
 #stage:fullscreen{background:#0b0b0d;width:100%;height:100%;overflow:hidden}
 #stage.fs-fallback{position:fixed;inset:0;z-index:90;background:#0b0b0d;overflow:hidden}
 #stage:fullscreen #fsBar,#stage.fs-fallback #fsBar{display:flex;gap:8px;position:absolute;
- right:14px;bottom:14px;z-index:120;opacity:.35;transition:opacity .15s}
+ right:14px;bottom:14px;z-index:120;opacity:.55;transition:opacity .15s}
 #stage:fullscreen #fsBar:hover,#stage.fs-fallback #fsBar:hover{opacity:1}
 #fsBar button{background:rgba(30,30,34,.92);color:#eee;border:1px solid #666;border-radius:8px;
- padding:10px 16px;font-size:15px;font-weight:700;cursor:pointer;touch-action:manipulation}
+ padding:16px 22px;font-size:17px;min-height:56px;min-width:64px;font-weight:700;cursor:pointer;touch-action:manipulation}
 #fsBar button.on{background:#0a5c2e;border-color:#0a5c2e;color:#fff}
 body.fs-active{overflow:hidden}
 #stage:fullscreen #units,#stage.fs-fallback #units{position:absolute;left:0;top:0;
  display:flex;flex-wrap:nowrap;gap:18px;padding:0;transform-origin:top left}
 .gh-link{display:inline-flex;align-items:center;gap:6px}
 .foot-note a{color:#c7d6e8}
+
+/* FS dual: enlarged invisible hit slop (tiny targets at dual scale) */
+#stage:fullscreen .knob,#stage.fs-fallback .knob{clip-path:none}
+#stage:fullscreen .key::after,#stage.fs-fallback .key::after{content:"";position:absolute;inset:-10px -5px}
+#stage:fullscreen .skey::after,#stage.fs-fallback .skey::after{content:"";position:absolute;inset:-12px -8px}
+#stage:fullscreen,#stage.fs-fallback{background:radial-gradient(ellipse at center,#1a1c20,#0b0b0d 75%)}

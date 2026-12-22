@@ -23,7 +23,7 @@ function setMfdPage(page){ if(S.mfd.page!==page)S.mfd.prevPage=S.mfd.page;
 // in radians; clockwise on screen (atan2 y-down) is positive = turn +1.
 function knobAngleDelta(a0,a1){ let d=a1-a0;
  while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI; return d; }
-const KNOB_DETENT_RAD=Math.PI/6; // 30deg of finger travel = 1 detent
+const KNOB_DETENT_RAD=Math.PI/5; // 36deg of finger travel = 1 detent
 const KNOBS=[]; // registry for mobile scrub sheet (label/unit/dual/turn/push)
 if(typeof globalThis!=="undefined"){ globalThis.KNOBS=KNOBS; globalThis.knobRing=knobRing; globalThis.knobAngleDelta=knobAngleDelta; globalThis.KNOB_DETENT_RAD=KNOB_DETENT_RAD; globalThis.fmsPageGroup=fmsPageGroup; globalThis.FMS_GROUPS=FMS_GROUPS; }
 function el(tag,cls,txtv){const e=document.createElement(tag);if(cls)e.className=cls;if(txtv!=null)e.textContent=txtv;return e;}
@@ -110,13 +110,15 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
  // disc anywhere pushes (physical inner knob); single-knob centre
  // half pushes, outer quarters step -/+; dual outer annulus steps.
  const handleTouchTap=info=>{ const f=info.frac,r=info.ring; reg.lastRing=r;
+  const rad=Math.hypot(f-0.5,(info.fracY??0.5)-0.5);
   const push=()=>{ const now=Date.now();
    if(reg.dblFn&&now-lastCentreTap<400){lastCentreTap=0;reg.dblFn();return;}
    lastCentreTap=now;
    if(pushFn)pushFn(); else turn(1,r,false); };
   if(dual&&r==="inner"){push();return;}
-  if(f<0.25){turn(-1,r,false);return;}
-  if(f>0.75){turn(1,r,false);return;}
+  if(!dual&&rad<=0.38){push();return;} // generous centre push disc (HDG SYNC)
+  if(f<0.18){turn(-1,r,false);return;}
+  if(f>0.82){turn(1,r,false);return;}
   if(dual){turn(1,r,false);return;} // outer annulus top/bottom
   push(); };
  k.addEventListener("pointerdown",e=>{ let r=effRing(e,"inner");
@@ -125,9 +127,9 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
   if(!r)return;
   const sx=typeof e.clientX==="number"?e.clientX:e.offsetX,
         sy=typeof e.clientY==="number"?e.clientY:e.offsetY;
-  drag={ring:r,shift:!!e.shiftKey,y:sy||0,acc:0,moved:0,ang:null,angAcc:0,
+  drag={touch,ring:r,shift:!!e.shiftKey,y:sy||0,acc:0,moved:0,ang:null,angAcc:0,
         sx,sy,maxDist:0,turned:0};
-  downInfo={touch,frac:fracX(e),ring:r,at:Date.now()};
+  downInfo={touch,frac:fracX(e),fracY:(()=>{ if(typeof e.clientY==="number"&&k.getBoundingClientRect){const rr=k.getBoundingClientRect(); if(rr.height)return (e.clientY-rr.top)/rr.height;} return typeof e.offsetY==="number"?e.offsetY/d:0.5; })(),ring:r,at:Date.now()};
   if(touch&&typeof globalThis!=="undefined"&&globalThis.openKnobSheet){
    if(holdTimer)clearTimeout(holdTimer);
    holdTimer=setTimeout(()=>{ if(drag&&drag.maxDist<=14&&!drag.turned){
@@ -153,18 +155,21 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
   if(typeof e.clientX==="number"&&typeof e.clientY==="number"&&k.getBoundingClientRect){
    const r=k.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
    const dx=e.clientX-cx,dyy=e.clientY-cy,rad=Math.hypot(dx,dyy);
-   const dead=Math.max(10,r.width*0.16);
+   const dead=Math.max(18,r.width*0.30); // hub angle noise -> erratic HDG
    if(rad>dead){ const ang=Math.atan2(dyy,dx);
     if(drag.ang!=null){ const da=knobAngleDelta(drag.ang,ang);
      if(Math.abs(da)*rad>0.6*Math.abs(dy)&&Math.abs(da)<1.2){ circled=true;
       drag.angAcc+=da; drag.moved+=Math.abs(da)*rad;
-      while(drag.angAcc>=KNOB_DETENT_RAD){turn(1,drag.ring,drag.shift);drag.angAcc-=KNOB_DETENT_RAD;}
-      while(drag.angAcc<=-KNOB_DETENT_RAD){turn(-1,drag.ring,drag.shift);drag.angAcc+=KNOB_DETENT_RAD;} } }
+      let n=0; while(drag.angAcc>=KNOB_DETENT_RAD&&n<2){turn(1,drag.ring,drag.shift);drag.angAcc-=KNOB_DETENT_RAD;n++;}
+      n=0; while(drag.angAcc<=-KNOB_DETENT_RAD&&n<2){turn(-1,drag.ring,drag.shift);drag.angAcc+=KNOB_DETENT_RAD;n++;}
+      if(Math.abs(drag.angAcc)>KNOB_DETENT_RAD)drag.angAcc=Math.sign(drag.angAcc)*KNOB_DETENT_RAD; } }
     drag.ang=ang; }
    else drag.ang=null; } // re-entering from hub: no angle jump
   if(!circled){ drag.acc+=dy;
-   while(drag.acc<=-20){turn(1,drag.ring,drag.shift);drag.acc+=20;}
-   while(drag.acc>=20){turn(-1,drag.ring,drag.shift);drag.acc-=20;} } });
+   const px=drag.touch?26:20; let n=0;
+   while(drag.acc<=-px&&n<2){turn(1,drag.ring,drag.shift);drag.acc+=px;n++;}
+   n=0; while(drag.acc>=px&&n<2){turn(-1,drag.ring,drag.shift);drag.acc-=px;n++;}
+   drag.acc=Math.max(-px,Math.min(px,drag.acc)); } });
  const endDrag=(e,cancelled)=>{ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
   const info=downInfo,wasDrag=drag; drag=null;
   if(!cancelled&&info&&info.touch&&wasDrag&&
@@ -270,7 +275,7 @@ function buildUnit(unit,isPFD){
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
  for(let i=0;i<12;i++){ const b=el("button","skey"); b.innerHTML='<span class="tri">▲</span>';
   b.style.cssText=`left:${253.7+85.45*i-35}px;top:855px`;
-  b.onclick=()=>onSoftkey(isPFD?"PFD":"MFD",i); document.getElementById(unit).appendChild(b); }
+  b.onclick=()=>{b.classList.add("pressed");setTimeout(()=>b.classList.remove("pressed"),220);onSoftkey(isPFD?"PFD":"MFD",i);}; document.getElementById(unit).appendChild(b); }
  // Baked-label redraw at measured positions (bezel-inventory s3)
  const sub=(t,x,y)=>{const e=el("div","lbl sub",t);e.style.cssText=`left:${x-80}px;top:${y}px;width:160px`;host.appendChild(e);};
  const lab2=(t,x,y,size,align)=>{const e=el("div","lbl",t);

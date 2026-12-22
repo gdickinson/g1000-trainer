@@ -104,7 +104,7 @@ A(Math.abs(kad(0,Math.PI/2)-Math.PI/2)<1e-9,"circular drag clockwise positive");
 A(Math.abs(kad(0,-Math.PI/2)+Math.PI/2)<1e-9,"circular drag anticlockwise negative");
 A(Math.abs(kad(3.0,-3.0)-(2*Math.PI-6))<1e-9,"circular drag wraps across -pi/pi");
 A(Math.abs(kad(-3.0,3.0)+(2*Math.PI-6))<1e-9,"circular drag wraps reverse");
-A(globalThis.KNOB_DETENT_RAD===Math.PI/6,"circular detent 30deg");
+A(globalThis.KNOB_DETENT_RAD===Math.PI/5,"circular detent 36deg");
 // dispatch synthetic events on the real DOM knobs (offsetX/Y from knob box)
 const findKnob=(unit,prefix)=>byId[unit].children.find(e=>e.className==="knob"&&(e.title||"").startsWith(prefix));
 const fire=(e,type,props)=>{ for(const f of (e._listeners[type]||[])) f(Object.assign({preventDefault(){}},props)); };
@@ -1060,8 +1060,8 @@ console.log("ALL PASS (NRST/TMR)");
    "mobile pinch ratio -> range steps");
  A(mh.scrubDetents(25,10)===2&&mh.scrubDetents(-25,10)===-2,"mobile scrub px -> detents");
  // Fullscreen snap scale: both = 2910x946 fit, single = 1446x946 fit
- A(Math.abs(api.fsScale(2910,946,"both")-1)<1e-9,"fs both native fit");
- A(Math.abs(api.fsScale(1920,1080,"both")-1920/2910)<1e-9,"fs both wide-monitor width-bound");
+ A(Math.abs(api.fsScale(2810,946,"both")-1)<1e-9,"fs both native fit");
+ A(Math.abs(api.fsScale(1920,1080,"both")-1920/2810)<1e-9,"fs both wide-monitor width-bound");
  A(Math.abs(api.fsScale(1920,1080,"pfd")-1080/946)<1e-9,"fs single height-bound");
  A(api.fsScale(800,600,"mfd")>api.fsScale(800,600,"both"),"fs single larger than both");
  // Bezel selection guard: CSS + selectstart/dragstart preventDefault
@@ -1081,7 +1081,7 @@ console.log("ALL PASS (NRST/TMR)");
   fire(ck,"pointermove",{pointerType:"touch",pointerId:9,
    clientX:43+35*Math.cos(a),clientY:43+35*Math.sin(a)}); }
  fire(ck,"pointerup",{pointerType:"touch",pointerId:9});
- A(S.hdgBug>=110&&S.hdgBug<=112,"circular CW drag turns +~12 detents hdgBug="+S.hdgBug);
+ A(S.hdgBug>=108&&S.hdgBug<=110,"circular CW drag turns +~10 detents hdgBug="+S.hdgBug);
  const beforeCCW=S.hdgBug;
  fire(ck,"pointerdown",{pointerType:"touch",pointerId:9,offsetX:78,offsetY:43,clientX:78,clientY:43});
  for(let i=1;i<=6;i++){ const a=-i*Math.PI/6;
@@ -1107,15 +1107,15 @@ console.log("ALL PASS (NRST/TMR)");
  fire(hdgKnob,"pointerup",{pointerType:"touch",pointerId:1});
  fire(hdgKnob,"click",{pointerType:"touch",offsetX:43,offsetY:43});
  A(S.hdgBug===123,"touch tap centre = push (HDG sync) hdgBug="+S.hdgBug);
- // touch vertical scrub: 60 screen px = 3 detents (20px/detent)
+ // touch vertical scrub: 60 screen px = 2 detents (26px/detent)
  fire(hdgKnob,"pointerdown",{pointerType:"touch",pointerId:1,offsetX:43,offsetY:43,clientY:100});
  fire(hdgKnob,"pointermove",{pointerType:"touch",pointerId:1,clientY:40});
  fire(hdgKnob,"pointerup",{pointerType:"touch",pointerId:1});
- A(S.hdgBug===126,"touch scrub 60px = +3 detents hdgBug="+S.hdgBug);
+ A(S.hdgBug===125,"touch scrub 60px = +2 detents hdgBug="+S.hdgBug);
  // Touch push regression (Guy Dec 21): finger jitter during a centre
  // tap accumulates >4px movement but displacement stays small; push
  // must fire on pointerup, trailing click must not double-push.
- S.hdg=200; S.hdgBug=126;
+ S.hdg=200; S.hdgBug=125;
  fire(hdgKnob,"pointerdown",{pointerType:"touch",pointerId:2,offsetX:43,offsetY:43,clientX:43,clientY:43});
  for(const[mx,my]of[[46,41],[40,46],[45,44],[42,42]])
   fire(hdgKnob,"pointermove",{pointerType:"touch",pointerId:2,clientX:mx,clientY:my});

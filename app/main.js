@@ -162,7 +162,8 @@ document.getElementById("status").textContent=lastStatus=statusText();
 // Stage goes fullscreen; units scale to fill screen, no scroll.
 // Modes: both (PFD+MFD adjacent, wide monitor), pfd, mfd single snap.
 const FS_UNIT_W=1446,FS_UNIT_H=946,FS_GAP=18;
-function fsScale(vw,vh,mode){ const w=mode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W;
+const FS_TRIM=50; // dual: clip empty outer bezel margins, scale up
+function fsScale(vw,vh,mode){ const w=mode==="both"?FS_UNIT_W*2+FS_GAP-FS_TRIM*2:FS_UNIT_W;
  return Math.min(vw/w,vh/FS_UNIT_H); }
 let fsMode="both";
 function fsActive(){ return !!(document.fullscreenElement===stageHost||
@@ -170,19 +171,20 @@ function fsActive(){ return !!(document.fullscreenElement===stageHost||
 function fsLayout(){ if(!stageHost||!fsActive())return;
  const vw=window.innerWidth||FS_UNIT_W,vh=window.innerHeight||FS_UNIT_H;
  const sc=fsScale(vw,vh,fsMode);
- const w=(fsMode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W)*sc,h=FS_UNIT_H*sc;
+ const w=(fsMode==="both"?FS_UNIT_W*2+FS_GAP-FS_TRIM*2:FS_UNIT_W)*sc,h=FS_UNIT_H*sc;
  const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
  if(pfdU)pfdU.style.display=fsMode==="mfd"?"none":"block";
  if(mfdU)mfdU.style.display=fsMode==="pfd"?"none":"block";
  for(const u of[pfdU,mfdU])if(u)u.style.transform=""; // mobile transform off in FS
  unitsHost.style.width=(fsMode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W)+"px";
  unitsHost.style.height=FS_UNIT_H+"px";
- unitsHost.style.transform=`translate(${(vw-w)/2}px,${(vh-h)/2}px) scale(${sc})`;
+ for(const u of[pfdU,mfdU])if(u)u.style.clipPath=fsMode==="both"?`inset(0 ${FS_TRIM}px 0 ${FS_TRIM}px)`:"";
+ unitsHost.style.transform=`translate(${(vw-w)/2-(fsMode==="both"?FS_TRIM*sc:0)}px,${(vh-h)/2}px) scale(${sc})`;
  const bar=document.getElementById("fsBar");
  if(bar&&bar.querySelectorAll)bar.querySelectorAll("button[data-fs]").forEach(b=>
   b.classList.toggle("on",b.dataset.fs===fsMode)); }
 function fsRestore(){ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
- for(const u of[pfdU,mfdU])if(u){u.style.display="";u.style.transform="";}
+ for(const u of[pfdU,mfdU])if(u){u.style.display="";u.style.transform="";u.style.clipPath="";}
  unitsHost.style.width="";unitsHost.style.height="";unitsHost.style.transform="";
  if(document.body&&document.body.classList)document.body.classList.remove("fs-active");
  if(window.dispatchEvent&&typeof Event!=="undefined")

@@ -97,7 +97,7 @@ const S={
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
  fplEdit:"",fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
- declutterLevel:0, dtoTyped:"",dtoWin:null, // declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
+ declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video) dtoTyped:"",dtoWin:null, // declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,actConfirm:false,insetPan:false,insetPanX:0,insetPanY:0},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
@@ -285,14 +285,14 @@ function gpsSteerRoll(){ if(S.obs&&activeDest()) // OBS: steer to CRS line throu
  return clamp(angDiff(desired,S.hdg)*0.8,-25,25); }
 function legSteerRoll(){ return gpsSteerRoll(); }
 function demoCommands(fd){ const a=S.afcs;
- if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:legSteerRoll(),pitchLag:0.8,rollLag:4};
+ if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
   if(a.pitchArmed==="ALTS")pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5);
   else if(["ALT","VS","FLC","VPTH","GS","GP"].includes(a.pitchCoupled))pitchCmd=fd.pitchCmd;
   else pitchCmd=altHoldPitch(S.demoAlt);
-  return{pitchCmd,rollCmd:legSteerRoll(),pitchLag:0.8,rollLag:4}; }
+  return{pitchCmd,rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4}; }
  return{pitchCmd:altHoldPitch(S.demoAlt), // MANUAL
-  rollCmd:clamp(angDiff(S.demoHdg,S.hdg)*0.8,-25,25),pitchLag:0.8,rollLag:0.8}; }
+  rollCmd:clamp(angDiff(S.demoHdg,S.hdg)*0.55,-20,20),pitchLag:0.8,rollLag:1.4}; }
 // Waypoint sequencing: arrival = within 0.5 NM or abeam-passed within 2 NM.
 // OBS suspends. DTO in FPL sequences to the leg departing it (incl. VTF
 // FAF -> final); DTO final/off-plan clears and resumes the FPL leg; final

@@ -1,4 +1,4 @@
-// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 7.
+// Cirrus Perspective+ (G1000 NXi) — additive second app, slice 8.
 // Clean-room original drawing code. Softkey rows, EIS values, page groups
 // and panel labels are verbatim from the Dec 22, 2026 oracle capture
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
@@ -29,7 +29,7 @@ const PERSP = {
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: true },
   airframes: {
     SR20: { cyl: 4, fuelGal: 56, tit: false, captured: true,
-      eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 3.5, oilF: 169,
+      eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 7.6, oilF: 169,
              oilPsi: 58, batt: "+45", ess: 27.0, cht: 348, egt: 1350 },
       v: { vx: 81, vy: 96, vglide: 100, vrotate: 75 } },
     // SR22 not captured Dec 22, 2026 — placeholder only, do not invent.
@@ -206,7 +206,7 @@ function perspBezelKey(k) { // HTML bezel buttons: MENU / FPL captured on PFD
 // ---- Slice 3 rendering: normalized measured geometry (PERSP.geom) ----
 // X/Y scale fractions of display w/h onto the adopted 1280x912 raster.
 const X = f => f * PERSP.raster.w, Y = f => f * PERSP.raster.h;
-const CYAN = "#00e5ee", MAG = "#ff00ff", GRN = "#00e600", YEL = "#ffe600";
+const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00ff00", YEL = "#ffe600";
 function ptxt(c, s, x, y, size, color, align) {
   const f = PERSP.geom.font;
   c.save(); c.translate(x, y); c.scale(f.xScale, 1);
@@ -339,29 +339,6 @@ function topBarPFD(c, af) {
   ptxt(c, "136.975", X(0.790), h * 0.74, 29, "#bbb");
   ptxt(c, "118.000", X(0.898), h * 0.74, 25, "#bbb");
   ptxt(c, "2M", X(0.988), h * 0.74, 20, "#bbb");
-}
-function topBarMFD(c, title) {
-  const g = PERSP.geom, h = Y(g.topBarH);
-  prect(c, 0, 0, X(1), h, "#000");
-  prect(c, 2, 2, X(0.242), h - 4, "#070714", "#444");
-  ptxt(c, "N1", X(0.006), h * 0.28, 21, "#fff");
-  ptxt(c, "108.10↔", X(0.040), h * 0.28, 31, CYAN);
-  ptxt(c, "117.95", X(0.158), h * 0.28, 33, "#fff");
-  ptxt(c, "N2", X(0.006), h * 0.74, 21, "#bbb");
-  ptxt(c, "108.00", X(0.040), h * 0.74, 31, "#bbb");
-  ptxt(c, "117.95", X(0.158), h * 0.74, 33, "#bbb");
-  prect(c, X(0.248), 2, X(0.498), h - 4, "#070714", "#444");
-  ptxt(c, "GS", X(0.256), h * 0.28, 21, "#ccc");
-  ptxt(c, "0KT", X(0.292), h * 0.28, 26, MAG);
-  ptxt(c, "DTK ___°", X(0.385), h * 0.28, 21, "#ccc");
-  ptxt(c, "TRK", X(0.495), h * 0.28, 21, "#ccc");
-  ptxt(c, "358°", X(0.535), h * 0.28, 26, MAG);
-  ptxt(c, "ETE __:__", X(0.605), h * 0.28, 21, MAG);
-  ptxt(c, title, X(0.497), h * 0.74, 27, CYAN, "center");
-  prect(c, X(0.752), 2, X(0.246), h - 4, "#070714", "#444");
-  ptxt(c, "DEST", X(0.758), h * 0.28, 23, "#fff");
-  ptxt(c, "ETE __:__  FOD __GAL", X(0.820), h * 0.28, 20, MAG);
-  ptxt(c, "___DIS ___NM BRG ___°", X(0.758), h * 0.74, 20, MAG);
 }
 function drawPFD(c) {
   const g = PERSP.geom, af = PERSP.airframes[perspAirframe], cx = X(g.hsi.x), hy = Y(g.horizonY);
@@ -630,7 +607,7 @@ function drawEIS(c, x, y, w, h) {
   [["L", 0.62], ["R", 0.58]].forEach(([lab, f], i) => {
     const bx = x + 22 + i * 52;
     prect(c, bx, by, 26, bh, "#151515", "#666");
-    prect(c, bx, by + bh * (1 - f), 26, bh * f, "#2ee62e");
+    prect(c, bx, by + bh * (1 - f), 26, bh * f, "#00ff00");
     ptxt(c, lab, bx + 13, by + bh + 20, 24, "#fff", "center");
   });
   [25, 20, 15, 10, 5, 0].forEach(v =>
@@ -646,7 +623,7 @@ function drawEIS(c, x, y, w, h) {
   const oilBar = (lab, val, frac, yy) => {
     row(lab, q(val), yy, 24);
     prect(c, x + 8, yy + 22, w - 16, 12, "#151515", "#555");
-    prect(c, x + 8, yy + 22, (w - 16) * 0.72, 12, "#2ee62e");
+    prect(c, x + 8, yy + 22, (w - 16) * 0.72, 12, "#00ff00");
     prect(c, x + 8 + (w - 16) * 0.72, yy + 22, (w - 16) * 0.28, 12, "#c00");
     c.fillStyle = "#fff"; c.beginPath();
     const tx = x + 8 + (w - 16) * frac;
@@ -670,7 +647,7 @@ function drawEIS(c, x, y, w, h) {
     for (let i = 0; i < af.cyl; i++) {
       const bx = x + 10 + i * bw;
       prect(c, bx, top, bw - 8, bhh, "#101010");
-      prect(c, bx, top + bhh * 0.32, bw - 8, bhh * 0.68, "#2ee62e");
+      prect(c, bx, top + bhh * 0.32, bw - 8, bhh * 0.68, "#00ff00");
       ptxt(c, String(i + 1), bx + (bw - 8) / 2, top + bhh + 15, 19, i === 0 ? CYAN : "#ddd", "center");
       if (S.assist && lab === "EGT") { c.fillStyle = CYAN; c.fillRect(bx, top + bhh * 0.28, bw - 8, 4); }
     }
@@ -681,416 +658,535 @@ function drawEIS(c, x, y, w, h) {
   yy = barPanel("CHT", e.cht, yy + 6);
   barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, yy + 2);
 }
-function roundGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
-  c.fillStyle = "#000"; c.strokeStyle = "#555"; c.lineWidth = 3;
+
+function mtxt(c, s, x, y, size, color, align) {
+  // MFD oracle glyphs are wider than PFD condensed: uncondensed Arial.
+  c.save(); c.translate(x, y);
+  c.fillStyle = color || "#fff"; c.font = `600 ${size}px Arial,sans-serif`;
+  c.textAlign = align || "left"; c.textBaseline = "middle"; c.fillText(s, 0, 0);
+  c.restore();
+}
+// ---- Slice 8: MFD native-PNG rebuild (840x592 display coords) ----
+// Measured Dec 22, 2026 native Screen Captures: display 840x592,
+// top bar y0-42, softkeys y569-591 pitch 70, EIS strip x0-122,
+// right panels x613-833 (WPT/NRST), WB panels x142-542 / 554-818,
+// FPL panel x482-833, CHKLST panels x130-832, EIS gauges centres
+// x84+168i cy128 r72. drawMFD scales raster->native so all MFD
+// drawing below is in native px. Original clean-room drawing.
+function nPanel(c, x0, y0, x1, y1, title) {
+  prect(c, x0, y0, x1 - x0, y1 - y0, "#000");
+  c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  if (title) { prect(c, x0 + 8, y0 - 9, title.length * 8.2 + 14, 18, "#000");
+    mtxt(c, title, x0 + 14, y0, 15, "#ddd"); }
+}
+function topBarMFD(c, title) {
+  prect(c, 0, 0, 840, 43, "#000");
+  prect(c, 2, 2, 202, 39, "#070714", "#444");
+  mtxt(c, "N1", 5, 12, 14, "#fff"); mtxt(c, "108.10↔", 34, 12, 19, CYAN);
+  mtxt(c, "117.95", 133, 12, 20, "#fff");
+  mtxt(c, "N2", 5, 32, 14, "#bbb"); mtxt(c, "108.00", 34, 32, 19, "#bbb");
+  mtxt(c, "117.95", 133, 32, 20, "#bbb");
+  prect(c, 208, 2, 418, 39, "#070714", "#444");
+  mtxt(c, "GS", 215, 12, 14, "#ccc"); mtxt(c, "0KT", 245, 12, 17, MAG);
+  mtxt(c, "DTK ___°", 325, 12, 14, "#ccc");
+  mtxt(c, "TRK", 416, 12, 14, "#ccc"); mtxt(c, "358°", 450, 12, 17, MAG);
+  mtxt(c, "ETE __:__", 508, 12, 14, MAG);
+  mtxt(c, title, 417, 32, 17, CYAN, "center");
+  prect(c, 632, 2, 206, 39, "#070714", "#444");
+  mtxt(c, "DEST", 637, 12, 15, "#fff");
+  mtxt(c, "ETE __:__  FOD __GAL", 689, 12, 13, MAG);
+  mtxt(c, "___DIS ___NM BRG ___°", 637, 32, 13, MAG);
+}
+function softRowNative(c, labels, active) {
+  const w = 70, y = 569, h = 23;
+  labels.forEach((s, i) => {
+    const grey = ["VNV Prof","VNV D->","ATK OFS","ACT Leg","LD APR","Charts"].includes(s) &&
+      S.mfdPage !== "Navigation Map" && s !== "Charts" || (s === "Chart" && S.mfdPage === "Airport Info");
+    const grad = c.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, "#3a3a3a"); grad.addColorStop(0.5, "#1c1c1c"); grad.addColorStop(1, "#050505");
+    c.fillStyle = grad; c.fillRect(i * w, y, w, h);
+    c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(i * w, y, w, h);
+    if (s) mtxt(c, s, i * w + w / 2, y + h / 2 - 1, s.length > 8 ? 12.5 : 14,
+      grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center");
+    const under = (active && active(i, s)) ||
+      (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
+      (S.mfdPage === "Airport Info" && (s === "Info" || s === "1")) ||
+      (S.mfdPage === "Checklist" && s === "Checklist");
+    if (under && s) { c.fillStyle = GRN; c.fillRect(i * w + 5, y + h - 4, w - 10, 3); }
+  });
+}
+// EIS strip x0-122 y43-569 native (MFD pages except Engine page)
+function drawEISStrip(c) {
+  const af = PERSP.airframes[perspAirframe], e = af.eis;
+  prect(c, 0, 43, 122, 526, "#000", "#444");
+  if (!e) { mtxt(c, perspAirframe, 61, 80, 16, "#fff", "center");
+    mtxt(c, "EIS not", 61, 200, 16, "#fa8", "center");
+    mtxt(c, "captured", 61, 222, 16, "#fa8", "center"); return; }
+  const q = v => v === null || v === undefined ? "—" : v;
+  c.strokeStyle = GRN; c.lineWidth = 6;
+  c.beginPath(); c.arc(61, 92, 40, Math.PI * 0.95, Math.PI * 0.95 + Math.PI * 1.1 * e.pwr / 100); c.stroke();
+  c.strokeStyle = "#333"; c.beginPath();
+  c.arc(61, 92, 40, Math.PI * 0.95 + Math.PI * 1.1 * e.pwr / 100, Math.PI * 2.05); c.stroke();
+  c.fillStyle = "#fff"; c.beginPath();
+  c.moveTo(61, 58); c.lineTo(53, 76); c.lineTo(69, 76); c.closePath(); c.fill();
+  mtxt(c, "% Pwr", 36, 104, 16, "#fff", "center");
+  mtxt(c, String(e.pwr), 92, 104, 30, "#fff", "center");
+  const row = (lab, val, y, vs) => { mtxt(c, lab, 5, y, 15, "#ddd");
+    mtxt(c, String(val), 117, y, vs || 20, "#fff", "right"); };
+  row("RPM", q(e.rpm), 132); row('Man "Hg', q(e.man), 158);
+  // Fuel L/R + FFlow bars y178-248
+  [["L", 0.62, 14], ["R", 0.58, 52]].forEach(([lab, f, bx]) => {
+    prect(c, bx + 3, 178, 11, 70, "#151515", "#666");
+    prect(c, bx + 3, 178 + 70 * (1 - f), 11, 70 * f, "#00ff00");
+    mtxt(c, lab, bx + 8, 262, 16, "#fff", "center");
+  });
+  [25, 20, 15, 10, 5, 0].forEach(v => mtxt(c, String(v), 41, 178 + 70 * (1 - v / 28), 11, "#bbb", "center"));
+  mtxt(c, "F", 41, 168, 12, "#bbb", "center");
+  prect(c, 96, 178, 12, 70, "#151515", "#666");
+  c.fillStyle = "#fff"; c.beginPath();
+  c.moveTo(88, 213); c.lineTo(100, 205); c.lineTo(100, 221); c.closePath(); c.fill();
+  pline(c, [[102, 213], [118, 213]], CYAN, 3);
+  mtxt(c, q(e.ff), 86, 262, 19, "#fff", "right");
+  mtxt(c, "GAL", 32, 282, 13, "#bbb", "center");
+  mtxt(c, "FFlow GPH", 117, 282, 13, "#bbb", "right");
+  pline(c, [[3, 294], [119, 294]], "#555", 1);
+  row("GAL Used", e.used === null ? "—" : e.used.toFixed(1), 308, 19);
+  const oilBar = (lab, val, frac, y) => {
+    row(lab, q(val), y, 19);
+    prect(c, 5, y + 14, 112, 8, "#151515", "#555");
+    prect(c, 5, y + 14, 112 * 0.72, 8, "#00ff00");
+    prect(c, 5 + 112 * 0.72, y + 14, 112 * 0.28, 8, "#c00");
+    c.fillStyle = "#fff"; c.beginPath(); const tx = 5 + 112 * frac;
+    c.moveTo(tx, y + 25); c.lineTo(tx - 6, y + 13); c.lineTo(tx + 6, y + 13);
+    c.closePath(); c.fill();
+  };
+  oilBar("Oil °F", e.oilF, 0.55, 336);
+  oilBar("Oil PSI", e.oilPsi, 0.5, 378);
+  let y = 420;
+  if (e.titLR) { row("TIT L/R", q(e.egt), y, 17); y += 26;
+    row("TKS gal", e.tks, y, 17); y += 26; row("O2 psi", e.o2, y, 17); y += 20; }
+  else { row("Batt1 A", q(e.batt), y, 19); y += 28;
+    row("Ess Bus V", q(e.ess), y, 19); y += 24; }
+  const barPanel = (lab, val, top) => {
+    const bw = 104 / af.cyl;
+    for (let i = 0; i < af.cyl; i++) { const bx = 8 + i * bw;
+      prect(c, bx + 4, top, bw - 14, 34, "#101010");
+      prect(c, bx + 4, top + 10, bw - 14, 24, "#00ff00");
+      mtxt(c, String(i + 1), bx + (bw - 6) / 2, top + 44, 13, i === 0 ? CYAN : "#ddd", "center");
+      if (S.assist && lab === "EGT") { c.fillStyle = CYAN; c.fillRect(bx, top + 6, bw - 6, 3); } }
+    mtxt(c, lab + " °F", 5, top + 62, 15, "#ddd");
+    mtxt(c, String(q(val)), 117, top + 62, 19, "#fff", "right");
+    return top + 72;
+  };
+  y = barPanel("CHT", e.cht, y + 2);
+  barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, y);
+}
+function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
+  c.fillStyle = "#000"; c.strokeStyle = "#555"; c.lineWidth = 2;
   c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.stroke();
   const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
-  c.strokeStyle = GRN; c.lineWidth = 7;
-  c.beginPath(); c.arc(cx, cy, r - 12, a0, a0 + sweep * 0.92); c.stroke();
-  c.strokeStyle = "#c00"; c.beginPath(); c.arc(cx, cy, r - 12, a0 + sweep * 0.92, a0 + sweep); c.stroke();
-  ticks.forEach(v => {
-    const a = a0 + sweep * (v - min) / (max - min);
-    pline(c, [[cx + (r - 24) * Math.cos(a), cy + (r - 24) * Math.sin(a)],
-              [cx + (r - 6) * Math.cos(a), cy + (r - 6) * Math.sin(a)]], "#fff", 2.5);
-    ptxt(c, String(v), cx + (r - 44) * Math.cos(a), cy + (r - 44) * Math.sin(a), 21, "#fff", "center");
-  });
+  c.strokeStyle = GRN; c.lineWidth = 3;
+  c.beginPath(); c.arc(cx, cy, r - 8, a0, a0 + sweep * 0.92); c.stroke();
+  c.strokeStyle = "#c00"; c.beginPath(); c.arc(cx, cy, r - 8, a0 + sweep * 0.92, a0 + sweep); c.stroke();
+  for (let i = 0; i <= 30; i++) { const a = a0 + sweep * i / 30;
+    pline(c, [[cx + (r - 13) * Math.cos(a), cy + (r - 13) * Math.sin(a)],
+              [cx + (r - 5) * Math.cos(a), cy + (r - 5) * Math.sin(a)]],
+          i > 27 ? "#c00" : GRN, 2); }
+  ticks.forEach(v => { const a = a0 + sweep * (v - min) / (max - min);
+    pline(c, [[cx + (r - 16) * Math.cos(a), cy + (r - 16) * Math.sin(a)],
+              [cx + (r - 4) * Math.cos(a), cy + (r - 4) * Math.sin(a)]], "#fff", 2);
+    mtxt(c, String(v), cx + (r - 30) * Math.cos(a), cy + (r - 30) * Math.sin(a), 15, "#fff", "center"); });
   if (value !== null && value !== undefined) {
     const a = a0 + sweep * Math.min(1, Math.max(0, (value - min) / (max - min)));
-    pline(c, [[cx, cy], [cx + (r - 30) * Math.cos(a), cy + (r - 30) * Math.sin(a)]], "#fff", 5);
-  }
-  c.fillStyle = "#222"; c.beginPath(); c.arc(cx, cy, 12, 0, 7); c.fill();
-  ptxt(c, label, cx, cy + r * 0.34, 21, "#ddd", "center");
+    pline(c, [[cx, cy], [cx + (r - 20) * Math.cos(a), cy + (r - 20) * Math.sin(a)]], "#fff", 4); }
+  c.fillStyle = "#222"; c.beginPath(); c.arc(cx, cy, 8, 0, 7); c.fill();
+  mtxt(c, label, cx, cy + r * 0.36, 15, "#ddd", "center");
   const vs = value === null || value === undefined ? "—" : fmt(value);
-  if (vs !== "") ptxt(c, vs, cx, cy + r * 0.72, 38, "#fff", "center");
+  if (vs !== "") mtxt(c, vs, cx, cy + r * 0.74, 27, "#fff", "center");
 }
 function drawEnginePage(c) {
-  const g = PERSP.geom, af = PERSP.airframes[perspAirframe], e = af.eis;
-  prect(c, 0, Y(g.topBarH), X(1), Y(g.softY - g.topBarH), "#000");
-  if (!e) {
-    ptxt(c, "ENGINE — SR22 EIS not captured (placeholder)", X(0.5), Y(0.4), 30, "#fa8", "center");
-    return;
-  }
+  const af = PERSP.airframes[perspAirframe], e = af.eis;
+  prect(c, 0, 43, 840, 526, "#000");
+  if (!e) { mtxt(c, "ENGINE — SR22 EIS not captured (placeholder)", 420, 280, 20, "#fa8", "center"); return; }
   const q = v => v === null || v === undefined ? "—" : v;
-  const cy = Y(0.205), r = X(0.088);
-  roundGauge(c, X(0.105), cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
-  roundGauge(c, X(0.305), cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
-  roundGauge(c, X(0.505), cy, r, 'Man "Hg', e.man, 0, 35, [10, 15, 20, 25, 30, 35], v => v);
-  roundGauge(c, X(0.705), cy, r, "FFlow GPH", e.ff, 0, 25, [0, 5, 10, 15, 20, 25], v => Number(v).toFixed(1));
-  // Oil dual gauge: temp left scale, pressure right scale
-  const ox = X(0.905);
-  roundGauge(c, ox, cy, r, "Oil  °F   PSI", 0, 0, 1, [], () => "");
-  ptxt(c, "250", ox - r * 0.55, cy - r * 0.45, 22, "#fff", "center");
-  ptxt(c, "200", ox - r * 0.72, cy, 22, "#fff", "center");
-  ptxt(c, "150", ox - r * 0.62, cy + r * 0.42, 22, "#fff", "center");
-  ptxt(c, "115", ox + r * 0.42, cy - r * 0.62, 22, "#fff", "center");
-  ptxt(c, "90", ox + r * 0.68, cy - r * 0.3, 22, "#fff", "center");
-  ptxt(c, "60", ox + r * 0.74, cy + r * 0.05, 22, "#fff", "center");
-  ptxt(c, "30", ox + r * 0.66, cy + r * 0.42, 22, "#fff", "center");
-  if (e.oilF !== null) pline(c, [[ox, cy], [ox - r * 0.62, cy - r * 0.05]], "#fff", 5);
-  if (e.oilPsi !== null) pline(c, [[ox, cy], [ox + r * 0.66, cy + r * 0.02]], "#fff", 5);
-  ptxt(c, q(e.oilF) + "  " + q(e.oilPsi), ox, cy + r * 0.78, 38, "#fff", "center");
-  // CHT / EGT bar panels
-  const panel = (x0, x1, y0, y1, title) => {
-    prect(c, X(x0), Y(y0), X(x1 - x0), Y(y1 - y0), "#000", "#666");
-    ptxt(c, title, X(x0) + 14, Y(y0) - 2, 24, "#ddd");
-  };
-  panel(0.02, 0.60, 0.395, 0.685, "Engine Temperatures");
+  const cy = 128, r = 72;
+  nGauge(c, 84, cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
+  nGauge(c, 252, cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
+  nGauge(c, 420, cy, r, 'Man "Hg', e.man, 0, 35, [10, 15, 20, 25, 30, 35], v => v);
+  nGauge(c, 588, cy, r, "FFlow GPH", e.ff, 0, 25, [0, 5, 10, 15, 20, 25], v => Number(v).toFixed(1));
+  const ox = 756;
+  nGauge(c, ox, cy, r, "Oil  °F   PSI", 0, 0, 1, [], () => "");
+  [["250",-40,-32],["200",-52,0],["150",-45,30],["115",30,-45],["90",49,-22],["60",53,4],["30",48,30]]
+    .forEach(([t,dx,dy]) => mtxt(c, t, ox + dx, cy + dy, 15, "#fff", "center"));
+  if (e.oilF !== null) pline(c, [[ox, cy], [ox - 45, cy - 4]], "#fff", 4);
+  if (e.oilPsi !== null) pline(c, [[ox, cy], [ox + 48, cy + 2]], "#fff", 4);
+  mtxt(c, q(e.oilF) + "  " + q(e.oilPsi), ox, cy + 56, 27, "#fff", "center");
+  // Engine Temperatures panel x14-566 y217-385
+  nPanel(c, 14, 217, 566, 385, "Engine Temperatures");
   const tempBars = (x0, lab, val, lo, hi, axis) => {
-    ptxt(c, lab + " °F", X(x0), Y(0.425), 24, "#ddd");
-    axis.forEach(v => ptxt(c, String(v), X(x0) + 8, Y(0.665) - (v - lo) / (hi - lo) * Y(0.20), 21, "#bbb", "right"));
+    mtxt(c, lab + " °F", x0, 238, 16, "#ddd");
+    axis.forEach(v => mtxt(c, String(v), x0 + 6, 368 - (v - lo) / (hi - lo) * 112, 14, "#bbb", "right"));
     for (let i = 0; i < af.cyl; i++) {
-      const bx = X(x0) + 44 + i * 58, frac = val === null ? 0 : (val - lo) / (hi - lo);
-      prect(c, bx, Y(0.665) - Y(0.20) * frac, 34, Y(0.20) * frac, "#2ee62e");
-      ptxt(c, String(q(val)), bx + 17, Y(0.665) - Y(0.20) * frac - 44 - (i % 2) * 26, 22, "#fff", "center");
-      pline(c, [[bx + 17, Y(0.665) - Y(0.20) * frac - 26 - (i % 2) * 26],
-                [bx + 17, Y(0.665) - Y(0.20) * frac]], "#888", 1.5, [4, 4]);
-      ptxt(c, String(i + 1), bx + 17, Y(0.678), 20, "#ddd", "center");
-      if (S.assist && lab !== "CHT") { c.fillStyle = CYAN; c.fillRect(bx, Y(0.665) - Y(0.20) * frac - 6, 34, 4); }
-    }
+      const bx = x0 + 34 + i * 40, frac = val === null ? 0 : (val - lo) / (hi - lo);
+      prect(c, bx + 3, 368 - 112 * frac, 18, 112 * frac, "#00ff00");
+      mtxt(c, String(q(val)), bx + 12, 368 - 112 * frac - 30 - (i % 2) * 18, 15, "#fff", "center");
+      pline(c, [[bx + 12, 368 - 112 * frac - 18 - (i % 2) * 18], [bx + 12, 368 - 112 * frac]], "#888", 1, [3, 3]);
+      mtxt(c, String(i + 1), bx + 12, 378, 14, "#ddd", "center");
+      if (S.assist && lab !== "CHT") { c.fillStyle = CYAN; c.fillRect(bx, 368 - 112 * frac - 4, 24, 3); } }
   };
-  tempBars(0.035, "CHT", e.cht, 100, 500, [100, 200, 300, 400, 500]);
-  tempBars(0.335, af.tit ? "EGT/TIT" : "EGT", e.egt, 1000, 1600, [1000, 1100, 1200, 1300, 1400, 1500, 1600]);
-  // Electrical + fuel boxes (values from Engine-page capture)
-  panel(0.615, 0.985, 0.395, 0.575, "Electrical");
-  ptxt(c, "Current (A)", X(0.70), Y(0.425), 24, "#fff", "center");
-  ptxt(c, "Bus Volts (V)", X(0.885), Y(0.425), 24, "#fff", "center");
-  const elec = [["Alt1", "+110"], ["Alt2", "+110"], ["Batt1", q(e.batt)],
-                ["Ess", q(e.ess)], ["M1", "32.0"], ["M2", "32.0"]];
-  elec.forEach(([lab, val], i) => {
-    const bx = X(0.635 + i * 0.058);
-    ptxt(c, lab, bx + 16, Y(0.452), 21, "#ddd", "center");
-    prect(c, bx + 7, Y(0.47), 18, Y(0.075), "#101010", "#555");
-    prect(c, bx + 7, Y(0.47) + Y(0.075) * 0.18, 18, Y(0.075) * 0.82, i < 3 ? "#2ee62e" : "#d8d832");
-    ptxt(c, String(val), bx + 16, Y(0.562), 22, "#fff", "center");
-  });
-  panel(0.615, 0.985, 0.595, 0.775, "Fuel Qty        Fuel Calculation");
-  [["L", 0.62], ["R", 0.58]].forEach(([lab, f], i) => {
-    const bx = X(0.635 + i * 0.045);
-    prect(c, bx, Y(0.625), 26, Y(0.105), "#101010", "#555");
-    prect(c, bx, Y(0.625) + Y(0.105) * (1 - f), 26, Y(0.105) * f, "#2ee62e");
-    ptxt(c, lab, bx + 13, Y(0.748), 22, "#fff", "center");
-  });
-  ptxt(c, "GAL", X(0.662), Y(0.768), 20, "#bbb", "center");
+  tempBars(24, "CHT", e.cht, 100, 500, [100, 200, 300, 400, 500]);
+  tempBars(300, af.tit ? "EGT/TIT" : "EGT", e.egt, 1000, 1600, [1000, 1100, 1200, 1300, 1400, 1500, 1600]);
+  // Electrical x578-828 y217-332
+  nPanel(c, 578, 217, 828, 332, "Electrical");
+  mtxt(c, "Current (A)", 648, 238, 16, "#fff", "center");
+  mtxt(c, "Bus Volts (V)", 762, 238, 16, "#fff", "center");
+  [["Alt1","+110"],["Alt2","+110"],["Batt1",q(e.batt)],["Ess",q(e.ess)],["M1","32.0"],["M2","32.0"]]
+    .forEach(([lab, val], i) => { const bx = 592 + i * 40;
+      mtxt(c, lab, bx + 11, 256, 14, "#ddd", "center");
+      prect(c, bx + 3, 266, 16, 42, "#101010", "#555");
+      prect(c, bx + 3, 266 + 42 * 0.18, 16, 42 * 0.82, i < 3 ? "#00ff00" : "#d8d832");
+      c.fillStyle = "#fff"; c.beginPath();
+      c.moveTo(bx + 19, 274); c.lineTo(bx + 27, 269); c.lineTo(bx + 27, 279); c.closePath(); c.fill();
+      mtxt(c, String(val), bx + 11, 320, 15, "#fff", "center"); });
+  // Fuel x578-828 y342-462
+  nPanel(c, 578, 342, 828, 462, "Fuel Qty        Fuel Calculation");
+  [["L", 0.62], ["R", 0.58]].forEach(([lab, f], i) => { const bx = 592 + i * 38;
+    prect(c, bx, 362, 18, 62, "#101010", "#555");
+    prect(c, bx, 362 + 62 * (1 - f), 18, 62 * f, "#00ff00");
+    mtxt(c, lab, bx + 9, 436, 15, "#fff", "center"); });
+  [25, 20, 15, 10, 5, 0].forEach(v => mtxt(c, String(v), 621, 362 + 62 * (1 - v / 28), 10, "#bbb", "center"));
+  mtxt(c, "GAL", 612, 454, 13, "#bbb", "center");
   const used = e.used;
-  [["Used", used === null ? "—" : used.toFixed(1) + " GAL"], ["Rem", af.fuelGal === null || used === null ? "—" : (af.fuelGal - used).toFixed(1) + " GAL"],
-   ["Time Rem", "5+15 (H+MM)"], ["Range", "0 NM"], ["Econ", "0.0 NMPG"]]
-    .forEach(([lab, val], i) => {
-      ptxt(c, lab, X(0.74), Y(0.632 + i * 0.033), 23, "#ddd");
-      ptxt(c, val, X(0.975), Y(0.632 + i * 0.033), 23, "#fff", "right");
-    });
-  // Anti-Ice TKS + Oxygen + Air Data (captured Engine-page boxes)
-  panel(0.02, 0.295, 0.715, 0.925, "Anti Ice – TKS");
-  ptxt(c, "Anti-Ice: " + S.antiIce, X(0.035), Y(0.745), 22, "#ddd");
-  [["L", e.tks !== undefined && e.tks !== null ? e.tks : 2.6],
-   ["R", e.tks !== undefined && e.tks !== null ? e.tks : 2.6]].forEach(([lab, v], i) => {
-    const bx = X(0.045 + i * 0.07);
-    ptxt(c, lab, bx + 14, Y(0.772), 22, "#fff", "center");
-    prect(c, bx, Y(0.79), 28, Y(0.09), "#101010", "#555");
-    prect(c, bx, Y(0.79) + Y(0.09) * 0.35, 28, Y(0.09) * 0.65, "#2ee62e");
-    ptxt(c, v + " GAL", bx + 14, Y(0.905), 21, "#fff", "center");
-  });
-  [["Max", "0+25"], ["High", "0+51"], ["Norm", "1+43"], ["Range", "0 NM"]]
-    .forEach(([lab, val], i) => {
-      if (lab === "Norm") prect(c, X(0.185), Y(0.83 + i * 0.026) - 15, X(0.10), 30, "#000", CYAN);
-      ptxt(c, lab, X(0.19), Y(0.83 + i * 0.026), 21, "#ddd");
-      ptxt(c, val, X(0.282), Y(0.83 + i * 0.026), 21, "#fff", "right");
-    });
-  ptxt(c, "Time Rem (H+MM)", X(0.185), Y(0.772), 17, "#bbb");
-  panel(0.31, 0.50, 0.715, 0.925, "Oxygen");
-  roundGauge(c, X(0.405), Y(0.825), X(0.062), "Oxy PSI x100",
-             (e.o2 !== undefined && e.o2 !== null ? e.o2 : 1750) / 100, 0, 20,
-             [0, 4, 8, 12, 16, 20], v => Math.round(v * 100));
-  panel(0.615, 0.985, 0.795, 0.925, "Air Data");
-  ptxt(c, "Density Alt  _____ FT", X(0.80), Y(0.845), 24, "#ddd", "center");
-  ptxt(c, "OAT  55°F  13°C  (ISA +0°C)", X(0.80), Y(0.895), 24, "#fff", "center");
-}
-function mfdPanel(c, x0, y0, x1, y1, title) {
-  prect(c, X(x0), Y(y0), X(x1 - x0), Y(y1 - y0), "#000", "#555");
-  if (title) { const w = c.measureText(title).width;
-    prect(c, X(x0) + 10, Y(y0) - 13, w + 30, 26, "#000");
-    ptxt(c, title, X(x0) + 16, Y(y0), 23, "#ddd"); }
+  [["Used", used === null ? "—" : used.toFixed(1) + " GAL"],
+   ["Rem", af.fuelGal === null || used === null ? "—" : (af.fuelGal - used).toFixed(1) + " GAL"],
+   ["Time Rem", "4+50 (H+MM)"], ["Range", "0 NM"], ["Econ", "0.0 NMPG"]]
+    .forEach(([lab, val], i) => { const y = 362 + i * 22;
+      mtxt(c, lab, 664, y, 16, "#ddd"); mtxt(c, val, 820, y, 16, "#fff", "right"); });
+  // Anti-Ice x14-262 y398-545, Oxygen x274-430, Air Data x578-828 y472-545
+  nPanel(c, 14, 398, 262, 545, "Anti Ice – TKS");
+  [["L", 34], ["R", 92]].forEach(([lab, bx]) => {
+    prect(c, bx, 418, 20, 20, "#000", "#aaa");
+    mtxt(c, lab, bx + 10, 428, 15, "#fff", "center");
+    prect(c, bx + 2, 448, 16, 54, "#101010", "#555");
+    prect(c, bx + 2, 448 + 54 * 0.35, 16, 54 * 0.65, "#00ff00");
+    mtxt(c, "2.6", bx + 10, 528, 17, "#fff", "center"); });
+  mtxt(c, "GAL", 70, 528, 12, "#bbb", "center");
+  [4, 3, 2, 1, 0].forEach(v => mtxt(c, String(v), 72, 448 + 54 * (1 - v / 4.5), 11, "#bbb", "center"));
+  mtxt(c, "Time Rem (H+MM)", 140, 428, 13, "#bbb");
+  [["Max","0+25"],["High","0+51"],["Norm","1+43"],["Range","0 NM"]]
+    .forEach(([lab, val], i) => { const y = 452 + i * 22;
+      if (lab === "Norm") prect(c, 138, y - 11, 116, 22, "#000", CYAN);
+      mtxt(c, lab, 142, y, 15, "#ddd"); mtxt(c, val, 250, y, 15, "#fff", "right"); });
+  nPanel(c, 274, 398, 430, 545, "Oxygen");
+  nGauge(c, 352, 472, 52, "Oxy PSI x100",
+         (e.o2 !== undefined && e.o2 !== null ? e.o2 : 1750) / 100, 0, 20,
+         [0, 4, 8, 12, 16, 20], v => Math.round(v * 100));
+  nPanel(c, 578, 472, 828, 545, "Air Data");
+  mtxt(c, "Density Alt  _____ FT", 703, 500, 16, "#ddd", "center");
+  mtxt(c, "OAT  55°F  13°C  (ISA +0°C)", 703, 530, 16, "#fff", "center");
 }
 function mapBase(c, x0, x1, labels) {
-  const g = PERSP.geom;
-  prect(c, X(x0), Y(g.topBarH), X(x1 - x0), Y(g.softY - g.topBarH), g.land);
-  c.strokeStyle = "#2470d8"; c.lineWidth = 3;
-  c.beginPath(); c.moveTo(X(x0), Y(0.30)); c.quadraticCurveTo(X((x0 + x1) / 2), Y(0.16), X(x1), Y(0.34)); c.stroke();
-  c.setLineDash([7, 7]); c.lineWidth = 3.5;
-  c.beginPath(); c.arc(X(x0 + (x1 - x0) * 0.42), Y(0.66), X((x1 - x0) * 0.30), 0, 7); c.stroke();
-  c.beginPath(); c.arc(X(x0 + (x1 - x0) * 0.74), Y(0.62), X((x1 - x0) * 0.27), 0, 7); c.stroke();
+  prect(c, x0, 43, x1 - x0, 526, "#677d20");
+  // subtle land variation patches (original)
+  c.fillStyle = "rgba(85,105,35,.25)";
+  [[0.1,90,0.35,180],[0.55,60,0.3,150],[0.2,380,0.4,160],[0.65,400,0.3,140]].forEach(([fx,y,fw,h]) =>
+    c.fillRect(x0 + (x1 - x0) * fx, y, (x1 - x0) * fw, h));
+  c.strokeStyle = "#2470d8"; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(x0, 190); c.quadraticCurveTo((x0 + x1) / 2, 90, x1, 210); c.stroke();
+  c.setLineDash([5, 5]); c.lineWidth = 2.5;
+  c.beginPath(); c.arc(x0 + (x1 - x0) * 0.42, 390, (x1 - x0) * 0.30, 0, 7); c.stroke();
+  c.beginPath(); c.arc(x0 + (x1 - x0) * 0.74, 370, (x1 - x0) * 0.27, 0, 7); c.stroke();
   c.setLineDash([]);
-  c.strokeStyle = "rgba(60,60,40,.55)"; c.lineWidth = 1.5;
-  [[0.15,0.85,0.5,0.45],[0.3,0.95,0.72,0.5],[0.05,0.55,0.45,0.30]].forEach(([a,b,cc,d]) =>
-    pline(c, [[X(x0+(x1-x0)*a),Y(b)],[X(x0+(x1-x0)*cc),Y(d)]], "rgba(60,60,40,.55)", 1.5));
-  // obstacle stars + fix triangles (original symbology, capture density)
-  c.fillStyle = "#8b1a1a";
-  [[0.22,0.30],[0.38,0.42],[0.58,0.28],[0.70,0.48],[0.30,0.72],[0.82,0.70],[0.48,0.84]].forEach(([fx,fy]) => {
-    const x = X(x0+(x1-x0)*fx), y = Y(fy);
-    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4;
-      pline(c, [[x-13*Math.cos(a),y-13*Math.sin(a)],[x+13*Math.cos(a),y+13*Math.sin(a)]], "#8b1a1a", 4); }
-  });
+  [[0.15,500,0.5,270],[0.3,560,0.72,300],[0.05,330,0.45,180],[0.6,560,0.85,320]].forEach(([a,b,cc,d]) =>
+    pline(c, [[x0 + (x1 - x0) * a, b], [x0 + (x1 - x0) * cc, d]], "rgba(60,60,40,.55)", 1.2));
+  // obstacle stars + fix triangles at capture density (original symbology)
+  const obst = (x, y, s) => { for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
+    pline(c, [[x - s * Math.cos(a), y - s * Math.sin(a)], [x + s * Math.cos(a), y + s * Math.sin(a)]], "#8b1a1a", 3); } };
+  [[0.16,110],[0.30,150],[0.44,105],[0.58,140],[0.70,115],[0.84,160],[0.24,230],[0.40,260],
+   [0.56,220],[0.68,280],[0.80,240],[0.92,300],[0.18,360],[0.34,420],[0.52,350],[0.64,430],
+   [0.78,380],[0.90,450],[0.28,500],[0.46,520],[0.72,510],[0.12,450]].forEach(([fx, y]) =>
+    obst(x0 + (x1 - x0) * fx, y, 10));
   c.fillStyle = "#35b6c9";
-  [[0.35,0.36],[0.62,0.40],[0.45,0.58],[0.78,0.82]].forEach(([fx,fy]) => {
-    const x = X(x0+(x1-x0)*fx), y = Y(fy);
-    c.beginPath(); c.moveTo(x,y-11); c.lineTo(x-10,y+9); c.lineTo(x+10,y+9); c.closePath(); c.fill();
-  });
-  if (labels) labels.forEach(([t,fx,fy]) =>
-    ptxt(c, t, X(x0+(x1-x0)*fx), Y(fy), 21, "#222", "center"));
+  [[0.35,210],[0.62,235],[0.45,340],[0.78,480],[0.22,300],[0.88,200]].forEach(([fx, y]) => {
+    const x = x0 + (x1 - x0) * fx;
+    c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x - 8, y + 7); c.lineTo(x + 8, y + 7); c.closePath(); c.fill(); });
+  if (labels) labels.forEach(([t, fx, y]) => mtxt(c, t, x0 + (x1 - x0) * fx, y, 14, "#222", "center"));
 }
-function mapChrome(c, x0) {
-  const g = PERSP.geom;
-  prect(c, X(x0) + 4, Y(g.topBarH) + 4, 92, 28, "#000");
-  ptxt(c, "HDG UP", X(x0) + 50, Y(g.topBarH) + 18, 22, CYAN, "center");
+function mapChrome(c, x0, north) {
+  prect(c, x0 + 3, 46, north ? 76 : 62, 18, "#000");
+  mtxt(c, north ? "NORTH UP" : "HDG UP", x0 + (north ? 41 : 34), 55, 13, CYAN, "center");
   c.fillStyle = "#fff"; c.strokeStyle = "#333"; c.beginPath();
-  const nx = X(x0) + 42, ny = Y(g.topBarH) + 40;
-  c.moveTo(nx, ny); c.lineTo(nx - 20, ny + 58); c.lineTo(nx, ny + 42); c.lineTo(nx + 20, ny + 58);
-  c.closePath(); c.fill(); c.stroke(); ptxt(c, "N", nx, ny + 34, 21, "#000", "center");
+  const nx = x0 + 28, ny = 68;
+  c.moveTo(nx, ny); c.lineTo(nx - 14, ny + 40); c.lineTo(nx, ny + 29); c.lineTo(nx + 14, ny + 40);
+  c.closePath(); c.fill(); c.stroke(); mtxt(c, "N", nx, ny + 24, 14, "#000", "center");
 }
-function cellBox(c, x0, y0, x1, y1) { // CELL/FIS-B/TFR stack, capture top-right of map
-  prect(c, X(x0), Y(y0), X(x1 - x0), Y(y1 - y0), "#000", "#666");
-  ptxt(c, "⚡ CELL", X(x0) + 10, Y(y0) + 18, 21, "#fff");
-  ptxt(c, "Rate 0", X(x1) - 10, Y(y0) + 42, 21, "#fff", "right");
-  pline(c, [[X(x0), Y(y0) + 56], [X(x1), Y(y0) + 56]], "#555", 1.5);
-  ptxt(c, "FIS-B", X(x0) + 10, Y(y0) + 72, 20, "#fff");
-  ptxt(c, "N/A", X(x1) - 10, Y(y0) + 72, 20, "#fff", "right");
-  ptxt(c, "TFR", X(x0) + 10, Y(y0) + 98, 20, "#fff");
-  ptxt(c, "N/A", X(x1) - 10, Y(y0) + 98, 20, "#fff", "right");
+function cellBox(c, x0, y0) {
+  prect(c, x0, y0, 112, 82, "#000", "#666");
+  mtxt(c, "⚡ CELL", x0 + 8, y0 + 13, 14, "#fff");
+  mtxt(c, "Rate 0", x0 + 104, y0 + 30, 14, "#fff", "right");
+  pline(c, [[x0, y0 + 40], [x0 + 112, y0 + 40]], "#555", 1);
+  mtxt(c, "FIS-B", x0 + 8, y0 + 52, 13, "#fff");
+  mtxt(c, "N/A", x0 + 104, y0 + 52, 13, "#fff", "right");
+  mtxt(c, "TFR", x0 + 8, y0 + 72, 13, "#fff");
+  mtxt(c, "N/A", x0 + 104, y0 + 72, 13, "#fff", "right");
+}
+function rangeArc(c, cx, cy, r) {
+  c.strokeStyle = "#fff"; c.lineWidth = 2;
+  c.beginPath(); c.arc(cx, cy, r, Math.PI * 1.14, Math.PI * 1.86); c.stroke();
+  mtxt(c, "330", cx - r * 0.72, cy - r * 0.78, 15, "#000", "center");
+  mtxt(c, "360", cx, cy - r - 8, 15, "#000", "center");
+  mtxt(c, "030", cx + r * 0.72, cy - r * 0.78, 15, "#000", "center");
+  mtxt(c, "300", cx - r * 0.98, cy - r * 0.42, 14, "#000", "center");
 }
 function drawNavMap(c) {
-  const g = PERSP.geom;
-  mapBase(c, g.eisW, 1, [["DESOT",0.36,0.14],["VPBSP",0.48,0.14],["AYOBU",0.66,0.15],
-    ["OGUCO",0.30,0.26],["ZODPU",0.52,0.28],["MIFEV",0.70,0.27],["EUDORA",0.24,0.42],
-    ["YETUK",0.42,0.44],["LENEXA",0.74,0.40],["CBLUM",0.68,0.48],["DIBDE",0.34,0.58],
-    ["OLATH",0.60,0.55],["KOJC",0.72,0.60],["ORAVE",0.38,0.76],["ZIXAT",0.50,0.74],
-    ["SPRN T",0.44,0.86],["SKINI",0.56,0.86],["RUGBB",0.18,0.24],["UTUS",0.08,0.34],["VPDSO",0.38,0.34],["EXIBY",0.60,0.22],["CYPRE",0.72,0.24],["FALOV",0.84,0.32],["ZADGU",0.86,0.50],["WETZL",0.80,0.62],["K34",0.44,0.68],["435",0.92,0.50],["35",0.52,0.72],["169",0.58,0.70]]);
-  mapChrome(c, g.eisW); cellBox(c, 0.845, 0.085, 0.992, 0.235);
-  c.strokeStyle = "#fff"; c.lineWidth = 2.5;
-  c.beginPath(); c.arc(X(0.60), Y(0.68), X(0.205), Math.PI * 1.14, Math.PI * 1.86); c.stroke();
-  ptxt(c, "330", X(0.465), Y(0.505), 22, "#000", "center");
-  ptxt(c, "360", X(0.60), Y(0.465), 22, "#000", "center");
-  ptxt(c, "030", X(0.735), Y(0.505), 22, "#000", "center");
-  prect(c, X(0.415), Y(0.475), 76, 52, "#000", CYAN);
-  ptxt(c, "AUTO", X(0.415) + 38, Y(0.475) + 16, 20, CYAN, "center");
-  ptxt(c, "7.5NM", X(0.415) + 38, Y(0.475) + 40, 22, "#fff", "center");
-  ownship(c, X(0.60), Y(0.68), 28);
-  prect(c, X(0.615), Y(0.625), 80, 32, "#fff", "#333");
-  ptxt(c, "KIXD", X(0.615) + 40, Y(0.625) + 16, 25, "#000", "center");
-  ptxt(c, "⚡", X(0.978), Y(0.94), 26, "#fff", "center");
+  mapBase(c, 122, 840, [["DESOT",0.36,62],["VPBSP",0.48,62],["AYOBU",0.66,66],
+    ["OGUCO",0.30,118],["ZODPU",0.52,128],["MIFEV",0.70,122],["EUDORA",0.24,215],
+    ["YETUK",0.42,228],["LENEXA",0.74,205],["CBLUM",0.68,252],["DIBDE",0.34,312],
+    ["OLATH",0.60,292],["KOJC",0.72,322],["ORAVE",0.38,428],["ZIXAT",0.50,415],
+    ["SPRNT",0.44,492],["SKINI",0.56,492],["RUGBB",0.18,108],["UTUS",0.08,165],
+    ["VPDSO",0.38,175],["EXIBY",0.60,100],["CYPRE",0.72,108],["FALOV",0.84,150],
+    ["ZADGU",0.86,268],["WETZL",0.80,340],["K34",0.44,378],["435",0.92,268],
+    ["35",0.52,398],["169",0.58,388],["10",0.28,222],["7",0.56,300]]);
+  mapChrome(c, 122); cellBox(c, 720, 50);
+  rangeArc(c, 470, 400, 150);
+  prect(c, 330, 262, 52, 36, "#000", CYAN);
+  mtxt(c, "AUTO", 356, 273, 13, CYAN, "center");
+  mtxt(c, "7.5NM", 356, 289, 15, "#fff", "center");
+  ownship(c, 470, 400, 19);
+  prect(c, 482, 368, 56, 22, "#fff", "#333");
+  mtxt(c, "KIXD", 510, 379, 17, "#000", "center");
+  mtxt(c, "⚡", 822, 552, 18, "#fff", "center");
 }
 function drawWPT(c) {
-  const g = PERSP.geom;
-  mapBase(c, g.eisW, 0.705, [["FIRE STATION",0.18,0.70]]);
-  prect(c, X(g.eisW) + 4, Y(g.topBarH) + 4, 108, 28, "#000");
-  ptxt(c, "NORTH UP", X(g.eisW) + 58, Y(g.topBarH) + 18, 21, CYAN, "center");
-  // Airport diagram: runways 18-36 vertical, 04-22 diagonal (original)
-  const cx = X(0.435), cy = Y(0.52);
-  c.strokeStyle = "#fff"; c.lineWidth = 2.5;
-  c.beginPath(); c.arc(cx, cy, X(0.145), 0, 7); c.stroke();
-  const rwy = (x0,y0,x1,y1,w) => { c.strokeStyle = "#ddd"; c.lineWidth = w;
-    pline(c, [[X(x0),Y(y0)],[X(x1),Y(y1)]], "#ddd", w);
-    c.setLineDash([16,14]); pline(c, [[X(x0),Y(y0)],[X(x1),Y(y1)]], "#888", 3); c.setLineDash([]); };
-  rwy(0.435,0.20,0.435,0.88,26); rwy(0.345,0.62,0.545,0.32,22);
-  [["18",0.435,0.225],["36",0.435,0.855],["04",0.355,0.60],["22",0.535,0.335]].forEach(([t,fx,fy]) => {
-    prect(c, X(fx)-24, Y(fy)-16, 48, 32, "#fff", "#36c");
-    ptxt(c, t, X(fx), Y(fy), 24, "#124", "center"); });
-  prect(c, X(0.345), Y(0.40), 84, 30, "#000", CYAN);
-  ptxt(c, "2500FT", X(0.345)+42, Y(0.40)+15, 22, CYAN, "center");
-  prect(c, cx-38, cy-46, 76, 30, "#fff", "#333");
-  ptxt(c, "KIXD", cx, cy-31, 24, "#000", "center");
-  ownship(c, cx+16, cy-2, 20);
-  cellBox(c, 0.60, 0.085, 0.70, 0.20);
-  mfdPanel(c, 0.715, 0.105, 0.992, 0.405, "Airport");
-  ptxt(c, "KIXD", X(0.728), Y(0.145), 30, CYAN);
-  ptxt(c, "◆  Public", X(0.85), Y(0.145), 26, "#fff");
-  ptxt(c, "New Century Aircenter", X(0.728), Y(0.190), 27, CYAN);
-  ptxt(c, "Olathe KS", X(0.728), Y(0.232), 27, CYAN);
-  ptxt(c, "N CEN USA", X(0.728), Y(0.282), 25, "#fff");
-  ptxt(c, "1087FT", X(0.978), Y(0.282), 25, "#fff", "right");
-  ptxt(c, "N  38°49.85'", X(0.728), Y(0.325), 25, "#fff");
-  ptxt(c, "AVGAS", X(0.978), Y(0.325), 23, "#fff", "right");
-  ptxt(c, "W094°53.42'", X(0.728), Y(0.365), 25, "#fff");
-  ptxt(c, "JET", X(0.978), Y(0.365), 23, "#fff", "right");
-  ptxt(c, "UTC-6", X(0.728), Y(0.395) - 6, 24, "#fff");
-  mfdPanel(c, 0.715, 0.425, 0.992, 0.575, "Runways");
-  ptxt(c, "◀ 04–22 ▶", X(0.728), Y(0.462), 28, CYAN);
-  ptxt(c, "5132FT  x  100FT", X(0.745), Y(0.502), 26, "#fff");
-  ptxt(c, "Hard Surface", X(0.745), Y(0.538), 26, "#fff");
-  ptxt(c, "Lights", X(0.745), Y(0.568) - 4, 24, "#fff");
-  prect(c, X(0.885), Y(0.545), 96, 30, "#111", "#666");
-  ptxt(c, "133.000", X(0.933), Y(0.545)+15, 23, "#fff", "center");
-  mfdPanel(c, 0.715, 0.595, 0.992, 0.945, "Frequencies");
+  prect(c, 122, 43, 490, 526, "#738421");
+  mapChrome(c, 122, true);
+  // Airport diagram simplified original: 18-36 vertical, 04-22 diagonal
+  const cx = 365, cy = 310;
+  c.strokeStyle = "#fff"; c.lineWidth = 2;
+  c.beginPath(); c.arc(cx, cy, 122, 0, 7); c.stroke();
+  const rwy = (x0, y0, x1, y1, w) => { pline(c, [[x0, y0], [x1, y1]], "#c8c8c8", w);
+    c.setLineDash([12, 10]); pline(c, [[x0, y0], [x1, y1]], "#888", 2.5); c.setLineDash([]); };
+  // taxiway/building blocks (original)
+  c.fillStyle = "#555";
+  [[300,120,60,26],[395,120,70,30],[300,190,34,44],[420,200,40,24],[310,420,36,30]].forEach(([x,y,w,h]) => c.fillRect(x,y,w,h));
+  rwy(365, 105, 365, 515, 20); rwy(285, 375, 470, 195, 17);
+  [["18",365,118],["36",365,502],["04",292,368],["22",462,202]].forEach(([t,x,y]) => {
+    prect(c, x - 17, y - 11, 34, 22, "#fff", "#36c");
+    mtxt(c, t, x, y, 16, "#124", "center"); });
+  [["A",330,150],["B",395,160],["L",390,118],["H",345,240],["A",345,300],["F",320,340],["AA",330,445]]
+    .forEach(([t,x,y]) => { prect(c, x - 11, y - 10, 22, 20, "#345", "#fff");
+      mtxt(c, t, x, y, 13, "#fff", "center"); });
+  prect(c, 268, 232, 58, 21, "#000", CYAN);
+  mtxt(c, "2500FT", 297, 243, 15, CYAN, "center");
+  mtxt(c, "FIRE STATION", 262, 410, 12, "#fff", "center");
+  prect(c, cx - 27, cy - 34, 54, 21, "#fff", "#333");
+  mtxt(c, "KIXD", cx, cy - 23, 16, "#000", "center");
+  ownship(c, cx + 12, cy - 2, 15);
+  cellBox(c, 496, 50);
+  nPanel(c, 613, 62, 833, 243, "Airport");
+  mtxt(c, "KIXD", 624, 86, 20, CYAN);
+  mtxt(c, "◆  Public", 740, 86, 18, "#fff");
+  mtxt(c, "New Century Aircenter", 624, 112, 18, CYAN);
+  mtxt(c, "Olathe KS", 624, 138, 18, CYAN);
+  mtxt(c, "N CEN USA", 624, 168, 17, "#fff");
+  mtxt(c, "1087FT", 822, 168, 17, "#fff", "right");
+  mtxt(c, "N  38°49.85'", 624, 194, 17, "#fff");
+  mtxt(c, "AVGAS", 822, 194, 15, "#fff", "right");
+  mtxt(c, "W094°53.42'", 624, 218, 17, "#fff");
+  mtxt(c, "JET", 822, 218, 15, "#fff", "right");
+  mtxt(c, "UTC-6", 624, 238, 16, "#fff");
+  nPanel(c, 613, 252, 833, 347, "Runways");
+  mtxt(c, "◀ 04–22 ▶", 624, 276, 19, CYAN);
+  mtxt(c, "5132FT  x  100FT", 640, 302, 17, "#fff");
+  mtxt(c, "Hard Surface", 640, 326, 17, "#fff");
+  mtxt(c, "Lights", 640, 346, 16, "#fff");
+  prect(c, 748, 332, 74, 21, "#111", "#666");
+  mtxt(c, "133.000", 785, 343, 15, "#fff", "center");
+  nPanel(c, 613, 356, 833, 562, "Frequencies");
   [["ASOS","135.325",0],["GROUND","124.300",1],["TOWER","133.000",1],
    ["UNICOM","122.950",0],["DEPARTURE","118.900",0],["APPROACH","118.900",0],["ILS 36","110.900",0]]
-   .forEach(([lab,f,cy2],i) => { const y = Y(0.635 + i*0.044);
-     ptxt(c, lab, X(0.728), y, 25, cy2 ? CYAN : "#fff");
-     if (i===0) ptxt(c, "RX", X(0.862), y, 20, "#ccc", "right");
-     prect(c, X(0.878), y-16, 100, 32, "#111", "#666");
-     ptxt(c, f, X(0.917), y, 23, "#fff", "center"); });
+   .forEach(([lab, f, cy2], i) => { const y = 382 + i * 26;
+     mtxt(c, lab, 624, y, 17, cy2 ? CYAN : "#fff");
+     if (i === 0) mtxt(c, "RX", 740, y, 13, "#ccc", "right");
+     if (cy2) mtxt(c, "ⓘ", 742, y, 14, "#fff", "center");
+     prect(c, 752, y - 11, 70, 22, "#111", "#666");
+     mtxt(c, f, 787, y, 15, "#fff", "center"); });
 }
 function drawAuxWB(c) {
-  mfdPanel(c, 0.165, 0.105, 0.585, 0.475, "Station vs Weight");
-  const gx0=X(0.215), gx1=X(0.575), gy0=Y(0.135), gy1=Y(0.425);
-  c.strokeStyle="#333"; c.lineWidth=1;
-  for(let i=0;i<=10;i++){const x=gx0+(gx1-gx0)*i/10; pline(c,[[x,gy0],[x,gy1]],"#333",1);}
-  for(let i=0;i<=9;i++){const y=gy0+(gy1-gy0)*i/9; pline(c,[[gx0,y],[gx1,y]],"#333",1);}
-  [3360,3040,2720,2400,2080].forEach((v,i)=>ptxt(c,String(v),gx0-8,gy0+(gy1-gy0)*i/4,19,"#ccc","right"));
-  [134,138,142,146,150].forEach((v,i)=>ptxt(c,String(v),gx0+(gx1-gx0)*i/4,gy1+18,19,"#ccc","center"));
-  ptxt(c,"Loaded Weight LB",X(0.185),Y(0.28),20,"#ccc","center");
-  ptxt(c,"Loaded Station – Inches Aft of Datum",X(0.395),Y(0.462),20,"#ccc","center");
-  const env=[[0.18,0.92],[0.30,0.38],[0.42,0.18],[0.78,0.18],[0.78,0.92],[0.18,0.92]]
-    .map(([fx,fy])=>[gx0+(gx1-gx0)*fx,gy0+(gy1-gy0)*fy]);
-  pline(c,env,"#fff",3);
-  pline(c,[[gx0+(gx1-gx0)*0.34,gy0+(gy1-gy0)*0.90],[gx0+(gx1-gx0)*0.50,gy0+(gy1-gy0)*0.62]],GRN,5);
-  c.fillStyle=GRN; c.beginPath();
-  const ax=gx0+(gx1-gx0)*0.50, ay=gy0+(gy1-gy0)*0.62;
-  c.moveTo(ax+16,ay-8); c.lineTo(ax-6,ay-12); c.lineTo(ax-2,ay+12); c.closePath(); c.fill();
-  ptxt(c,"Take Off ▶",X(0.18),Y(0.50),23,"#fff"); ptxt(c,"Normal Envelope □",X(0.18),Y(0.535),21,"#ccc");
-  ptxt(c,"Landing ■",X(0.36),Y(0.50),23,"#fff"); ptxt(c,"Fuel Burn",X(0.36),Y(0.535),21,YEL);
-  ptxt(c,"Current ◆",X(0.50),Y(0.50),23,"#fff");
-  mfdPanel(c, 0.165, 0.565, 0.585, 0.785, "Aircraft Weight and Balance");
+  prect(c, 122, 43, 718, 526, "#1f1f1f");
+  nPanel(c, 142, 62, 542, 292, "Station vs Weight");
+  const gx0 = 196, gx1 = 522, gy0 = 78, gy1 = 252;
+  c.strokeStyle = "#2a2a2a"; c.lineWidth = 1;
+  for (let i = 0; i <= 18; i++) { const x = gx0 + (gx1 - gx0) * i / 18; pline(c, [[x, gy0], [x, gy1]], "#2a2a2a", 1); }
+  for (let i = 0; i <= 9; i++) { const y = gy0 + (gy1 - gy0) * i / 9; pline(c, [[gx0, y], [gx1, y]], "#2a2a2a", 1); }
+  [3360,3200,3040,2880,2720,2560,2400,2240,2080,1920].forEach((v, i) =>
+    mtxt(c, String(v), gx0 - 6, gy0 + (gy1 - gy0) * i / 9, 12, "#ccc", "right"));
+  [134,136,138,140,142,144,146,148,150,152].forEach((v, i) =>
+    mtxt(c, String(v), gx0 + (gx1 - gx0) * i / 9, gy1 + 12, 12, "#ccc", "center"));
+  c.save(); c.translate(158, 165); c.rotate(-Math.PI / 2);
+  mtxt(c, "Loaded Weight LB", 0, 0, 13, "#ccc", "center"); c.restore();
+  mtxt(c, "Loaded Station – Inches Aft of Datum", 360, 282, 13, "#ccc", "center");
+  const env = [[0.14,0.94],[0.30,0.36],[0.44,0.14],[0.78,0.14],[0.78,0.94],[0.14,0.94]]
+    .map(([fx, fy]) => [gx0 + (gx1 - gx0) * fx, gy0 + (gy1 - gy0) * fy]);
+  pline(c, env, "#fff", 2);
+  pline(c, [[gx0 + (gx1 - gx0) * 0.36, gy0 + (gy1 - gy0) * 0.92],
+            [gx0 + (gx1 - gx0) * 0.48, gy0 + (gy1 - gy0) * 0.66]], GRN, 4);
+  c.fillStyle = GRN; c.beginPath();
+  const ax = gx0 + (gx1 - gx0) * 0.48, ay = gy0 + (gy1 - gy0) * 0.66;
+  c.moveTo(ax + 12, ay - 6); c.lineTo(ax - 5, ay - 9); c.lineTo(ax - 2, ay + 9); c.closePath(); c.fill();
+  mtxt(c, "Take Off ▶", 152, 308, 15, "#fff");
+  mtxt(c, "Normal", 152, 326, 14, "#ccc"); mtxt(c, "Envelope □", 152, 342, 14, "#ccc");
+  mtxt(c, "Landing ■", 322, 308, 15, "#fff");
+  mtxt(c, "Fuel Burn", 322, 330, 14, "#fff");
+  pline(c, [[322, 340], [368, 340]], YEL, 3);
+  mtxt(c, "Current ◆", 462, 308, 15, "#fff");
+  nPanel(c, 142, 356, 542, 482, "Aircraft Weight and Balance");
   [["Basic Empty Weight","2100LB","Takeoff Weight","2436LB"],
-   ["Zero Fuel Weight","2100LB","Current Weight","2415LB"],
-   ["Fuel on Board","315LB","Station","141.9IN"],
-   ["Ramp Weight","2436LB","MAC","18.5%"],
-   ["Taxi Fuel","0LB","",""]].forEach(([a,b,cc,d],i)=>{const y=Y(0.600+i*0.042);
-     ptxt(c,a,X(0.178),y,20,"#ddd"); ptxt(c,b,X(0.355),y,22,i===4?CYAN:"#fff","right");
-     ptxt(c,cc,X(0.375),y,20,"#ddd"); ptxt(c,d,X(0.572),y,22,i>=2?YEL:"#fff","right");});
-  mfdPanel(c, 0.165, 0.805, 0.585, 0.925, "Estimated Weight");
-  ptxt(c,"Est Landing Weight",X(0.178),Y(0.845),23,"#ddd");
-  ptxt(c,"_____LB",X(0.365),Y(0.845),23,"#fff","right");
-  ptxt(c,"Fuel Reserves",X(0.385),Y(0.845),23,"#ddd");
-  ptxt(c,"0LB",X(0.572),Y(0.845),25,CYAN,"right");
-  ptxt(c,"Est Landing Fuel",X(0.178),Y(0.890),23,"#ddd");
-  ptxt(c,"_____LB",X(0.365),Y(0.890),23,"#fff","right");
-  ptxt(c,"Excess Fuel",X(0.385),Y(0.890),23,"#ddd");
-  ptxt(c,"_____LB",X(0.572),Y(0.890),23,"#fff","right");
-  mfdPanel(c, 0.60, 0.105, 0.992, 0.945, "Aircraft Load");
-  // Fuselage outline (original line drawing)
-  c.strokeStyle="#999"; c.lineWidth=2.5; c.beginPath();
-  c.moveTo(X(0.70),Y(0.13)); c.quadraticCurveTo(X(0.795),Y(0.09),X(0.89),Y(0.13));
-  c.lineTo(X(0.90),Y(0.42)); c.lineTo(X(0.99),Y(0.47)); c.lineTo(X(0.99),Y(0.52));
-  c.lineTo(X(0.86),Y(0.52)); c.quadraticCurveTo(X(0.83),Y(0.78),X(0.815),Y(0.94));
-  c.lineTo(X(0.775),Y(0.94)); c.quadraticCurveTo(X(0.76),Y(0.78),X(0.73),Y(0.52));
-  c.lineTo(X(0.60),Y(0.52)); c.lineTo(X(0.60),Y(0.47)); c.lineTo(X(0.69),Y(0.42));
-  c.closePath(); c.stroke();
-  [["Pilot",0.685,0.315],["Copilot",0.815,0.315],["TKS Fluid",0.75,0.40],
-   ["Pass M",0.75,0.475],["Pass L",0.675,0.555],["Pass R",0.825,0.555],
-   ["Baggage",0.75,0.645]].forEach(([lab,fx,fy])=>{
-     prect(c,X(fx),Y(fy),X(0.115),Y(0.072),"#000");
-     ptxt(c,lab,X(fx)+X(0.057),Y(fy)+18,22,"#fff","center");
-     ptxt(c,"0LB",X(fx)+X(0.057),Y(fy)+48,24,CYAN,"center");});
+   ["Zero Fuel Weight","2100LB","Current Weight","2390LB"],
+   ["Fuel on Board","290LB","Station","141.8IN"],
+   ["Ramp Weight","2436LB","MAC","18.3%"],
+   ["Taxi Fuel","0LB","",""]].forEach(([a,b,cc,d], i) => { const y = 378 + i * 24;
+     mtxt(c, a, 152, y, 15, "#ddd"); mtxt(c, b, 322, y, 16, i === 4 ? CYAN : "#fff", "right");
+     mtxt(c, cc, 338, y, 15, "#ddd"); mtxt(c, d, 532, y, 16, "#fff", "right"); });
+  nPanel(c, 142, 492, 542, 562, "Estimated Weight");
+  mtxt(c, "Est Landing Weight", 152, 516, 15, "#ddd");
+  mtxt(c, "_____LB", 332, 516, 15, "#fff", "right");
+  mtxt(c, "Fuel Reserves", 348, 516, 15, "#ddd");
+  mtxt(c, "0LB", 532, 516, 17, CYAN, "right");
+  mtxt(c, "Est Landing Fuel", 152, 542, 15, "#ddd");
+  mtxt(c, "_____LB", 332, 542, 15, "#fff", "right");
+  mtxt(c, "Excess Fuel", 348, 542, 15, "#ddd");
+  mtxt(c, "_____LB", 532, 542, 15, "#fff", "right");
+  nPanel(c, 554, 62, 818, 562, "Aircraft Load");
+  // Fuselage/wing outline, original line drawing to measured extents
+  c.strokeStyle = "#999"; c.lineWidth = 2; c.beginPath();
+  c.moveTo(618, 92); c.quadraticCurveTo(686, 58, 754, 92);
+  c.lineTo(760, 250); c.lineTo(818, 278); c.lineTo(818, 308); c.lineTo(748, 308);
+  c.quadraticCurveTo(730, 450, 716, 556); c.lineTo(656, 556);
+  c.quadraticCurveTo(642, 450, 624, 308); c.lineTo(554, 308); c.lineTo(554, 278);
+  c.lineTo(612, 250); c.closePath(); c.stroke();
+  c.beginPath(); c.ellipse(686, 130, 52, 62, 0, 0, 7); c.stroke();
+  [["Pilot",588,168],["Copilot",692,168],["TKS Fluid",640,222],
+   ["Pass M",640,268],["Pass L",588,312],["Pass R",692,312],
+   ["Baggage",640,368]].forEach(([lab, x, y]) => {
+     prect(c, x, y, 92, 42, "#000");
+     mtxt(c, lab, x + 46, y + 13, 15, "#fff", "center");
+     mtxt(c, "0LB", x + 46, y + 32, 17, CYAN, "center"); });
 }
 function drawFPL(c) {
-  const g = PERSP.geom;
-  mapBase(c, g.eisW, 0.545, [["DESOT",0.30,0.14],["OGUCO",0.24,0.26],["EUDORA",0.16,0.42],
-    ["YETUK",0.38,0.44],["OLATH",0.78,0.55],["ORAVE",0.30,0.76],["ZIXAT",0.52,0.74]]);
-  mapChrome(c, g.eisW); cellBox(c, 0.435, 0.085, 0.54, 0.20);
-  c.strokeStyle="#fff"; c.lineWidth=2.5;
-  c.beginPath(); c.arc(X(0.375),Y(0.68),X(0.14),Math.PI*1.14,Math.PI*1.86); c.stroke();
-  prect(c,X(0.29),Y(0.475),76,52,"#000",CYAN);
-  ptxt(c,"AUTO",X(0.29)+38,Y(0.475)+16,20,CYAN,"center");
-  ptxt(c,"7.5NM",X(0.29)+38,Y(0.475)+40,22,"#fff","center");
-  ownship(c,X(0.375),Y(0.68),26);
-  prect(c,X(0.39),Y(0.625),76,32,"#fff","#333");
-  ptxt(c,"KIXD",X(0.39)+38,Y(0.625)+16,24,"#000","center");
-  mfdPanel(c, 0.555, 0.105, 0.992, 0.625, "Active Flight Plan");
-  ptxt(c,"KIXD / -------",X(0.60),Y(0.145),28,CYAN);
-  ["DTK","DIS","ALT"].forEach((t,i)=>ptxt(c,t,X(0.80+i*0.075),Y(0.195),22,"#ccc","center"));
-  pline(c,[[X(0.565),Y(0.225)],[X(0.982),Y(0.225)]],"#555",2);
-  ptxt(c,"Origin – KIXD – RW__",X(0.575),Y(0.270),28,CYAN);
-  c.fillStyle=YEL; c.beginPath(); c.moveTo(X(0.945),Y(0.255)); c.lineTo(X(0.965),Y(0.255));
-  c.lineTo(X(0.955),Y(0.285)); c.closePath(); c.fill();
-  ptxt(c,"KIXD",X(0.59),Y(0.325),28,CYAN);
-  c.fillStyle=YEL; c.beginPath(); c.moveTo(X(0.72),Y(0.31)); c.lineTo(X(0.74),Y(0.31));
-  c.lineTo(X(0.73),Y(0.34)); c.closePath(); c.fill();
-  ptxt(c,"Enroute",X(0.575),Y(0.385),28,CYAN);
-  ptxt(c,"-------",X(0.59),Y(0.440),26,CYAN);
-  ptxt(c,"Destination – ----- – RW__",X(0.575),Y(0.500),28,CYAN);
-  c.strokeStyle=CYAN; c.lineWidth=2.5; c.setLineDash([7,6]);
-  c.strokeRect(X(0.575),Y(0.525),X(0.20),Y(0.045)); c.setLineDash([]);
-  ptxt(c,"-------",X(0.585),Y(0.548),24,CYAN);
-  mfdPanel(c, 0.555, 0.645, 0.992, 0.785, "Active VNV Profile");
-  ptxt(c,"WPT  -------  -----FT     TOD --:--",X(0.57),Y(0.685),23,"#ddd");
-  ptxt(c,"VS TGT  -----FPM    FPA  -----°",X(0.57),Y(0.725),23,"#ddd");
-  ptxt(c,"VS REQ  -----FPM    V DEV  -----FT",X(0.57),Y(0.765),23,"#ddd");
-  mfdPanel(c, 0.555, 0.805, 0.992, 0.945, "Selected Waypoint Weather");
+  mapBase(c, 122, 482, [["DESOT",0.36,62],["VPBSP",0.55,62],["OGUCO",0.28,118],
+    ["EXIBY",0.62,100],["EUDORA",0.20,215],["YETUK",0.42,228],["DIBDE",0.30,312],
+    ["OLATH",0.72,292],["ORAVE",0.34,428],["ZIXAT",0.55,415],["SPRNT",0.44,492],["SKINI",0.62,492]]);
+  mapChrome(c, 122); cellBox(c, 366, 50);
+  rangeArc(c, 302, 400, 128);
+  prect(c, 188, 262, 52, 36, "#000", CYAN);
+  mtxt(c, "AUTO", 214, 273, 13, CYAN, "center");
+  mtxt(c, "7.5NM", 214, 289, 15, "#fff", "center");
+  ownship(c, 302, 400, 19);
+  prect(c, 314, 368, 56, 22, "#fff", "#333");
+  mtxt(c, "KIXD", 342, 379, 17, "#000", "center");
+  nPanel(c, 482, 52, 833, 372, "Active Flight Plan");
+  mtxt(c, "KIXD / -------", 540, 76, 18, CYAN);
+  ["DTK","DIS","ALT"].forEach((t, i) => mtxt(c, t, 680 + i * 62, 102, 15, "#ccc", "center"));
+  pline(c, [[490, 118], [825, 118]], "#555", 1.5);
+  mtxt(c, "Origin – KIXD – RW__", 500, 146, 19, CYAN);
+  c.fillStyle = YEL; c.beginPath(); c.moveTo(792, 132); c.lineTo(808, 132); c.lineTo(800, 148); c.closePath(); c.fill();
+  mtxt(c, "KIXD", 512, 182, 19, CYAN);
+  c.fillStyle = YEL; c.beginPath(); c.moveTo(600, 168); c.lineTo(616, 168); c.lineTo(608, 184); c.closePath(); c.fill();
+  mtxt(c, "Enroute", 500, 218, 19, CYAN);
+  mtxt(c, "-------", 512, 254, 18, CYAN);
+  mtxt(c, "Destination – ----- – RW__", 500, 290, 19, CYAN);
+  c.strokeStyle = CYAN; c.lineWidth = 2; c.setLineDash([5, 4]);
+  c.strokeRect(500, 306, 190, 24); c.setLineDash([]);
+  nPanel(c, 482, 382, 833, 462, "Active VNV Profile");
+  mtxt(c, "WPT  -------  -----FT     TOD __:__", 492, 404, 16, "#ddd");
+  mtxt(c, "VS TGT  -----FPM    FPA  -----°", 492, 428, 16, "#ddd");
+  mtxt(c, "VS REQ  -----FPM    V DEV  -----FT", 492, 452, 16, "#ddd");
+  nPanel(c, 482, 472, 833, 562, "Selected Waypoint Weather");
 }
 function drawChecklist(c) {
-  mfdPanel(c, 0.165, 0.095, 0.992, 0.245, null);
-  ptxt(c,"Normal Procedures",X(0.178),Y(0.130),29,CYAN);
-  ptxt(c,"Before Starting Engine",X(0.192),Y(0.140),29,CYAN);
-  mfdPanel(c, 0.165, 0.265, 0.992, 0.945, null);
-  const item=(n,t,r,y)=>{ prect(c,X(0.185),Y(y)-13,24,24,"#000","#aaa");
-    ptxt(c,n+". "+t,X(0.215),Y(y),26,"#fff");
-    ptxt(c,r,X(0.978),Y(y),25,"#fff","right"); };
-  item(1,"Preflight Inspection","COMPLETED",0.310);
-  ptxt(c,"WARNING: ensure loading within AFM weight/balance limits.",X(0.185),Y(0.365),25,YEL);
-  item(2,"Weight and Balance","VERIFY WITHIN LIMITS",0.435);
-  item(3,"Emergency Equipment","ON BOARD",0.485);
-  item(4,"Passengers","BRIEFED",0.535);
-  ptxt(c,"NOTE: brief smoking, belts, doors, exits, hammer, CAPS;",X(0.20),Y(0.560),24,"#eee");
-  ptxt(c,"verify CAPS handle safety pin removed.",X(0.20),Y(0.625),24,"#eee");
-  item(5,"Seats, Seat Belts, and Harnesses","ADJUST AND SECURE",0.685);
-  ptxt(c,"CAUTION: lock crew seats, handles fully down before flight;",X(0.185),Y(0.735),24,"#eee");
-  ptxt(c,"ensure harnesses are not twisted.",X(0.185),Y(0.775),24,"#eee");
-  ptxt(c,"Go to Next Checklist?",X(0.978),Y(0.915),26,CYAN,"right");
+  prect(c, 122, 43, 718, 526, "#000");
+  nPanel(c, 130, 48, 832, 132, null);
+  mtxt(c, "Normal Procedures", 140, 68, 19, CYAN);
+  mtxt(c, "Before Starting Engine", 154, 96, 19, CYAN);
+  nPanel(c, 130, 140, 832, 563, null);
+  const item = (n, t, r, y) => { prect(c, 146, y - 8, 16, 16, "#000", "#aaa");
+    mtxt(c, n + ". " + t, 172, y, 17, "#fff");
+    // dot leaders to right-aligned response
+    const tw = (n + ". " + t).length * 9.5, rw = r.length * 9.5;
+    let dots = ""; for (let x = 172 + tw + 8; x < 822 - rw - 10; x += 11) dots += ". ";
+    mtxt(c, dots, 172 + tw + 8, y, 16, "#ccc");
+    mtxt(c, r, 822, y, 17, "#fff", "right"); };
+  item(1, "Preflight Inspection", "COMPLETED", 168);
+  mtxt(c, "WARNING: Ensure that the airplane is properly loaded and within the AFM's weight and", 140, 198, 16, YEL);
+  mtxt(c, "balance limitations prior to takeoff.", 140, 224, 16, YEL);
+  item(2, "Weight and Balance", "VERIFY WITHIN LIMITS", 262);
+  item(3, "Emergency Equipment", "ON BOARD", 294);
+  item(4, "Passengers", "BRIEFED", 326);
+  mtxt(c, "NOTE: Ensure all the passengers have been fully briefed on smoking, the use of the", 156, 356, 16, "#eee");
+  mtxt(c, "seat belts, doors, emergency exits, egress hammer, and CAPS. Verify CAPS handle", 156, 384, 16, "#eee");
+  mtxt(c, "safety pin is removed.", 156, 412, 16, "#eee");
+  item(5, "Seats, Seat Belts, and Harnesses", "ADJUST AND SECURE", 448);
+  mtxt(c, "CAUTION: Crew seats must be locked in position and control handles fully down before", 140, 480, 16, "#eee");
+  mtxt(c, "flight. Ensure seat belt harnesses are not twisted.", 140, 508, 16, "#eee");
+  mtxt(c, "Go to Next Checklist?", 822, 548, 17, CYAN, "right");
 }
 function drawNRST(c) {
-  const g = PERSP.geom;
-  // Airport diagram map (runways, original) left of right panels
-  prect(c, X(g.eisW), Y(g.topBarH), X(0.705-g.eisW), Y(g.softY-g.topBarH), "#6d7a28");
-  const rwy=(x0,y0,x1,y1,w)=>{ pline(c,[[X(x0),Y(y0)],[X(x1),Y(y1)]],"#b9b9b9",w);
-    c.setLineDash([22,18]); pline(c,[[X(x0),Y(y0)],[X(x1),Y(y1)]],"#fff",4); c.setLineDash([]); };
-  rwy(0.455,0.08,0.425,0.96,64); rwy(0.20,0.88,0.705,0.42,54);
-  mapChrome(c, g.eisW); cellBox(c, 0.60, 0.085, 0.70, 0.20);
-  c.strokeStyle="#fff"; c.lineWidth=2.5;
-  c.beginPath(); c.arc(X(0.445),Y(0.62),X(0.16),Math.PI*1.12,Math.PI*1.88); c.stroke();
-  ptxt(c,"330",X(0.335),Y(0.45),22,"#000","center");
-  ptxt(c,"360",X(0.445),Y(0.415),22,"#000","center");
-  ptxt(c,"030",X(0.555),Y(0.45),22,"#000","center");
-  prect(c,X(0.255),Y(0.475),80,32,"#000",CYAN);
-  ptxt(c,"400FT",X(0.255)+40,Y(0.475)+16,22,CYAN,"center");
-  ownship(c,X(0.445),Y(0.62),24);
-  prect(c,X(0.565),Y(0.575),72,30,"#fff","#333");
-  ptxt(c,"KIXD",X(0.565)+36,Y(0.575)+15,23,"#000","center");
-  c.fillStyle="#2470d8"; c.beginPath(); c.arc(X(0.60),Y(0.635),17,0,7); c.fill();
-  ptxt(c,"✈",X(0.60),Y(0.635),22,"#fff","center");
-  mfdPanel(c, 0.715, 0.105, 0.992, 0.365, "Nearest Airports");
+  // Airport diagram map, original: big 18-36 + 04-22 runways
+  prect(c, 122, 43, 490, 526, "#738421");
+  const rwy = (x0, y0, x1, y1, w) => { pline(c, [[x0, y0], [x1, y1]], "#a8a8a8", w);
+    c.setLineDash([26, 22]); pline(c, [[x0, y0], [x1, y1]], "#fff", 5); c.setLineDash([]); };
+  rwy(340, 43, 318, 569, 74); rwy(122, 520, 612, 210, 64);
+  c.fillStyle = "rgba(190,120,160,.35)";
+  c.beginPath(); c.arc(190, 520, 120, 0, 7); c.fill();
+  mapChrome(c, 122); cellBox(c, 496, 50);
+  rangeArc(c, 330, 372, 150);
+  prect(c, 196, 268, 54, 22, "#000", CYAN);
+  mtxt(c, "400FT", 223, 279, 15, CYAN, "center");
+  ownship(c, 330, 372, 17);
+  prect(c, 496, 330, 50, 20, "#fff", "#333");
+  mtxt(c, "KIXD", 521, 340, 15, "#000", "center");
+  c.fillStyle = "#2470d8"; c.beginPath(); c.arc(521, 366, 13, 0, 7); c.fill();
+  mtxt(c, "✈", 521, 366, 15, "#fff", "center");
+  [["A",150,240],["A",196,492]].forEach(([t,x,y]) => {
+    prect(c, x - 11, y - 10, 22, 20, "#345", "#fff"); mtxt(c, t, x, y, 13, "#fff", "center"); });
+  nPanel(c, 613, 52, 833, 188, "Nearest Airports");
   [["KIXD","084°","0.1NM",0],["KOJC","080°","7.3NM",0],["K81","183°","17.4NM",1],
-   ["KLWC","304°","18.7NM",1],["KMKC","037°","22.4NM",0]].forEach(([id,brg,dis,mag],i)=>{
-     const y=Y(0.145+i*0.046);
-     if(i===0) ptxt(c,"➔",X(0.722),y,24,"#fff");
-     ptxt(c,id,X(0.748),y,27,CYAN);
-     ptxt(c,"◆",X(0.845),y,22,mag?MAG:"#2470d8","center");
-     ptxt(c,brg,X(0.885),y,26,"#fff","center");
-     ptxt(c,dis,X(0.978),y,26,"#fff","right");});
-  mfdPanel(c, 0.715, 0.385, 0.992, 0.495, "Information");
-  ptxt(c,"New Century Aircenter",X(0.728),Y(0.425),26,"#fff");
-  ptxt(c,"Olathe KS",X(0.728),Y(0.468),26,"#fff");
-  ptxt(c,"1087FT",X(0.978),Y(0.468),25,"#fff","right");
-  mfdPanel(c, 0.715, 0.515, 0.992, 0.615, "Runways");
-  ptxt(c,"◀ 04–22 ▶",X(0.728),Y(0.552),27,CYAN);
-  ptxt(c,"HARD SURFACE",X(0.978),Y(0.552),24,"#fff","right");
-  ptxt(c,"5132FT  x  100FT",X(0.745),Y(0.592),25,"#fff");
-  mfdPanel(c, 0.715, 0.635, 0.992, 0.765, "Frequencies");
-  [["ASOS","135.325",0],["GROUND","124.300",1],["TOWER","133.000",1]].forEach(([lab,f,cy2],i)=>{
-    const y=Y(0.672+i*0.042); ptxt(c,lab,X(0.728),y,25,cy2?CYAN:"#fff");
-    if(i===0) ptxt(c,"RX",X(0.862),y,20,"#ccc","right");
-    prect(c,X(0.878),y-16,100,32,"#111","#666");
-    ptxt(c,f,X(0.917),y,23,"#fff","center");});
-  mfdPanel(c, 0.715, 0.785, 0.992, 0.945, "Approaches");
+   ["KLWC","304°","18.7NM",1],["KMKC","037°","22.4NM",0]].forEach(([id,brg,dis,mag], i) => {
+     const y = 78 + i * 26;
+     if (i === 0) mtxt(c, "➔", 620, y, 16, "#fff");
+     mtxt(c, id, 642, y, 19, CYAN);
+     mtxt(c, "◆", 716, y, 15, mag ? MAG : "#2470d8", "center");
+     mtxt(c, brg, 756, y, 18, "#fff", "center");
+     mtxt(c, dis, 826, y, 18, "#fff", "right"); });
+  nPanel(c, 613, 198, 833, 264, "Information");
+  mtxt(c, "New Century Aircenter", 624, 224, 18, "#fff");
+  mtxt(c, "Olathe KS", 624, 250, 18, "#fff");
+  mtxt(c, "1087FT", 826, 250, 17, "#fff", "right");
+  nPanel(c, 613, 274, 833, 352, "Runways");
+  mtxt(c, "◀ 04–22 ▶", 624, 300, 19, CYAN);
+  mtxt(c, "HARD SURFACE", 826, 300, 17, "#fff", "right");
+  mtxt(c, "5132FT  x  100FT", 640, 330, 18, "#fff");
+  nPanel(c, 613, 362, 833, 438, "Frequencies");
+  [["ASOS","135.325",0],["GROUND","124.300",1],["TOWER","133.000",1]].forEach(([lab,f,cy2], i) => {
+    const y = 388 + i * 26; mtxt(c, lab, 624, y, 18, cy2 ? CYAN : "#fff");
+    if (i === 0) mtxt(c, "RX", 740, y, 13, "#ccc", "right");
+    if (cy2) mtxt(c, "ⓘ", 742, y, 14, "#fff", "center");
+    prect(c, 752, y - 11, 70, 22, "#111", "#666");
+    mtxt(c, f, 787, y, 15, "#fff", "center"); });
+  nPanel(c, 613, 448, 833, 562, "Approaches");
   ["KIXD–ILS 36","KIXD–RNAVGPS 04 LPV","KIXD–RNAVGPS 18 LNAV+","KIXD–RNAVGPS 22 LPV"]
-    .forEach((t,i)=>ptxt(c,t,X(0.728),Y(0.822+i*0.036),24,CYAN));
+    .forEach((t, i) => mtxt(c, t, 624, 474 + i * 26, 18, CYAN));
 }
 function drawMFD(c) {
-  const g = PERSP.geom;
   const title = S.mfdRow || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
                 S.mfdGroup + " – " + (S.mfdPage === "Airport Info" ? "Airport Information" : S.mfdPage));
   const engine = S.mfdPage === "Engine" && !S.mfdRow;
+  c.save(); c.scale(PERSP.raster.w / 840, PERSP.raster.h / 592); // native px
   if (engine) drawEnginePage(c);
   else {
-    prect(c, 0, Y(g.topBarH), X(1), Y(g.softY - g.topBarH), "#000");
+    prect(c, 0, 43, 840, 526, "#000");
     if (!S.mfdRow && S.mfdPage === "Navigation Map") drawNavMap(c);
     else if (!S.mfdRow && S.mfdPage === "Airport Info") drawWPT(c);
     else if (!S.mfdRow && S.mfdPage === "Weight and Balance") drawAuxWB(c);
@@ -1098,21 +1194,22 @@ function drawMFD(c) {
     else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
     else if (!S.mfdRow && S.mfdPage === "Nearest Airports") drawNRST(c);
     else {
-      ptxt(c, title.toUpperCase(), X(0.57), Y(0.35), 34, "#fff", "center");
-      ptxt(c, PERSP.mfdRows[S.mfdRow || S.mfdPage] ?
+      mtxt(c, title.toUpperCase(), 480, 240, 22, "#fff", "center");
+      mtxt(c, PERSP.mfdRows[S.mfdRow || S.mfdPage] ?
         "page contents depiction placeholder; softkey row verbatim" :
         "page + softkey row not captured — placeholder, not invented",
-        X(0.57), Y(0.42), 22, "#fa8", "center");
-      if (S.mfdRow === "Anti-Ice") ptxt(c, "Anti-Ice: " + S.antiIce, X(0.57), Y(0.50), 26, "#ddd", "center");
+        480, 275, 15, "#fa8", "center");
+      if (S.mfdRow === "Anti-Ice") mtxt(c, "Anti-Ice: " + S.antiIce, 480, 320, 18, "#ddd", "center");
       if (S.mfdRow === "Initial Usable Fuel")
-        ptxt(c, "Initial Usable Fuel (behaviour not captured)", X(0.57), Y(0.50), 24, "#ddd", "center");
+        mtxt(c, "Initial Usable Fuel (behaviour not captured)", 480, 320, 16, "#ddd", "center");
     }
-    drawEIS(c, 0, Y(g.topBarH), X(g.eisW), Y(g.softY - g.topBarH));
+    drawEISStrip(c);
   }
   topBarMFD(c, title);
-  softRow(c, mfdRowLabels(), (i, s) =>
+  softRowNative(c, mfdRowLabels(), (i, s) =>
     (s === "Assist" && S.assist) || (S.mfdRow === "Anti-Ice" && s === S.antiIce) ||
     (engine && s === "Engine"));
+  c.restore();
 }
 
 function perspRender() {

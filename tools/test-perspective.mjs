@@ -68,4 +68,12 @@ P.perspPressPFD(1); A(S.pfdRow === "svt" && !S.toggles["svt:Terrain"], "Terrain 
 P.perspPressPFD(10); P.perspPressPFD(10); A(S.pfdRow === "top", "SVT Back x2 to top");
 A((html.match(/width="1280" height="902"/g) || []).length === 2, "both canvases 1280x902");
 A(html.includes("#343434"), "bezel colour in HTML");
+A(g.land === "#738421", "land colour geom (slice7)");
+const js8 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+A(js8.includes("Slice 8: MFD native-PNG rebuild (840x592"), "slice8 native MFD");
+A(js8.includes("nPanel(c, 613, 62, 833, 243") && js8.includes("nPanel(c, 142, 62, 542, 292") &&
+  js8.includes("nPanel(c, 482, 52, 833, 372") && js8.includes("nPanel(c, 130, 140, 832, 563"),
+  "MFD panel rects native PNG");
+A(js8.includes('"141.8IN"') && js8.includes('"18.3%"') && PERSP.airframes.SR20.eis.used === 7.6,
+  "W&B/GAL Used capture values");
 console.log("ALL PASS (perspective)");

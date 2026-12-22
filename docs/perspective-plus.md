@@ -166,3 +166,19 @@ difference); key label bboxes align within ~2px. Remaining deltas:
 inset map symbology density placeholder, Arial font face approx,
 tape translucency/gradient approx, SR22 placeholder, MFD not yet
 native-PNG measured. SVT remains locked out. No push/deploy.
+
+## Slice 8 MFD native-PNG rebuild (Dec 22, 2026)
+Native Screen Captures for Nav Map, EIS Engine, WPT Airport, Aux W&B,
+FPL, CHKLST, NRST (1110x751 units, display 840x592). MFD drawing now
+in native px (drawMFD scales raster->840x592): top bar y0-42, softkeys
+y569-591 pitch 70, EIS strip x0-122, right panels x613-833, WB panels
+x142-542/554-818 on #1f1f1f, FPL panel x482-833, CHKLST x130-832,
+EIS gauges centres x84+168i cy128 r72, temps panel x14-566 y217-385,
+electrical/fuel/air-data x578-828. Colours sampled: green #00ff00,
+cyan #00f0f1, magenta #c605c9, land #677d20. W&B values updated to
+capture (fuel 290LB, station 141.8, MAC 18.3%, current 2390LB);
+GAL Used 7.6 (live value varied 7.5-7.7 across captures). Rendered
+840x592 diffed vs each crop; panels/labels within ~2-4px, mean-abs
+pixel diff 23.6-36.5 dominated by map symbology/font face. Remaining:
+map/airport-diagram symbology original placeholder density, font face
+approx, SR22 placeholder, bezel/GMC/GCU HTML. Local only, no push.

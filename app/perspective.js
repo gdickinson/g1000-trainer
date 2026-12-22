@@ -988,7 +988,8 @@ function drawPFD(c) {
   // raster = (1.25*guestX, (902/768)*guestY), y0=0, no crop. Inner
   // PFD units are raster px; inverse maps them into the guest frame.
   c.save();
-  c.setTransform(1.25, 0, 0, 902 / 768, 0, 0);
+  const kx = (c.canvas.width || 1280) / 1280, ky = (c.canvas.height || 902) / 902;
+  c.setTransform(1.25 * kx, 0, 0, (902 / 768) * ky, 0, 0);
   c.transform(0.8, 0, 0, 768 / 902, 0, 0);
   drawPFDInner(c);
   c.restore();
@@ -2222,7 +2223,8 @@ function drawMFD(c) {
   // units are native display px, mapped display->guest by
   // (1/sx, 1/sy) then guest->raster (1.25, 902/768); y0=0.
   c.save();
-  c.setTransform(1.25, 0, 0, 902 / 768, 0, 0);
+  const kx = (c.canvas.width || 1280) / 1280, ky = (c.canvas.height || 902) / 902;
+  c.setTransform(1.25 * kx, 0, 0, (902 / 768) * ky, 0, 0);
   c.transform(1 / PERSP.guest.sx, 0, 0, 1 / PERSP.guest.sy, 0, 0);
   if (engine) drawEnginePage(c);
   else {
@@ -2256,9 +2258,20 @@ function drawMFD(c) {
   c.restore();
 }
 
+// Slice 22: canvas backing store follows displayed size x DPR
+// (capped 3200 wide) so vector drawing stays crisp at any layout
+// scale; draw transforms scale by backing/1280x902 above.
+function perspFitCanvas(cv) {
+  if (!cv || !cv.clientWidth) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const w = Math.min(3200, Math.round(cv.clientWidth * dpr));
+  const h = Math.round(w * 902 / 1280);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+}
 function perspRender() {
   if (typeof document === "undefined") return;
   const p = document.getElementById("persp-pfd"), m = document.getElementById("persp-mfd");
+  perspFitCanvas(p); perspFitCanvas(m);
   if (p) drawPFD(p.getContext("2d"));
   if (m) drawMFD(m.getContext("2d"));
   const pt = document.getElementById("persp-pages");
@@ -2402,22 +2415,34 @@ if (typeof document !== "undefined") {
         <polygon points="164,0 1188,0 1188,76 164,76" fill="url(#bg)"/>
         <polygon points="164,844 1188,844 1188,976 164,976" fill="url(#bg)"/>
         <rect x="160" y="72" width="1032" height="776" fill="none" stroke="#101010" stroke-width="5"/>
-        ${txt(B.garmin[0], B.garmin[1] + 8, "GARMIN", 25, "garminlab")}`;
+        ${txt(B.garmin[0], B.garmin[1] + 6, "GARMIN", 18, "garminlab")}`;
       B.screws.forEach(([x, y]) => { s += screw(x, y, 17); });
+      // Slice 22 label metrics measured on native 1110x751 unit
+      // (white-pixel bands, artwork = native x*1.218, y*1.299):
+      // top labels cap 7-8 native px, baseline 4-9 artwork px above
+      // knob face (COM 169, BARO 320, RANGE 517, FMS 850, NAV 168);
+      // PUSH cap ~4 native px, baselines +11/+23 below face;
+      // PAN cap 8, VOL/EMERG/DEFAULT cap 4-6. Font sizes below are
+      // artwork px matching those caps/widths; no label pair is
+      // closer than 12 artwork px baseline-to-cap.
       knobs.forEach(([label, x, y, hitR, visR, top, bottom]) => {
-        if (top) s += txt(x, y - visR - 16, top, 27, "lab strong");
+        if (top) s += txt(x, y - visR - (label === "RANGE/PAN" ? 8 : 4),
+                          top, 17, "lab strong");
         if (bottom) {
           const words = bottom.split(" ");
-          if (label.includes("VOL") && x > 676) // PFD: left of knob
-            s += txt(x - visR - 6, y - 2, words[0], 15, "lab small", "end") +
-                 txt(x - visR - 6, y + 16, words.slice(1).join(" "), 15, "lab small", "end");
-          else if (label.includes("VOL")) // MFD: below knob
-            s += txt(x, y + visR + 20, words.slice(0, 2).join(" "), 15, "lab small") +
-                 txt(x, y + visR + 38, words[2] || "", 15, "lab small");
+          if (label.includes("VOL") && x > 676) // PFD: right-below knob
+            s += txt(x + 24, y + 36, "VOL PUSH", 10, "lab small") +
+                 txt(x + 24, y + 49, "SQ", 10, "lab small");
+          else if (label.includes("VOL")) // MFD: below knob, one line
+            s += txt(x, y + visR + 13, bottom, 10, "lab small");
+          else if (label === "FMS") // one line: PUSH CRSR
+            s += txt(x, y + visR + 14, bottom, 11, "lab small");
           else if (words.length > 1)
-            s += txt(x, y + visR + 26, words[0], 18, "lab small") +
-                 txt(x, y + visR + 50, words.slice(1).join(" "), 21, "lab");
-          else s += txt(x, y + visR + 30, bottom, 20, "lab");
+            s += txt(x, y + visR + 11, words[0], 10, "lab small") +
+                 txt(x, y + visR + (label === "RANGE/PAN" ? 27 : 23),
+                     words.slice(1).join(" "),
+                     label === "RANGE/PAN" ? 15 : 11, "lab");
+          else s += txt(x, y + visR + 14, bottom, 11, "lab");
         }
       });
       if (isPFD) {
@@ -2425,12 +2450,12 @@ if (typeof document !== "undefined") {
         // EMERG sublabel; DEFAULT MAP under CLR; RANGE arrows.
         s += `<rect x="1210" y="180" width="15" height="128" rx="4" fill="#0d0d14" stroke="#555"/>
           <rect x="1213" y="196" width="9" height="96" fill="#2b3a9e"/>
-          ${txt(1247, 140, "EMERG", 14, "lab small")}
-          ${txt(1247, 812, "DEFAULT", 14, "lab small")}${txt(1247, 830, "MAP", 14, "lab small")}
+          ${txt(1225, 140, "EMERG", 9, "lab small", "start")}
+          ${txt(1222, 806, "DEFAULT", 9, "lab small", "start")}${txt(1222, 819, "MAP", 9, "lab small", "start")}
           ${tri(1276, 557 - 48, 11, "up")}${tri(1276, 557 + 48, 11, "down")}
           ${tri(1276 - 48, 557, 11, "down").replace("class=\"tri\"", "class=\"tri\" transform=\"rotate(90 1228 557)\"")}
           ${tri(1276 + 48, 557, 11, "down").replace("class=\"tri\"", "class=\"tri\" transform=\"rotate(-90 1324 557)\"")}
-          ${txt(1222, 528, "−", 24, "lab")}${txt(1330, 528, "+", 22, "lab")}`;
+          ${txt(1222, 532, "−", 18, "lab")}${txt(1330, 532, "+", 16, "lab")}`;
       } else {
         // MFD: blue tuning arrows around NAV/VOL (native artwork),
         // SD cover below NAV, right strip blank.
@@ -2581,8 +2606,14 @@ if (typeof document !== "undefined") {
       const dt = (now - lastT) / 1000; lastT = now;
       if (S.sim.running) { perspSimStep(dt); perspRender(); }
       requestAnimationFrame(loop);
+    let rszT = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(rszT); rszT = setTimeout(perspRender, 120); });
     };
     requestAnimationFrame(loop);
+    let rszT = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(rszT); rszT = setTimeout(perspRender, 120); });
     setInterval(() => perspExpireSublevel(Date.now()), 1000);
     const pfd = document.getElementById("persp-pfd"), mfd = document.getElementById("persp-mfd");
     if (pfd) pfd.addEventListener("click", ev => {

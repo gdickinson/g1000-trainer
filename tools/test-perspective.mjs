@@ -127,7 +127,7 @@ A(gst.tape.colCx === 34 && JSON.stringify(gst.tape.w) === "[71,70]" &&
   gst.tape.altFieldH === 342 && Math.abs(gst.tape.altFieldH / gst.tape.altRange * 100 - 57) < 1e-9,
   "tape column/width + ALT range table, fieldH342/600=57px per100ft");
 const js9 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
-A(js9.includes("c.setTransform(1.25, 0, 0, 902 / 768, 0, 0)") &&
+A(js9.includes("c.setTransform(1.25 * kx, 0, 0, (902 / 768) * ky, 0, 0)") &&
   !js9.includes("cropH") && !js9.includes("y0: 23.16"),
   "anisotropic guest transform, slice9 crop reverted");
 A(js9.includes("function nGauge") && js9.includes("G.labelR[0] * rg + G.labelR[1]"),
@@ -196,7 +196,7 @@ A(Math.abs(164 / 1352 - 0.1213) < 0.001 && Math.abs(1024 / 1352 - 0.7574) < 0.00
   Math.abs(768 / 976 - 0.7869) < 0.001, "bezel display rect percentages");
 const html13 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
 A(html13.includes('name="viewport"') && html13.includes("@media (max-width:600px)") &&
-  html13.includes("width:min(680px,100%)") && html13.includes("aspect-ratio:1352/976") &&
+  html13.includes("flex:1 1 340px") && html13.includes("aspect-ratio:1352/976") &&
   html13.includes("left:12.13%") && html13.includes("width:75.74%"),
   "mobile viewport + responsive bezel geometry");
 A(html13.includes('id="persp-start"'), "click-to-start retained (mobile)");
@@ -258,7 +258,7 @@ A(js8.includes("const cy = 128, r = 62;") &&
 A(js8.includes('row("GAL Used"') && js8.includes(", 284, 19)") &&
   js8.includes('oilBar("Oil °F", e.oilF, 0.55, 308)'),
   "EIS strip anchors GAL Used284 OilF308 native");
-A(html.includes("width:min(680px,100%)") && !html.includes("97vw"),
+A(html.includes("flex:1 1 340px") && !html.includes("97vw"),
   "mobile unit width no horizontal overflow");
 // Slice 17 bezel/keyboard fidelity: exact panel rects + seam
 A(PERSP.bezel.softkeyPitch === 85.33 &&
@@ -359,4 +359,16 @@ P.perspSetMFD("EIS", "Engine"); P.perspPressMFD(1);
 A(S.mfdRow === "Anti-Ice", "Anti-Ice subpage");
 P.perspPressMFD(0); A(S.antiIce === "Left", "Anti-Ice Left");
 P.perspPressMFD(5); A(S.assist === false || S.mfdRow === "Anti-Ice", "Anti-Ice row stable");
+
+// Slice 22 bezel label metrics + scalable layout
+A(js9.includes('"VOL PUSH", 10') && js9.includes('top, 17, "lab strong"') &&
+  js9.includes('"EMERG", 9') && js9.includes('"DEFAULT", 9') &&
+  !js9.includes('top, 27') && !js9.includes('words[0], 18'),
+  "slice22 bezel labels native-measured sizes, no collisions");
+A(js9.includes("function perspFitCanvas") && js9.includes("devicePixelRatio"),
+  "slice22 canvas backing follows display x DPR");
+const html22 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
+  html22.includes("max-width:1180px") && !html22.includes("min(680px"),
+  "slice22 scalable stage/units to 2400px");
 console.log("ALL PASS (perspective)");

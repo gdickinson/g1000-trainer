@@ -443,3 +443,16 @@ candidate fields, Alerts demo state, Direct-to/PROC/entry
 windows from slice 18). Remaining uncaptured screens and exact
 oracle capture steps are listed in the capture-needed list
 maintained with the research notes. Local only, no push.
+
+## Slice 22 bezel labels + scalable layout (Dec 22, 2026)
+Bezel label sizes/positions re-measured on the native 1110x751
+unit (white-pixel bands): top labels 17 artwork px with baseline
+4-8px above the knob face, PUSH 10px / second line 11px (PAN
+15px), VOL/EMERG/DEFAULT MAP 9-10px, GARMIN 18px — fixing
+PUSH 1-2/BARO, DEFAULT MAP/FMS and VOL PUSH SQ collisions/clip.
+Layout is scalable vector: stage to 2400px, units flex
+side-by-side to 1180px each (wrap on narrow), GMC/GCU panels to
+1100/900px, canvas backing store follows displayed size x DPR
+(cap 3200) with guest transforms scaled accordingly, re-render
+on resize. Verified 2560px (unit 1176px) and 390px mobile (no
+horizontal overflow, 2x backing). Local only, no push.

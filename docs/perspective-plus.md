@@ -29,11 +29,12 @@ Placeholders in the build are labelled as placeholders on screen.
   stated nowhere in the manual. **Measured Dec 22, 2026 from oracle
   screenshots** (slice 3): display rect 1046×746, aspect 1.402; build
   adopts raster 1280×912 with normalized measured geometry (top bar
-  h 0.079, horizon y 0.371, softkey row y 0.960–1.000 12 cells bg
+  h 0.077, horizon y 0.387, softkey row y 0.962–1.000 12 cells bg
   #191919 inverted selected, ASI x 0.152–0.233, ALT 0.687–0.788,
-  VSI 0.788–0.840, HSI centre (0.448, 0.790) r 0.143w, inset map
-  x 0–0.233 y 0.620–0.925 land #6e7e30, MFD EIS strip w 0.146, sky
-  gradient #130c59→#2c2886→#4745b3, ground #444c1b, runway #323232,
+  VSI 0.788–0.840, HSI centre (0.448, 0.754) r 0.138w (re-measured
+  slice 4), inset map x 0–0.233 y 0.640–0.915 land #77802e, MFD EIS
+  strip w 0.146, SVT-off sky #1d1a6e→#7a7acd, ground
+  #9a421e→#160b09,
   bezel #343434 asymmetric: PFD knobs right, MFD knobs left + right
   blank). Colours median-sampled from JPEG captures (±~8/255), edges
   ±3px. Native raster exact value still unknown.
@@ -117,8 +118,18 @@ MFD Engine page (5 round gauges, CHT/EGT panels, electrical/fuel/TKS/
 oxygen/air-data boxes, captured SR20 values; SR22 placeholder, SR22T
 captured values), EIS strip measured layout, bezel #343434 asymmetric.
 State machine/labels unchanged from slice 2.
-Next: page contents, data/weather reuse, mobile/fullscreen. No deploy
-without maintainer go-ahead.
+Slice 4 (Dec 22, 2026): **SVT locked out** (Guy: synthetic-vision
+runway punted; Terrain master toggle disabled/greyed with
+Pathways/HDG LBL/APT Sign as oracle Terrain-off, Wire underlined on;
+no runway/terrain rendering). Close-detail redraw from SVT-off oracle
+capture: flat blue/brown attitude, pitch ladder, FD chevron, translucent
+tapes, HSI, inset, top/bottom bars, MENU brightness + Demo POS/VEL
+popups; MFD Nav Map / Engine / WPT Airport Information (KIXD) / Aux
+Weight & Balance / FPL Active / CHKLST / NRST Nearest pages drawn to
+measured panel rects with captured values (checklist notes abbreviated).
+Map symbology remains original placeholder density, not chart data.
+Next: data/weather reuse, mobile/fullscreen. No deploy without
+maintainer go-ahead.
 
 ## Maintainer decisions (Dec 22, 2026)
 - `/perspective` may be public (indexable/linked, unlike the legacy

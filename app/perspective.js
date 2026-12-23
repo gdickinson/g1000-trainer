@@ -2447,7 +2447,7 @@ function topBarPFD(c, af) {
     ptxt(c, ann.text + (ann.ref ? " " + ann.ref : ""), X(fx), ay, 21,
          ann.state === "armed" ? "#fff" : GRN, "center");
   };
-  cell(annM.lat, 0.30);
+  cell(annM.lat, 0.327);
   if (annM.centre && !blinkOff) ptxt(c, annM.centre, X(0.45), ay, 22, GRN, "center");
   cell(annM.vert, 0.545);
   const armedOnly = annM.armed.filter(t =>
@@ -2960,7 +2960,7 @@ function drawPFDInner(c) {
        (Date.now() < S.identUntil ? "  IDENT" :
         S.xpdrMode !== "STBY" && S.sim.running &&
         Math.floor(Date.now() / 1000) % 2 === 0 ? "  R" : ""),
-       X(0.769), Y(0.944), 24, "#fff");
+       X(0.769), Y(0.944), 24, "#fff", "left", undefined, { maxW: 92 });
   const flt = 2137 + S.sim.t, fh = Math.floor(flt / 3600),
     fm = String(Math.floor(flt / 60) % 60).padStart(2, "0"),
     fs = String(Math.floor(flt) % 60).padStart(2, "0");
@@ -3333,7 +3333,7 @@ function drawEnginePage(c) {
   prect(c, 0, 43, 840, 526, "#000");
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   if (perspAirframe === "SR22")
-    mtxt(c, "SR22: structure manual-proven; ? = unknown demo value, not captured", 420, 56, 14, "#fa8", "center");
+    mtxt(c, "SR22: structure manual-proven; ? = unknown demo value, not captured", 420, S.assist ? 558 : 56, 14, "#fa8", "center");
   const cy = 128, r = 62;
   nGauge(c, 80, cy, r, "% Power", e.pwr, 0, 100, [0, 20, 40, 60, 80, 100], v => v);
   nGauge(c, 250, cy, r, "RPM x100", e.rpm === null ? null : e.rpm / 100, 0, 30, [0, 5, 10, 15, 20, 25, 30], () => e.rpm);
@@ -3879,7 +3879,7 @@ function drawWptReal(c, apt) {
   nPanel(c, 613, 62, 833, 243, "Airport");
   mtxt(c, apt.id, 624, 86, 20, CYAN);
   mtxt(c, apt.towered ? "◆  Towered" : "◆  Non-towered", 740, 86, 16, "#fff");
-  mtxt(c, (apt.name || "").slice(0, 26), 624, 112, 17, CYAN);
+  mtxt(c, (apt.name || "").slice(0, 26), 624, 112, 17, CYAN, "left", undefined, { maxW: 200 });
   const [la, lo] = fmtLatLon(apt);
   mtxt(c, la, 624, 140, 17, "#fff");
   mtxt(c, apt.elev !== undefined ? apt.elev + "FT" : "----FT", 822, 140, 17, "#fff", "right");
@@ -4090,7 +4090,7 @@ function drawAirportSub(c) {
   nPanel(c, 613, 62, 833, 562, "Airport " + S.airportSub + " (candidate)");
   lines.forEach((ln, i) => {
     const [a, b] = ln.split("|"), y = 100 + i * 30;
-    mtxt(c, a, 627, y, 16, "#ddd");
+    mtxt(c, a, 627, y, 16, "#ddd", "left", undefined, { maxW: b ? 128 : 192 });
     if (b) mtxt(c, b, 819, y, 16, CYAN, "right");
   });
   mtxt(c, aptId && perspHasData() ? dataAttribution() +
@@ -5106,7 +5106,9 @@ if (typeof document !== "undefined") {
       let s = `<svg viewBox="0 0 800 270" preserveAspectRatio="none">${DEFS}
         <rect width="800" height="270" rx="26" fill="#2e343b"/>
         <rect width="800" height="270" rx="26" fill="url(#pg)" opacity=".55"/>
-        ${G.dividers.map(x => `<line x1="${x}" y1="34" x2="${x}" y2="252" class="divider"/>`).join("")}
+        ${G.dividers.map(x => x === 462
+          ? `<line x1="462" y1="34" x2="462" y2="76" class="divider"/><line x1="462" y1="108" x2="462" y2="180" class="divider"/><line x1="462" y1="212" x2="462" y2="252" class="divider"/>`
+          : `<line x1="${x}" y1="34" x2="${x}" y2="252" class="divider"/>`).join("")}
         ${G.screws.map(([x, y]) => screw(x, y, 9)).join("")}
         <circle cx="${G.lamp[0]}" cy="${G.lamp[1]}" r="${G.lamp[2]}" fill="#c9a86a" stroke="#7a6238"/>
         ${txt(106, 34, "HDG", 27, "lab strong")}${txt(693, 34, "ALT SEL", 27, "lab strong")}

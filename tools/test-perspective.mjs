@@ -987,6 +987,10 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     js30.includes("yy < y + 14 || yy > y + h - 14") &&
     js30.includes("prect(c, 286, 262, 52, 36"),
     "slice30 EIS/top-bar/tape/AUTO anchors fixed");
+  A(js30.includes("{ maxW: 92 }") && js30.includes("cell(annM.lat, 0.327)") &&
+    js30.includes("S.assist ? 558 : 56") && js30.includes("maxW: b ? 128 : 192") &&
+    js30.includes("{ maxW: 200 }") && js30.includes('y2="76"'),
+    "slice30 audit-B risks fixed (XPDR/AFCS/SR22-banner/WX/WPT/GMC)");
   const html30 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
   A(html30.includes("Slice 30"), "slice30 page note");
 }

@@ -982,7 +982,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(wNat > 30 && wNat < 60, "slice30 gtxt natural advance under wide maxW");
   const js30 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
   A(js30.includes('mtxt(c, q(e.ff), 102, 246') &&
-    js30.includes("{ halo: true, maxW: 44 }") &&
+    js30.includes("{ halo: true, maxW: 40 }") &&
     js30.includes('ptxt(c, "2M", X(0.995)') &&
     js30.includes("yy < y + 14 || yy > y + h - 14") &&
     js30.includes("prect(c, 286, 262, 52, 36"),

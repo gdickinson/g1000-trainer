@@ -688,3 +688,25 @@ candidate-labelled; capture list reprioritised (SR22, popups,
 AFCS engaged, PFD sublevels, MFD groups, EIS, bezel).
 390 asserts PASS, leak audit PASS, legacy bundle byte-identical
 (sha256 a5c236ba…). Local only, no push/deploy.
+
+## Slice 30 text overrun fix (Dec 23, 2026)
+Guy screenshot (live /perspective, MFD EIS strip at full power):
+label/value pairs did not collide horizontally under the ADV
+advance model (gaps 18-46 native px, ink-confirmed). Root causes:
+(1) %Pwr arc strikes through "% Pwr"/"100" text (arc centreline
+x18.3/103.7 at text y104, text spans 18.4-53.6 / 71.8-112.2);
+(2) true text/text overlap R vs FFlow value (6.8 native px,
+"R13.5" merge); (3) Man "Hg descender vs fuel-scale F;
+(4) MFD regular-family text 5-14% wider than PFD condensed for
+the same strip; glyphs render ~10% taller than the width model
+(CAP_RATIO 0.66 + horizontal unit for a vertical quantity).
+Fix, systemic: gtxt opts.maxW field-fit squeeze (public + atlas
+paths) applied to EIS rows, softkeys, top-bar fields; opts.halo
+dark outline for text over arcs/map; anchors fixed (FFlow value,
+DEST/ETE, 1C/2M right-anchor, tape-edge label suppression,
+FEET/baro below tape, AUTO range box clear of 330 label, NRST
+freq row spacing, inset label draw order). Programmatic text-box
+audit over all pages/rows/popups/airframes/scenarios: remaining
+overlaps are covered-by-design (tape drum, engine window over
+inset, popup over FEET, rotated W&B axis label). Values unchanged,
+zero invention.

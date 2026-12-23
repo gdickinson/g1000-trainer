@@ -968,4 +968,26 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(html29.includes("Slice 29"), "slice29 page note");
   P.perspSetMFD("Map", "Navigation Map"); S.fplView = "Wide";
 }
+// Slice 30: text overrun root-cause fix (Guy screenshot Dec 23).
+// gtxt maxW fit caps rendered advance; halo for arc/map text;
+// EIS R/FFlow, DEST/ETE, 1C/2M, tape-edge, AUTO-box anchors fixed.
+{
+  const stub30 = { save() {}, restore() {}, translate() {}, scale() {},
+    fillText() {}, strokeText() {}, measureText: () => ({ width: 100 }) };
+  const wFit = P.gtxt(stub30, "FFlow GPH", 0, 0, 13, "#fff", "right",
+    PERSP.guest.s, false, "Arial", 600, null, { maxW: 30 });
+  A(wFit === 30, "slice30 gtxt maxW fit caps advance at field width");
+  const wNat = P.gtxt(stub30, "FFlow GPH", 0, 0, 13, "#fff", "right",
+    PERSP.guest.s, false, "Arial", 600, null, { maxW: 999 });
+  A(wNat > 30 && wNat < 60, "slice30 gtxt natural advance under wide maxW");
+  const js30 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  A(js30.includes('mtxt(c, q(e.ff), 102, 246') &&
+    js30.includes("{ halo: true, maxW: 44 }") &&
+    js30.includes('ptxt(c, "2M", X(0.995)') &&
+    js30.includes("yy < y + 14 || yy > y + h - 14") &&
+    js30.includes("prect(c, 286, 262, 52, 36"),
+    "slice30 EIS/top-bar/tape/AUTO anchors fixed");
+  const html30 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html30.includes("Slice 30"), "slice30 page note");
+}
 console.log("ALL PASS (perspective)");

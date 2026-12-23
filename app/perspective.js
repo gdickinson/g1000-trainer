@@ -2201,7 +2201,12 @@ function perspAtlasText(c, s, x, y, fontPx, color, align, unit,
             align === "right" ? x - target : x;
   const capTop = y - capGuest * unit / 2;
   const inkScale = capGuest / row.cap * unit;
-  const penScale = (advCap || capGuest) / row.cap * unit;
+  // Slice 30 fit: target may be maxW-capped below the natural
+  // advance sum; squeeze pen + ink horizontally by the same ratio
+  // as the public path so the private variant cannot overrun.
+  const natural = advWidth(s, advCap || capGuest, condensed) * unit;
+  const fit = natural > 0 ? Math.min(1, target / natural) : 1;
+  const penScale = (advCap || capGuest) / row.cap * unit * fit;
   c.save(); c.imageSmoothingEnabled = true;
   for (const ch of str) {
     const g = row.glyphs[ch.codePointAt(0)];
@@ -2214,24 +2219,40 @@ function perspAtlasText(c, s, x, y, fontPx, color, align, unit,
       c.fillStyle = color || "#fff";
       c.font = `${weight} ${fontPx}px ${stack}`;
       c.textAlign = "left"; c.textBaseline = "middle";
-      c.fillText(ch, pen, y);
-      pen += advWidth(ch, advCap || capGuest, condensed) * unit;
+      c.save(); c.translate(pen, y); c.scale(fit, 1);
+      c.fillText(ch, 0, 0); c.restore();
+      pen += advWidth(ch, advCap || capGuest, condensed) * unit * fit;
       continue;
     }
     const [pg, gx, gy, gw, gh, adv, top] = g;
     if (gw > 0 && gh > 0) {
       const src = perspTinted(imgs[pg], color || "#fff", "font:" + pg);
       c.drawImage(src, gx, gy, gw, gh,
-        pen + (g[7] || 0) * inkScale, capTop + top * inkScale,
-        gw * inkScale, gh * inkScale);
+        pen + (g[7] || 0) * inkScale * fit, capTop + top * inkScale,
+        gw * inkScale * fit, gh * inkScale);
     }
     pen += adv * penScale;
   }
   c.restore(); return true;
 }
-function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, advCap) {
+function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, advCap, opts) {
   const capGuest = fontPx * CAP_RATIO / unit;
-  const target0 = advWidth(s, advCap || capGuest, condensed) * unit;
+  let target0 = advWidth(s, advCap || capGuest, condensed) * unit;
+  // Slice 30 text-fit: opts.maxW (drawing units) caps the rendered
+  // advance by extra horizontal squeeze, so a field can guarantee
+  // no overrun into its neighbour at any value length. opts.halo
+  // strokes a dark outline first so text over gauge arcs / map
+  // graphics stays legible instead of showing graphics through
+  // glyph counters (Guy screenshot Dec 23: %Pwr arc strike).
+  const fit = opts && opts.maxW && target0 > opts.maxW
+    ? opts.maxW / target0 : 1;
+  target0 *= fit;
+  if (globalThis.__PERSP_TEXT_BOXES__) {
+    const x0 = align === "center" ? x - target0 / 2 :
+               align === "right" ? x - target0 : x;
+    globalThis.__PERSP_TEXT_BOXES__.push({ s: String(s), x0, x1: x0 + target0,
+      y0: y - fontPx * 0.36, y1: y + fontPx * 0.36, y, unit, fontPx });
+  }
   if (PERSP_ASSETS && perspAtlasText(c, s, x, y, fontPx, color, align,
       unit, condensed, stack, weight, advCap, capGuest, target0))
     return target0;
@@ -2240,9 +2261,14 @@ function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, 
   c.font = `${weight} ${fontPx}px ${stack}`;
   c.textAlign = align || "left"; c.textBaseline = "middle";
   const measured = c.measureText(String(s)).width;
-  const target = advWidth(s, advCap || capGuest, condensed) * unit;
-  const xs = measured > 0 ? Math.min(1.7, Math.max(0.5, target / measured)) : 1;
-  c.scale(xs, 1); c.fillText(String(s), 0, 0);
+  const target = target0;
+  const xs = (measured > 0 ? Math.min(1.7, Math.max(0.5, target / measured)) : 1);
+  c.scale(xs, 1);
+  if (opts && opts.halo) {
+    c.strokeStyle = "rgba(0,0,0,.88)"; c.lineWidth = fontPx * 0.22;
+    c.lineJoin = "round"; c.strokeText(String(s), 0, 0);
+  }
+  c.fillText(String(s), 0, 0);
   c.restore();
   return target;
 }
@@ -2255,9 +2281,9 @@ const X = f => 1.25 * (f * PERSP.guest.w);
 const Y = f => RY * (f * PERSP.guest.h);
 const gX = gx => 1.25 * gx, gY = gy => RY * gy;
 const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00ff00", YEL = "#ffe600";
-function ptxt(c, s, x, y, size, color, align, advCap) {
+function ptxt(c, s, x, y, size, color, align, advCap, opts) {
   const f = PERSP.geom.font; // condensed OFL stack, PFD
-  return gtxt(c, s, x, y, size, color, align, 1.25, true, f.stack, f.weight, advCap);
+  return gtxt(c, s, x, y, size, color, align, 1.25, true, f.stack, f.weight, advCap, opts);
 }
 function prect(c, x, y, w, h, fill, stroke) {
   if (fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
@@ -2293,7 +2319,7 @@ function softRow(c, labels, active) {
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
     c.strokeStyle = "#555"; c.lineWidth = 1.5; c.strokeRect(i * w, y, w, h);
     if (s) ptxt(c, s, i * w + w / 2, y + h / 2 - 2, s.length > 8 ? 18 : 20,
-      inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15);
+      inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15, { maxW: w - 8 });
     const under = (active && active(i, s)) || (S.pfdRow === "svt" && s === "Wire") ||
       (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
       (S.mfdPage === "Airport Info" && (s === "Info" || s === "1"));
@@ -2320,7 +2346,7 @@ function tape(c, x0, x1, value, step, fmt, curFmt, span, side) {
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
   for (let v = Math.ceil((value - span) / step) * step; v <= value + span; v += step) {
     const yy = hy - (v - value) * per;
-    if (yy < y - 24 || yy > y + h + 24 || v < 0) continue;
+    if (yy < y + 14 || yy > y + h - 14 || v < 0) continue;
     if (side === "alt") {
       pline(c, [[x, yy], [x + 18, yy]], "#fff", 3);
       for (let m = 1; m < 5; m++) { const my = yy - m * step * per / 5;
@@ -2457,14 +2483,14 @@ function topBarPFD(c, af) {
   ptxt(c, "↔" + (comEntry && S.radio.comSel === 1
     ? S.radio.freqEntry : fmtFreq(S.sim.com1Stby)),
     X(0.875), h * 0.28, 22, S.radio.comSel === 1 ? CYAN : "#888");
-  ptxt(c, "1C", X(0.988), h * 0.28, 20,
-    S.radio.comSel === 1 ? CYAN : "#fff");
+  ptxt(c, "1C", X(0.995), h * 0.28, 20,
+    S.radio.comSel === 1 ? CYAN : "#fff", "right");
   ptxt(c, fmtFreq(S.sim.com2), X(0.790), h * 0.74, 29,
     S.radio.comSel === 2 ? "#fff" : "#bbb");
   ptxt(c, fmtFreq(S.sim.com2Stby), X(0.898), h * 0.74, 25,
     S.radio.comSel === 2 ? CYAN : "#bbb");
-  ptxt(c, "2M", X(0.988), h * 0.74, 20,
-    S.radio.comSel === 2 ? CYAN : "#bbb");
+  ptxt(c, "2M", X(0.995), h * 0.74, 20,
+    S.radio.comSel === 2 ? CYAN : "#bbb", "right");
 }
 function fuelFracs(e, af) {
   // Live L/R quantity fractions when running; captured bar
@@ -2609,9 +2635,9 @@ function drawPFDInner(c) {
       c.lineTo(bx + 27, by + 11); c.lineTo(bx + 10, by + 11); c.closePath(); c.fill();
       ptxt(c, l, bx + 19, by, 18, "#fa8", "center");
     });
-  prect(c, X(0.707), Y(0.569), X(0.082), Y(0.053), "#000");
-  ptxt(c, "FEET", X(0.748), Y(0.583), 20, CYAN, "center");
-  ptxt(c, S.baro, X(0.742), Y(0.610), 27, CYAN, "center");
+  prect(c, X(0.707), Y(0.600), X(0.082), Y(0.053), "#000");
+  ptxt(c, "FEET", X(0.748), Y(0.614), 20, CYAN, "center");
+  ptxt(c, S.baro, X(0.742), Y(0.641), 27, CYAN, "center", null, { maxW: 96 });
   // Bottom info strip background first: inset (bottom y548 display)
   // and HSI disc overlap it and draw on top, as in the native capture
   // (TA OFF SCALE / UNRES boxes sit inside the strip area).
@@ -2649,7 +2675,6 @@ function drawPFDInner(c) {
     ptxt(c, "330", ix + iw * 0.30, iy + ih * 0.36, 22, "#000", "center");
     ptxt(c, "360", ix + iw * 0.52, iy + ih * 0.30, 22, "#000", "center");
     ptxt(c, "030", ix + iw * 0.76, iy + ih * 0.38, 22, "#000", "center");
-    ptxt(c, "OLATH", ix + iw * 0.74, iy + ih * 0.46, 20, "#000", "center");
     ownship(c, ix + iw * 0.52, iy + ih * 0.70, 22);
     prect(c, ix + iw * 0.58, iy + ih * 0.60, 76, 32, "#fff", "#333");
     ptxt(c, "KIXD", ix + iw * 0.58 + 38, iy + ih * 0.60 + 16, 25, "#000", "center");
@@ -2694,9 +2719,10 @@ function drawPFDInner(c) {
       tag("+50", 0.36, 0.13); tag("+99", 0.20, 0.36);
       tag("+12", 0.24, 0.66); tag("-26", 0.20, 0.78);
     }
+    ptxt(c, "OLATH", ix + iw * 0.74, iy + ih * 0.46, 20, "#000", "center", null, { halo: true });
     ptxt(c, "300", ix + iw * 0.20, iy + ih * 0.50, 22, "#fff", "center");
-    ptxt(c, "DIBUE", ix + iw * 0.24, iy + ih * 0.57, 19, "#fff", "center");
-    ptxt(c, "ORAVE", ix + iw * 0.26, iy + ih * 0.90, 19, "#fff", "center");
+    ptxt(c, "DIBUE", ix + iw * 0.24, iy + ih * 0.57, 19, "#fff", "center", null, { halo: true });
+    ptxt(c, "ORAVE", ix + iw * 0.26, iy + ih * 0.83, 19, "#fff", "center", null, { halo: true });
     c.strokeStyle = "rgba(60,60,40,.8)"; c.lineWidth = 2;
     pline(c, [[ix, iy + ih * 0.24], [ix + iw * 0.5, iy + ih * 0.18], [ix + iw, iy + ih * 0.30]], "rgba(60,60,40,.8)", 2);
     pline(c, [[ix + iw * 0.1, iy + ih], [ix + iw * 0.45, iy + ih * 0.55], [ix + iw * 0.9, iy]], "rgba(90,90,60,.7)", 2);
@@ -3034,19 +3060,19 @@ function drawEIS(c, x, y, w, h) {
   prect(c, x, y, w, h, "#000", "#444");
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   const row = (lab, val, yy, size) => {
-    ptxt(c, lab, x + 8, yy, size || 24, "#ddd");
-    ptxt(c, String(val), x + w - 8, yy, (size || 24) + 6, "#fff", "right");
+    ptxt(c, lab, x + 8, yy, size || 24, "#ddd", null, null, { maxW: w * 0.58 });
+    ptxt(c, String(val), x + w - 8, yy, (size || 24) + 6, "#fff", "right", null, { maxW: w * 0.40 });
   };
   const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
   const pwrF = e.pwr === null ? 0 : e.pwr / 100;
   c.strokeStyle = GRN; c.lineWidth = 9;
-  c.beginPath(); c.arc(cx, y + 74, w * 0.36, ga0, ga0 + gsw * pwrF); c.stroke();
+  c.beginPath(); c.arc(cx, y + 74, w * 0.33, ga0, ga0 + gsw * pwrF); c.stroke();
   c.strokeStyle = "#333"; c.beginPath();
-  c.arc(cx, y + 74, w * 0.36, ga0 + gsw * pwrF, ga0 + gsw); c.stroke();
+  c.arc(cx, y + 74, w * 0.33, ga0 + gsw * pwrF, ga0 + gsw); c.stroke();
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(cx, y + 22); c.lineTo(cx - 11, y + 46); c.lineTo(cx + 11, y + 46); c.closePath(); c.fill();
-  ptxt(c, "% Pwr", cx - 34, y + 92, 24, "#fff", "center");
-  ptxt(c, String(q(e.pwr)), cx + 44, y + 92, 44, e.pwr === null ? "#fa8" : "#fff", "center");
+  ptxt(c, "% Pwr", cx - 30, y + 92, 24, "#fff", "center", null, { halo: true, maxW: 58 });
+  ptxt(c, String(q(e.pwr)), cx + 44, y + 92, 44, e.pwr === null ? "#fa8" : "#fff", "center", null, { halo: true, maxW: 72 });
   row("RPM", q(e.rpm), y + 142, 23);
   row('Man "Hg', q(e.man), y + 182, 23);
   // Fuel L/R + FFlow vertical bars
@@ -3060,7 +3086,7 @@ function drawEIS(c, x, y, w, h) {
   const fScale = af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0];
   fScale.forEach(v =>
     ptxt(c, String(v), x + 62, by + bh * (1 - v / (af.fuelScaleMax * 1.12)), 17, "#bbb", "center"));
-  ptxt(c, "F", x + 62, by - 14, 18, "#bbb", "center");
+  ptxt(c, "F", x + 70, by - 5, 18, "#bbb", "center");
   prect(c, x + w - 44, by, 18, bh, "#151515", "#666");
   if (e.ff !== null) prect(c, x + w - 44, by + bh * 0.55, 18, bh * 0.45, CYAN);
   if (af.ffBand === "black-rop-lop") {
@@ -3069,9 +3095,9 @@ function drawEIS(c, x, y, w, h) {
     prect(c, x + w - 48, by + bh * 0.42, 26, 14, "#000", "#fff");
     ptxt(c, "?", x + w - 58, by + bh * 0.42 + 7, 20, "#fa8", "center");
   }
-  ptxt(c, q(e.ff), x + w - 52, by + bh + 20, 28, "#fff", "right");
+  ptxt(c, q(e.ff), x + w - 44, by + bh + 20, 28, "#fff", "right", null, { maxW: 48 });
   ptxt(c, "GAL", x + 44, by + bh + 46, 20, "#bbb", "center");
-  ptxt(c, "FFlow GPH", x + w - 8, by + bh + 46, 20, "#bbb", "right");
+  ptxt(c, "FFlow GPH", x + w - 8, by + bh + 46, 20, "#bbb", "right", null, { maxW: 92 });
   pline(c, [[x + 4, by + bh + 66], [x + w - 4, by + bh + 66]], "#555", 1.5);
   row("GAL Used", e.used===null?q(null):e.used.toFixed(1), by + bh + 92, 24);
   const oilBar = (lab, val, frac, yy) => {
@@ -3108,10 +3134,10 @@ function drawEIS(c, x, y, w, h) {
   barPanel(af.tit ? "EGT/TIT" : "EGT", e.egt, yy + 2);
 }
 
-function mtxt(c, s, x, y, size, color, align, advCap) {
+function mtxt(c, s, x, y, size, color, align, advCap, opts) {
   // MFD drawing units are native px = guest*s; regular advance family.
   return gtxt(c, s, x, y, size, color, align, PERSP.guest.s, false,
-              "Arial,sans-serif", 600, advCap);
+              "Arial,sans-serif", 600, advCap, opts);
 }
 // ---- Slice 8: MFD native-PNG rebuild (840x592 display coords) ----
 // Measured Dec 22, 2026 native Screen Captures: display 840x592,
@@ -3151,11 +3177,11 @@ function topBarMFD(c, title) {
     : "__:__"), 508, 12, 14, MAG);
   mtxt(c, title, 417, 32, 17, CYAN, "center");
   prect(c, 632, 2, 206, 39, "#070714", "#444");
-  mtxt(c, "DEST " + (guid2 ? guid2.dest : "----"), 637, 12, 15, "#fff");
+  mtxt(c, "DEST " + (guid2 ? guid2.dest : "----"), 637, 12, 15, "#fff", null, null, { maxW: 52 });
   mtxt(c, "ETE " + (guid2 && guid2.eteMin !== null
     ? Math.floor(guid2.eteMin / 60) + ":" +
       String(Math.round(guid2.eteMin % 60)).padStart(2, "0")
-    : "__:__"), 689, 12, 13, MAG);
+    : "__:__"), 695, 12, 13, MAG, null, null, { maxW: 62 });
   mtxt(c, guid2 ? "DIS " + guid2.dis.toFixed(1) + "NM BRG " +
     String(guid2.dtk).padStart(3, "0") + "°"
     : "___DIS ___NM BRG ___°", 637, 32, 13, MAG);
@@ -3170,7 +3196,7 @@ function softRowNative(c, labels, active) {
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
     c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(i * w, y, w, h);
     if (s) mtxt(c, s, i * w + w / 2, y + h / 2 - 1, s.length > 8 ? 12.5 : 14,
-      grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15);
+      grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15, { maxW: w - 6 });
     const under = (active && active(i, s)) ||
       (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
       (S.mfdPage === "Airport Info" && (s === "Info" || s === "1")) ||
@@ -3186,15 +3212,15 @@ function drawEISStrip(c) {
   const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
   const pwrF = e.pwr === null ? 0 : e.pwr / 100;
   c.strokeStyle = GRN; c.lineWidth = 6;
-  c.beginPath(); c.ellipse(61, 94, 44, 44 * PERSP.guest.sy / PERSP.guest.sx, 0, ga0, ga0 + gsw * pwrF); c.stroke();
+  c.beginPath(); c.ellipse(61, 94, 40, 40 * PERSP.guest.sy / PERSP.guest.sx, 0, ga0, ga0 + gsw * pwrF); c.stroke();
   c.strokeStyle = "#333"; c.beginPath();
-  c.ellipse(61, 94, 44, 44 * PERSP.guest.sy / PERSP.guest.sx, 0, ga0 + gsw * pwrF, ga0 + gsw); c.stroke();
+  c.ellipse(61, 94, 40, 40 * PERSP.guest.sy / PERSP.guest.sx, 0, ga0 + gsw * pwrF, ga0 + gsw); c.stroke();
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(61, 58); c.lineTo(53, 76); c.lineTo(69, 76); c.closePath(); c.fill();
-  mtxt(c, "% Pwr", 36, 104, 16, "#fff", "center");
-  mtxt(c, String(q(e.pwr)), 92, 104, 30, e.pwr === null ? "#fa8" : "#fff", "center");
-  const row = (lab, val, y, vs) => { mtxt(c, lab, 5, y, 15, "#ddd");
-    mtxt(c, String(val), 117, y, vs || 20, "#fff", "right"); };
+  mtxt(c, "% Pwr", 40, 104, 16, "#fff", "center", null, { halo: true, maxW: 40 });
+  mtxt(c, String(q(e.pwr)), 92, 104, 27, e.pwr === null ? "#fa8" : "#fff", "center", null, { halo: true, maxW: 48 });
+  const row = (lab, val, y, vs) => { mtxt(c, lab, 5, y, 15, "#ddd", null, null, { maxW: 68 });
+    mtxt(c, String(val), 117, y, vs || 20, "#fff", "right", null, { maxW: 44 }); };
   row("RPM", q(e.rpm), 124); row('Man "Hg', q(e.man), 148);
   // Fuel L/R + FFlow bars y166-232 (native anchors, slice 16)
   [["L", fuelFracs(e, af)[0], 14], ["R", fuelFracs(e, af)[1], 52]].forEach(([lab, f, bx]) => {
@@ -3204,7 +3230,7 @@ function drawEISStrip(c) {
   });
   (af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0])
     .forEach(v => mtxt(c, String(v), 41, 166 + 66 * (1 - v / (af.fuelScaleMax * 1.12)), 11, "#bbb", "center"));
-  mtxt(c, "F", 41, 160, 12, "#bbb", "center");
+  mtxt(c, "F", 41, 163, 12, "#bbb", "center");
   prect(c, 96, 166, 12, 66, "#151515", "#666");
   if (af.ffBand === "black-rop-lop") {
     // SR22: black ROP/LOP band; height unknown (?), mid-scale.
@@ -3215,9 +3241,9 @@ function drawEISStrip(c) {
     c.moveTo(88, 201); c.lineTo(100, 193); c.lineTo(100, 209); c.closePath(); c.fill();
     pline(c, [[102, 201], [118, 201]], CYAN, 3);
   }
-  mtxt(c, q(e.ff), 86, 246, 19, "#fff", "right");
+  mtxt(c, q(e.ff), 102, 246, 19, "#fff", "right", null, { maxW: 30 });
   mtxt(c, "GAL", 32, 262, 13, "#bbb", "center");
-  mtxt(c, "FFlow GPH", 117, 262, 13, "#bbb", "right");
+  mtxt(c, "FFlow GPH", 117, 262, 13, "#bbb", "right", null, { maxW: 62 });
   pline(c, [[3, 271], [119, 271]], "#555", 1);
   row("GAL Used", e.used === null ? q(null) : e.used.toFixed(1), 284, 19);
   const oilBar = (lab, val, frac, y) => {
@@ -3242,7 +3268,7 @@ function drawEISStrip(c) {
       mtxt(c, String(i + 1), bx + bw / 2, top + 46, 13, i === 0 ? CYAN : "#ddd", "center");
       if (S.assist && lab.startsWith("EGT")) { c.fillStyle = CYAN; c.fillRect(bx, top + 5, bw - 6, 3); } }
     mtxt(c, lab + " °F", 5, top + 62, 15, "#ddd");
-    mtxt(c, String(q(val)), 115, top + 62, 19, val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "right");
+    mtxt(c, String(q(val)), 115, top + 62, 19, val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "right", null, { maxW: 46 });
     return top + 72;
   };
   y = barPanel("CHT", e.cht, y + 2);
@@ -3743,9 +3769,9 @@ function drawNavMap(c) {
     drawRealMap(c, 470, 400, scale, [122, 43, 840, 569], {});
     mapChrome(c, 122); cellBox(c, 720, 50);
     rangeArc(c, 470, 400, 150);
-    prect(c, 330, 262, 52, 36, "#000", CYAN);
-    mtxt(c, "AUTO", 356, 273, 13, CYAN, "center");
-    mtxt(c, S.sim.rangeNm + "NM", 356, 289, 15, "#fff", "center");
+    prect(c, 286, 262, 52, 36, "#000", CYAN);
+    mtxt(c, "AUTO", 312, 273, 13, CYAN, "center");
+    mtxt(c, S.sim.rangeNm + "NM", 312, 289, 15, "#fff", "center");
     if (S.sim.mapPan) mtxt(c, "PAN", 470, 70, 16, CYAN, "center");
     c.save(); c.translate(470 - S.sim.panE * scale, 400 + S.sim.panN * scale);
     ownship(c, 0, 0, 19); c.restore();
@@ -3775,9 +3801,9 @@ function drawNavMap(c) {
     ["35",0.52,398],["169",0.58,388],["10",0.28,222],["7",0.56,300]]);
   mapChrome(c, 122); cellBox(c, 720, 50);
   rangeArc(c, 470, 400, 150);
-  prect(c, 330, 262, 52, 36, "#000", CYAN);
-  mtxt(c, "AUTO", 356, 273, 13, CYAN, "center");
-  mtxt(c, S.sim.rangeNm + "NM", 356, 289, 15, "#fff", "center");
+  prect(c, 286, 262, 52, 36, "#000", CYAN);
+  mtxt(c, "AUTO", 312, 273, 13, CYAN, "center");
+  mtxt(c, S.sim.rangeNm + "NM", 312, 289, 15, "#fff", "center");
   const msc = 150 / S.sim.rangeNm;
   const panX = -S.sim.panE * msc, panY = S.sim.panN * msc;
   if (S.sim.mapPan) mtxt(c, "PAN", 470, 70, 16, CYAN, "center");
@@ -4328,7 +4354,7 @@ function drawNRST(c) {
   mtxt(c, "5132FT  x  100FT", 640, 330, 18, "#fff");
   nPanel(c, 613, 362, 833, 438, "Frequencies");
   [["ASOS","135.325",0],["GROUND","124.300",1],["TOWER","133.000",1]].forEach(([lab,f,cy2], i) => {
-    const y = 388 + i * 26; mtxt(c, lab, 624, y, 18, cy2 ? CYAN : "#fff");
+    const y = 386 + i * 24; mtxt(c, lab, 624, y, 18, cy2 ? CYAN : "#fff");
     if (i === 0) mtxt(c, "RX", 740, y, 13, "#ccc", "right");
     if (cy2) mtxt(c, "ⓘ", 742, y, 14, "#fff", "center");
     prect(c, 752, y - 11, 70, 22, "#111", "#666");

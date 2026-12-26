@@ -743,13 +743,19 @@ function drawInsetMap(c,x,y,w,h){
 // [guide: towered blue, non-towered purple],
 // white runway, black outline; VOR cyan hexagon 15x13; NDB magenta
 // double-ellipse 21x11; FIX cyan diamond. scale 1 = prototype size.
-function drawMapSymbol(c,p,x,y,scale){
+function drawMapSymbol(c,p,x,y,scale,mapUp){
  const s=scale||1;c.save();c.translate(x,y);c.scale(s,s);
  if(p.kind==="APT"){c.beginPath();c.arc(0,0,9.5,0,7);
   c.fillStyle=p.towered?"#3080FF":"#A03080";c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
   c.save();c.beginPath();c.arc(0,0,9.5,0,7);c.clip();
-  c.rotate(-0.6);rect(c,-8,-2,16,4,C.w);c.restore();
+  // Runway bar aligned to longest-runway orientation [guide: longest
+  // runway oriented as it runs, centred in symbol]. Data rwy is the
+  // longest runway (fetch_faa_data best_rwy); number*10 is magnetic,
+  // +MAGVAR to true, minus map-up heading for track/hdg-up maps.
+  const rm=/^(\d{1,2})/.exec(p.rwy||"");
+  c.rotate(rm?(+rm[1]*10+MAGVAR-(mapUp||0)-90)*Math.PI/180:-0.6);
+  rect(c,-8,-2,16,4,C.w);c.restore();
   c.beginPath();c.arc(0,0,9.5,0,7);c.strokeStyle=C.blk;c.stroke();}
  else if(p.kind==="VOR"){c.strokeStyle=C.cyn;c.lineWidth=1.8;c.beginPath();
   for(let k=0;k<6;k++){const a=k*Math.PI/3;const px=Math.cos(a)*7.5,py=Math.sin(a)*6.5;k?c.lineTo(px,py):c.moveTo(px,py);}

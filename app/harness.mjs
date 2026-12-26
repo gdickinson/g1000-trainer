@@ -288,7 +288,19 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
   api.drawMapSymbol(rec,{kind:"APT",towered:true},0,0,1);
   api.drawMapSymbol(rec,{kind:"APT",towered:false},0,0,1);
   A(fills[0]==="#3080FF"&&fills[1]==="#A03080",
-   "airport colours towered blue / non-towered purple "+fills.join(","));}}
+   "airport colours towered blue / non-towered purple "+fills.join(","));}
+ // Runway bar aligned to longest runway: KCDW 04/22 -> true ~027 deg,
+ // north-up rotate = (27-90)deg; track-up 90 rotates it 90 deg further.
+ {const rots=[];const rec=new Proxy({canvas:null,measureText:()=>({width:10}),
+   createLinearGradient:()=>({addColorStop(){}})},
+   {get(t,k){if(k in t)return t[k];return (...a)=>{if(k==="rotate")rots.push(a[0]);};},
+    set(t,k,v){t[k]=v;return true;}});
+  const kcdw={kind:"APT",towered:true,rwy:"04/22 4552FT"};
+  api.drawMapSymbol(rec,kcdw,0,0,1,0);
+  api.drawMapSymbol(rec,kcdw,0,0,1,90);
+  const deg=r=>Math.round(r*180/Math.PI);
+  A(deg(rots[0])===-63&&deg(rots[1])===-153,
+   "runway bar aligned 04/22 north-up/track-up "+rots.map(deg).join(","));}}
 console.log("ALL PASS");
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;

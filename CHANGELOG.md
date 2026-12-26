@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — 2026-12-26
+
+Airport symbol runway bar now aligned to the longest runway's
+orientation (was a fixed diagonal), rotating correctly on
+track/heading-up maps.
+
 ## 0.1.3 — 2026-12-26
 
 Airport symbol colours corrected to the Pilot's Guide: towered airports

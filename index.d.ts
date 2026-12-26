@@ -56,8 +56,47 @@ export interface G1000StatePatch {
   [key: string]: unknown;
 }
 
+/** An airplane that comes with the trainer. */
+export type AircraftId = "172S" | "182T";
+
+export interface GaugeConfig {
+  /** The two ends of the scale. */
+  scale: [min: number, max: number];
+  /** Colored ranges, drawn in order. */
+  bands: [from: number, to: number, color: "white" | "green" | "yellow" | "red"][];
+}
+
+/**
+ * Everything that differs between airplanes. Start from a copy of a
+ * built-in one, aircraft("172S"), and take the numbers from the
+ * airplane's own handbook. app/aircraft.js explains each field.
+ */
+export interface AircraftConfig {
+  id: string;
+  /** Reference speeds, KIAS. */
+  speeds: { vr: number; vx: number; vy: number; vglide: number };
+  /** Colored ranges of the airspeed tape, KIAS. */
+  asi: Record<"red" | "white" | "green" | "yellow", [from: number, to: number]> & { low?: [from: number, to: number] };
+  cylinders: number;
+  /** Usable gallons in both tanks, filled to the tabs and full. */
+  fuel: { tabs: number; full: number };
+  /** Engine gauges by name: man, rpm, ff, oilP, oilT, cht, egt, vac, fuel. */
+  gauges: { fuel: GaugeConfig; [name: string]: GaugeConfig };
+  /** What each engine page shows, top to bottom: [name, y]. */
+  eis: Record<"ENGINE", [name: string, ...y: number[]][]> & Partial<Record<"LEAN" | "SYSTEM", [name: string, ...y: number[]][]>>;
+  performance: {
+    /** Level flight: [power 0-1, KTAS, RPM, GPH, manifold inHg?], from 0 to 1. */
+    power: [power: number, ktas: number, rpm: number, gph: number, man?: number][];
+    /** Rate of climb at sea level with full power, ft/min at Vy. */
+    climb: number;
+    /** Stall speed with the flaps up, KIAS. */
+    stall: number;
+  };
+}
+
 export interface G1000Options {
-  aircraft?: "172S" | "182T";
+  /** A built-in airplane, or your own (default "182T"). */
+  aircraft?: AircraftId | AircraftConfig;
   /** The g1000-trainer/charts module, if charts are wanted. */
   charts?: unknown;
   flightPlan?: FlightPlanLeg[];
@@ -85,7 +124,14 @@ export interface G1000Instance {
   setState(patch: G1000StatePatch): Record<string, any>;
   setFlightPlan(legs: FlightPlanLeg[], opts?: { activeLeg?: number; directTo?: string }): string[];
   addWaypoints(list: Waypoint[]): number;
-  setAircraft(id: "172S" | "182T"): boolean;
+  /**
+   * Change airplane: its reference speeds, engine gauges, fuel and
+   * performance. False if the id is unknown; throws a TypeError that
+   * names the missing field if a config is incomplete.
+   */
+  setAircraft(aircraft: AircraftId | AircraftConfig | (string & {})): boolean;
+  /** A copy of an airplane's config, or null. */
+  aircraft(id: AircraftId | (string & {})): AircraftConfig | null;
   softkey(unit: "PFD" | "MFD", index: number): void;
   softkeyLabels(unit: "PFD" | "MFD"): string[];
   /** Bezel keys: MENU, CLR, ENT, "D→", FPL, PROC. */

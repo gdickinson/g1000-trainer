@@ -117,7 +117,8 @@ Enlarging the backing store beyond 1024×768 scales the drawing up
 
 ## API
 
-- `createG1000(options?)` — `aircraft` (`"172S" | "182T"`), `charts`
+- `createG1000(options?)` — `aircraft` (`"172S" | "182T"`, or a config
+  of your own, see [Airplanes](#airplanes)), `charts`
   (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
 - `mountPFD(el)` / `mountMFD(el)` — element (canvas created, CSS
   width 100%) or an existing canvas. Backing store defaults to
@@ -134,7 +135,8 @@ Enlarging the backing store beyond 1024×768 scales the drawing up
 - `setFlightPlan(legs, {activeLeg, directTo})` — legs are waypoint
   ids or `{id, lat, lon, name?, kind?, elev?, freq?}` objects.
   `addWaypoints(list)` registers more.
-- `setAircraft("172S" | "182T")`.
+- `setAircraft(idOrConfig)` changes airplane; `aircraft(id)` gives a copy
+  of an airplane's config.
 - Controls, if your host builds its own bezel:
   `softkey("PFD"|"MFD", 0–11)`, `softkeyLabels(unit)` (12 labels,
   for rendering your own softkey row),
@@ -189,6 +191,23 @@ g.registerCharts(charts);        // or pass { charts } to createG1000
   your own waypoints is the intended route there.
 - **Wrong CDI** — deviation follows the active leg; check
   `activeLeg` and that leg coordinates are decimal degrees.
+
+## Airplanes
+
+What differs between airplanes is data, in `app/aircraft.js`: reference
+speeds, airspeed ranges, engine gauges and what each engine page shows,
+fuel, and the performance the built-in flight model flies with. To add
+one, start from the closest and change it:
+
+```js
+const g = createG1000();
+const mine = { ...g.aircraft("172S"), id: "172R" };
+mine.speeds = { vr: 55, vx: 60, vy: 79, vglide: 65 };  // your handbook's
+g.setAircraft(mine);        // or createG1000({ aircraft: mine })
+```
+
+An incomplete config throws a `TypeError` that names what is missing. The
+trainer page starts with an airplane from its address: `?aircraft=172S`.
 
 ## Migrating from copy-pasted sources
 

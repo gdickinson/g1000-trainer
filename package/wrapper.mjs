@@ -127,7 +127,14 @@ export function createG1000(options = {}) {
     setState,
     setFlightPlan,
     addWaypoints,
-    setAircraft: id => setAircraft(id),
+    // One of the built-in airplanes by id, or your own config with an id.
+    setAircraft(aircraft) {
+      if (typeof aircraft === "string") return setAircraft(aircraft);
+      addAircraft(structuredClone(aircraft));
+      return setAircraft(aircraft.id);
+    },
+    // A copy of an airplane's config, to start your own from.
+    aircraft: id => Object.hasOwn(AIRCRAFT, id) ? structuredClone(AIRCRAFT[id]) : null,
     softkey: (unit, i) => onSoftkey(String(unit).toUpperCase(), i),
     softkeyLabels: unit => String(unit).toUpperCase() === "PFD" ? pfdSoftLabels() : mfdSoftLabels(),
     key: (label, unit = "MFD") => rightKey(label, String(unit).toUpperCase() === "PFD"),
@@ -171,7 +178,7 @@ export function createG1000(options = {}) {
     },
   };
 
-  if (options.aircraft) setAircraft(options.aircraft);
+  if (options.aircraft) api.setAircraft(options.aircraft);
   if (options.charts) api.registerCharts(options.charts);
   if (options.flightPlan) setFlightPlan(options.flightPlan, options.flightPlanOptions);
   if (options.state) setState(options.state);

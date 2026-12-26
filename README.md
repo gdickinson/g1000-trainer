@@ -29,7 +29,7 @@ npm install g1000-trainer
 ```js
 import { createG1000 } from "g1000-trainer";
 
-const g = createG1000({ aircraft: "172S" });   // or "182T"
+const g = createG1000({ aircraft: "172S" });   // or "182T", or your own config
 g.mountPFD(document.getElementById("pfd"));    // creates a 1024×768 canvas
 g.mountMFD(document.getElementById("mfd"));
 

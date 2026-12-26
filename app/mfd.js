@@ -131,9 +131,9 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  const L=o=>{const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
  if(m.eis){ // EIS level replaces page keys; CHKLIST12 retained
-  if(S.mfdSoft===3){const tab=S.aircraft==="172S"?35:64,full=S.aircraft==="172S"?53:87;
+  if(S.mfdSoft===3){const{tabs,full}=acft().fuel;
    return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",4:"-10 GAL",5:"-1 GAL",6:"+1 GAL",
-    7:"+10 GAL",8:tab+" GAL",9:full+" GAL",11:"BACK",12:"CHKLIST"});}
+    7:"+10 GAL",8:tabs+" GAL",9:full+" GAL",11:"BACK",12:"CHKLIST"});}
   if(m.eis==="LEAN")return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",5:"CYL SLCT",6:"ASSIST",11:"BACK",12:"CHKLIST"});
   if(m.eis==="SYSTEM")return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",7:"RST FUEL",8:"GAL REM",11:"BACK",12:"CHKLIST"});
   return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",11:"BACK",12:"CHKLIST"}); }
@@ -279,110 +279,75 @@ function eisBar(c,y,frac,label,bands,tickCount,minMax){
  const mx=Math.round(x+w*clamp(frac,0,1));
  poly(c,[[mx,y+h],[mx-11,y-4],[mx+11,y-4]],C.w,C.blk,1);
 }
+const EIS_COLOR={white:C.w,green:"#008000",yellow:C.yel,red:C.red};
 function drawEIS(c){
  c.save();c.translate(0,56);
  rect(c,0,0,151,686,"#202020");rect(c,0,0,151,3,C.blk);
- const G="#008000",e=S.engine,is172=S.aircraft==="172S",ncyl=is172?4:6;
- const arcs=()=>{ if(!is172)eisArc(c,6,(e.man-10)/25,"MAN IN",[[0,0.2,C.w],[0.2,0.52,G],[0.52,1,C.w]],11,e.man.toFixed(1),["10","35"]);
-  const rpmMax=is172?3000:2700,rpmG=is172?[2100,2700]:[2000,2400];
-  eisArc(c,is172?6:129,e.rpm/rpmMax,"RPM",
-   [[0,rpmG[0]/rpmMax,C.w],[rpmG[0]/rpmMax,rpmG[1]/rpmMax,G],[rpmG[1]/rpmMax,1,C.red]],
-   10,String(Math.round(e.rpm/10)*10),["0",String(rpmMax)]); };
- const fuelBar=y=>{const x=10,w=127,h=28,fmax=is172?30:40,px=v=>x+w*v/fmax;
-  LN(c,x,y+h,x+w,y+h,C.w,1);LN(c,x,y,x,y+h,C.w,1);LN(c,x+w,y,x+w,y+h,C.w,1);
-  for(const f of[0.25,0.5,0.75])LN(c,x+w*f,y+h,x+w*f,y+h-25,C.w,1);
-  const g=is172?[5,24]:[8,35];
-  rect(c,Math.round(px(0)),y+14,Math.round(px(1))-Math.round(px(0)),14,C.red);
-  rect(c,Math.round(px(1)),y+14,Math.round(px(g[0]))-Math.round(px(1)),14,C.yel);
-  rect(c,Math.round(px(g[0])),y+14,Math.round(px(g[1]))-Math.round(px(g[0])),14,G);
-  txt(c,"FUEL QTY "+(S.setup.fuelU==="L"?"L":"GAL"),73,y-16,14,C.w,"c");
-  const tri=(v,above,letter)=>{const cx=Math.round(px(v));
-   poly(c,above?[[cx,y+14],[cx-12,y-4],[cx+12,y-4]]:[[cx,y+14],[cx-12,y+32],[cx+12,y+32]],C.w,C.blk,1);
-   txt(c,letter,cx+1,above?y+2:y+26,10,C.blk,"c");};
-  tri(Math.min(e.fuelL,fmax),true,"L");tri(Math.min(e.fuelR,fmax),false,"R");
-  for(let v=0;v<fmax;v+=10)txt(c,String(v),px(v),y+45,10,C.w,"c");
-  txt(c,"F",px(fmax),y+45,10,C.w,"c");};
- // Club electrical six-line block (club wins; guide M/E BUS, M/S BATT)
- const electrical=()=>{ txt(c,"- ELECTRICAL -",73,568,14,C.w,"c");
-  const colLab=(a,b,d,y)=>{txt(c,a,14,y,14,C.w,"c");txt(c,b,73,y,14,C.w,"c");txt(c,d,137,y,14,C.w,"c");};
-  colLab("M","BUS","E",595);
-  txt(c,e.volts.toFixed(1),24,622,17,C.w,"c");txt(c,"VOLTS",74,622,14,C.w,"c");
-  txt(c,e.essVolts.toFixed(1),124,622,17,C.w,"c");
-  colLab("M","BATT","S",649);
-  const amps=(e.amps>=0?"+":"")+e.amps.toFixed(1);
-  if(e.amps<0)rect(c,0,663,151,26,C.yel);
-  const acol=e.amps<0?C.blk:C.w;
-  txt(c,amps,24,676,17,acol,"c");txt(c,"AMPS",74,676,14,acol,"c");
-  txt(c,(e.sbyAmps>=0?"+":"")+e.sbyAmps.toFixed(1),124,676,17,acol,"c");};
+ const e=S.engine,{gauges,cylinders:ncyl,eis}=acft();
+ const at=(k,v)=>{const[lo,hi]=gauges[k].scale;return(v-lo)/(hi-lo);};
+ const bands=k=>gauges[k].bands.map(([lo,hi,col])=>[at(k,lo),at(k,hi),EIS_COLOR[col]]);
+ const ends=k=>gauges[k].scale.map(String);
  const row=(l,v,y)=>{txt(c,l,10,y,14,C.w);txt(c,v,141,y,17,C.w,"r");};
- if(S.mfd.eis==="LEAN"){
-  // Stream layout [E]: 182T 0x720d0 / 172 0x71ad0. Arcs remain; FFLOW
-  // numeric (182 y252 above EGT graph / 172 y550 below CHT); type43 EGT
-  // column graph, EGT text, DPEAK label/value, type43 CHT graph, CHT
-  // text, fuel bar. No page title (none in stream). Per-cyl offsets
-  // synthetic state; selected cyan, others white, CHT warn red [guide].
-  arcs();
-  const cylVal=(base,i,step)=>base+(i-(ncyl-1)/2)*step+((i*37)%5-2)*step*0.4;
-  const graph=(yTop,yBot,vals,lo,hi,warnHi)=>{
-   const x0=10,w=127,pitch=w/ncyl,bw=pitch*0.72;
-   for(let i=0;i<ncyl;i++){const f=clamp((vals[i]-lo)/(hi-lo),0,1),bh=(yBot-yTop)*f;
-    const col=i===e.cyl?C.cyn:(warnHi&&vals[i]>=warnHi?C.red:C.w);
-    for(let yy=yBot-4;yy>yBot-bh;yy-=6)rect(c,x0+i*pitch+(pitch-bw)/2,yy-3,bw,3,col);
-    txt(c,String(i+1),x0+i*pitch+pitch/2,yBot+16,12,i===e.cyl?C.cyn:C.w,"c");}
-   if(e.assist&&warnHi===null&&e.leanPeak!=null){ // hollow peak block [guide]
-    const f=clamp((e.leanPeak-lo)/(hi-lo),0,1),py=yBot-(yBot-yTop)*f;
-    c.strokeStyle=C.w;c.lineWidth=3;c.strokeRect(x0+e.cyl*pitch+(pitch-bw)/2,py-5,bw,6);}};
-  const egts=[...Array(ncyl)].map((_,i)=>cylVal(e.egt,i,22));
-  const chts=[...Array(ncyl)].map((_,i)=>cylVal(e.cht,i,9));
-  const selE=egts[e.cyl],selC=chts[e.cyl];
-  if(is172){
-   graph(172,272,egts,1000,1600,null); row("EGT °F",String(Math.round(selE)),321);
-   row("ΔPEAK",e.assist&&e.leanPeak!=null?String(Math.round(selE-e.leanPeak)):"___",345);
-   graph(400,470,chts,100,500,400); row("CHT °F",String(Math.round(selC)),519);
-   row("FFLOW GPH",e.ff.toFixed(1),569); fuelBar(625);
-  }else{
-   row("FFLOW GPH",e.ff.toFixed(1),271);
-   graph(290,395,egts,1100,1500,null); row("EGT °F",String(Math.round(selE)),439);
-   row("ΔPEAK",e.assist&&e.leanPeak!=null?String(Math.round(selE-e.leanPeak)):"___",463);
-   graph(485,570,chts,100,500,400); row("CHT °F",String(Math.round(selC)),604);
-   fuelBar(640);
-  }
-  c.restore();return;}
- if(S.mfd.eis==="SYSTEM"){
-  // Stream layout [E]: 182T 0x72178 / 172 0x71b78 + guide Fig 3-9 order:
-  // arcs, OIL PSI, OIL °F, ENG HRS (182 only; 172 on ENGINE), VAC bar
-  // (182 only), FFLOW GPH, GAL USED, GAL REM, fuel bar, electrical.
-  // No title, no FUEL L/R or CO rows (not in stream; CO RST key only).
-  arcs();
-  if(is172){
-   row("OIL PSI",String(Math.round(e.oilP)),212);
-   row("OIL °F",String(Math.round(e.oilT)),252);
-   row("FFLOW GPH",e.ff.toFixed(1),323);
-   row("GAL USED",e.fuelUsed.toFixed(1),365);
-   row("GAL REM",(e.galRem??e.fuelL+e.fuelR).toFixed(1),411);
-   fuelBar(461);
-  }else{
-   row("OIL PSI",String(Math.round(e.oilP)),271);
-   row("OIL °F",String(Math.round(e.oilT)),301);
-   row("ENG HRS",e.engHrs.toFixed(1),331);
-   eisBar(c,361,e.vac/7,"",[[4.5/7,5.5/7,G]],3); txt(c,"VAC",10,352,14,C.w);
-   txt(c,e.vac.toFixed(1),141,352,17,C.w,"r");
-   row("FFLOW GPH",e.ff.toFixed(1),423);
-   row("GAL USED",e.fuelUsed.toFixed(1),450);
-   row("GAL REM",(e.galRem??e.fuelL+e.fuelR).toFixed(1),480);
-   fuelBar(510);
-  }
-  electrical(); c.restore();return;}
- arcs();
- const by=is172?168:273,bstep=is172?52:46;
- const ffMax=is172?18:22; eisBar(c,by,e.ff/ffMax,"FFLOW GPH "+e.ff.toFixed(1),[[0,15/ffMax,G]],10,["0",String(ffMax)]);
- eisBar(c,by+bstep+9,e.oilP/120,"OIL PRES",[[0,20/120,C.red],[50/120,90/120,G],[115/120,1,C.red]],0);
- eisBar(c,by+2*bstep+9,(e.oilT-75)/175,"OIL TEMP",[[25/175,170/175,G],[170/175,1,C.red]],0);
- eisBar(c,by+3*bstep+9,(e.cht-100)/405,"CHT",[[100/405,400/405,G],[400/405,1,C.red]],0);
- const egtLo=is172?1000:1100,egtHi=is172?1600:1500; eisBar(c,by+4*bstep+9,(e.egt-egtLo)/(egtHi-egtLo),"EGT",[],7);
- fuelBar(is172?452:510);
- if(is172){txt(c,"ENG HRS",8,541,14,C.w);txt(c,e.engHrs.toFixed(1),148,541,17,C.w,"r");}
- electrical();
+ // LEAN: per-cyl offsets synthetic state; selected cyan, others white, CHT
+ // warn red [guide].
+ const cyls=(base,step)=>[...Array(ncyl)].map((_,i)=>base+(i-(ncyl-1)/2)*step+((i*37)%5-2)*step*0.4);
+ const egts=cyls(e.egt,22),chts=cyls(e.cht,9);
+ const graph=(yTop,yBot,vals,lo,hi,warnHi)=>{
+  const x0=10,w=127,pitch=w/ncyl,bw=pitch*0.72;
+  for(let i=0;i<ncyl;i++){const f=clamp((vals[i]-lo)/(hi-lo),0,1),bh=(yBot-yTop)*f;
+   const col=i===e.cyl?C.cyn:(warnHi&&vals[i]>=warnHi?C.red:C.w);
+   for(let yy=yBot-4;yy>yBot-bh;yy-=6)rect(c,x0+i*pitch+(pitch-bw)/2,yy-3,bw,3,col);
+   txt(c,String(i+1),x0+i*pitch+pitch/2,yBot+16,12,i===e.cyl?C.cyn:C.w,"c");}
+  if(e.assist&&warnHi===null&&e.leanPeak!=null){ // hollow peak block [guide]
+   const f=clamp((e.leanPeak-lo)/(hi-lo),0,1),py=yBot-(yBot-yTop)*f;
+   c.strokeStyle=C.w;c.lineWidth=3;c.strokeRect(x0+e.cyl*pitch+(pitch-bw)/2,py-5,bw,6);}};
+ // What a page can show, by its name in acft().eis.
+ const show={
+  man:y=>eisArc(c,y,at("man",e.man),"MAN IN",bands("man"),11,e.man.toFixed(1),ends("man")),
+  rpm:y=>eisArc(c,y,at("rpm",e.rpm),"RPM",bands("rpm"),10,String(Math.round(e.rpm/10)*10),ends("rpm")),
+  ff:y=>eisBar(c,y,at("ff",e.ff),"FFLOW GPH "+e.ff.toFixed(1),bands("ff"),10,ends("ff")),
+  oilP:y=>eisBar(c,y,at("oilP",e.oilP),"OIL PRES",bands("oilP"),0),
+  oilT:y=>eisBar(c,y,at("oilT",e.oilT),"OIL TEMP",bands("oilT"),0),
+  cht:y=>eisBar(c,y,at("cht",e.cht),"CHT",bands("cht"),0),
+  egt:y=>eisBar(c,y,at("egt",e.egt),"EGT",bands("egt"),7),
+  vac:y=>{eisBar(c,y,at("vac",e.vac),"",bands("vac"),3);txt(c,"VAC",10,y-9,14,C.w);txt(c,e.vac.toFixed(1),141,y-9,17,C.w,"r");},
+  hours:y=>{txt(c,"ENG HRS",8,y,14,C.w);txt(c,e.engHrs.toFixed(1),148,y,17,C.w,"r");},
+  hoursRow:y=>row("ENG HRS",e.engHrs.toFixed(1),y),
+  oilPRow:y=>row("OIL PSI",String(Math.round(e.oilP)),y),
+  oilTRow:y=>row("OIL °F",String(Math.round(e.oilT)),y),
+  ffRow:y=>row("FFLOW GPH",e.ff.toFixed(1),y),
+  usedRow:y=>row("GAL USED",e.fuelUsed.toFixed(1),y),
+  remRow:y=>row("GAL REM",(e.galRem??e.fuelL+e.fuelR).toFixed(1),y),
+  egtGraph:(top,bottom)=>graph(top,bottom,egts,...gauges.egt.scale,null),
+  chtGraph:(top,bottom)=>graph(top,bottom,chts,100,500,400),
+  egtRow:y=>row("EGT °F",String(Math.round(egts[e.cyl])),y),
+  chtRow:y=>row("CHT °F",String(Math.round(chts[e.cyl])),y),
+  peakRow:y=>row("ΔPEAK",e.assist&&e.leanPeak!=null?String(Math.round(egts[e.cyl]-e.leanPeak)):"___",y),
+  fuel:y=>{const x=10,w=127,h=28,fmax=gauges.fuel.scale[1],px=v=>x+w*v/fmax;
+   LN(c,x,y+h,x+w,y+h,C.w,1);LN(c,x,y,x,y+h,C.w,1);LN(c,x+w,y,x+w,y+h,C.w,1);
+   for(const f of[0.25,0.5,0.75])LN(c,x+w*f,y+h,x+w*f,y+h-25,C.w,1);
+   for(const[lo,hi,col]of gauges.fuel.bands)rect(c,Math.round(px(lo)),y+14,Math.round(px(hi))-Math.round(px(lo)),14,EIS_COLOR[col]);
+   txt(c,"FUEL QTY "+(S.setup.fuelU==="L"?"L":"GAL"),73,y-16,14,C.w,"c");
+   const tri=(v,above,letter)=>{const cx=Math.round(px(v));
+    poly(c,above?[[cx,y+14],[cx-12,y-4],[cx+12,y-4]]:[[cx,y+14],[cx-12,y+32],[cx+12,y+32]],C.w,C.blk,1);
+    txt(c,letter,cx+1,above?y+2:y+26,10,C.blk,"c");};
+   tri(Math.min(e.fuelL,fmax),true,"L");tri(Math.min(e.fuelR,fmax),false,"R");
+   for(let v=0;v<fmax;v+=10)txt(c,String(v),px(v),y+45,10,C.w,"c");
+   txt(c,"F",px(fmax),y+45,10,C.w,"c");},
+  // Club electrical six-line block (club wins; guide M/E BUS, M/S BATT)
+  electrical:()=>{ txt(c,"- ELECTRICAL -",73,568,14,C.w,"c");
+   const colLab=(a,b,d,y)=>{txt(c,a,14,y,14,C.w,"c");txt(c,b,73,y,14,C.w,"c");txt(c,d,137,y,14,C.w,"c");};
+   colLab("M","BUS","E",595);
+   txt(c,e.volts.toFixed(1),24,622,17,C.w,"c");txt(c,"VOLTS",74,622,14,C.w,"c");
+   txt(c,e.essVolts.toFixed(1),124,622,17,C.w,"c");
+   colLab("M","BATT","S",649);
+   const amps=(e.amps>=0?"+":"")+e.amps.toFixed(1);
+   if(e.amps<0)rect(c,0,663,151,26,C.yel);
+   const acol=e.amps<0?C.blk:C.w;
+   txt(c,amps,24,676,17,acol,"c");txt(c,"AMPS",74,676,14,acol,"c");
+   txt(c,(e.sbyAmps>=0?"+":"")+e.sbyAmps.toFixed(1),124,676,17,acol,"c");},
+ };
+ for(const[name,...y]of eis[S.mfd.eis]||eis.ENGINE)show[name](...y);
  c.restore();
 }
 function proj(p,cx,cy,scale,rotDeg){
@@ -1306,7 +1271,7 @@ function drawChecklist(c){ // extracted panel hierarchy, check-off persisted
  CHECKLIST.forEach(([cat,items],ci)=>{txt(c,cat,100,y,17,C.cyn);y+=28;
   items.forEach((it,ii)=>{const done=S.mfd.chkDone[ci+":"+ii];
    if(S.mfd.cursorOn&&ci===S.mfd.chkCat&&ii===S.mfd.chkItem)rect(c,96,y-20,680,28,"rgba(0,255,255,0.18)");
-   txt(c,(done?"[X] ":"[ ] ")+it,110,y,17,done?"#808080":C.w);y+=28;});
+   txt(c,(done?"[X] ":"[ ] ")+checklistText(it),110,y,17,done?"#808080":C.w);y+=28;});
   y+=8;});
  c.restore();}
 const _chartImgs={};

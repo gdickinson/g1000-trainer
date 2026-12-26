@@ -50,6 +50,17 @@ A(a.state.altTrue === 828, "altTrue defaults from alt");
 const pfdHost = new El("div"), mfdHost = new El("div");
 const pfdCanvas = a.mountPFD(pfdHost), mfdCanvas = a.mountMFD(mfdHost);
 A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] === pfdCanvas, "mount creates 1024x768 canvas");
+// Vspeed flags: tags pointing at their speed on the tape [guide Fig 2-3].
+{
+  const v = createG1000(), tips = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => k === "moveTo" ? (x, y) => { if (x === 243) tips.push(Math.round(y)); } : t[k] });
+  v.setState({ ias: 70 }); Object.assign(v.state.refs, { vr: 60, vx: 65, vy: 80, vglide: 75 });
+  v.drawPFD(ctx);
+  A(tips.join() === "286,257,171,200", "Vspeed flags point at their speeds: " + tips);
+  v.state.refs.on.vx = false; tips.length = 0; v.drawPFD(ctx);
+  A(tips.length === 3, "a flag turned off is not drawn");
+}
+
 const before = drawCalls;
 a.render();
 A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " calls)");

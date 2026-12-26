@@ -23,7 +23,8 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true })
     e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 for (const f of walk(process.argv[2] || ".")) {
   if (/\.(jpg|exe|dll|rgba|tga|dds|bmp|pvr)$/i.test(f) ||
-      (/\.png$/i.test(f) && !/(og|favicon)\.png$/.test(f))) {
+      // embed-example.png is a screenshot of the public clean-room build
+      (/\.png$/i.test(f) && !/(og|favicon|embed-example)\.png$/.test(f))) {
     console.error("binary/private file", f); fail = 1; continue;
   }
   const s = fs.readFileSync(f, "utf8");

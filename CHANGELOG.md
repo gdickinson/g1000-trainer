@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — 2026-12-26
+
+Documentation only: README screenshot and runnable quick start,
+React example, sizing/SSR guidance, charts and troubleshooting
+sections in docs/embedding.md. No code changes.
+
 ## 0.1.0 — 2026-12-26
 
 First npm release: embeddable PFD/MFD displays for downstream apps.

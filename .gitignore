@@ -1,5 +1,6 @@
 *.log
 *.png
+!docs/embed-example.png
 deploy-public/index.html
 deploy-public/og.png
 deploy-public/favicon.png

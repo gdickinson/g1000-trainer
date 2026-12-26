@@ -11,6 +11,9 @@ jobs:
       - run: node tools/build-demo.mjs /tmp/index.html --variant=public
       - run: node tools/test-perspective.mjs
       - run: node tools/build-perspective.mjs /tmp/perspective/index.html --variant=public
+      - run: node tools/build-package.mjs
+      - run: node tools/test-package.mjs
+      - run: npm pack --dry-run
       - run: node tools/leak-audit.mjs .
       - name: DCO sign-off (PRs)
         if: github.event_name == 'pull_request'

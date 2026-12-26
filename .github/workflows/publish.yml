@@ -1,0 +1,40 @@
+name: Publish to npm
+# Trusted publishing (OIDC, no stored token). One-time setup after the
+# first manual publish: npmjs.com -> g1000-trainer -> Settings ->
+# Trusted Publisher -> GitHub Actions, owner gdickinson, repository
+# g1000-trainer, workflow publish.yml, allow "npm publish".
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@latest
+      - name: Tag must match package version
+        if: github.event_name == 'release'
+        run: |
+          v=$(node -p "require('./package.json').version")
+          test "v$v" = "${{ github.event.release.tag_name }}" || {
+            echo "release tag ${{ github.event.release.tag_name }} != package version v$v"; exit 1; }
+      - run: node app/harness.mjs
+      - run: node tools/build-package.mjs
+      - run: node tools/test-package.mjs
+      - run: node tools/leak-audit.mjs .
+      - name: Publish (skip if this version is already on npm)
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if npm view "g1000-trainer@$v" version >/dev/null 2>&1; then
+            echo "g1000-trainer@$v already published; nothing to do"
+          else
+            npm publish --access public
+          fi

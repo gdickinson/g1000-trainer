@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>g1000-trainer embed example (unofficial, training only)</title>
+<style>
+ body{background:#111;color:#ddd;font-family:system-ui,sans-serif;margin:16px}
+ .panels{display:flex;gap:16px;flex-wrap:wrap}
+ .panel{flex:1 1 320px;max-width:640px}
+ .panel h2{font-size:14px;letter-spacing:.08em}
+ canvas{background:#000;border-radius:8px}
+ button{background:#222;color:#eee;border:1px solid #555;border-radius:6px;padding:6px 10px;cursor:pointer}
+</style></head><body>
+<h1>G1000 displays, embedded</h1>
+<p>Unofficial training aid — not for navigation. This page drives the
+PFD/MFD from host code, the way a flight-review or lesson app would.
+Build first (<code>npm run build</code>), then serve the repo root over
+HTTP and open <code>examples/embed.html</code>. In your own app:
+<code>npm install g1000-trainer</code> and import from the package name.</p>
+<div class="panels">
+ <div class="panel"><h2>PFD</h2><div id="pfd"></div></div>
+ <div class="panel"><h2>MFD</h2><div id="mfd"></div></div>
+</div>
+<p><button id="play">Pause replay</button>
+<button id="fpl">FPL key</button>
+<button id="hdg">HDG bug +10°</button></p>
+<script type="module">
+import { createG1000 } from "../dist/index.js";
+
+const g = createG1000({ aircraft: "172S" });
+g.mountPFD(document.getElementById("pfd"));
+g.mountMFD(document.getElementById("mfd"));
+g.setFlightPlan(
+  [{ id: "KWITE", lat: 40.92, lon: -74.42 },
+   { id: "HOSBE", lat: 40.85, lon: -74.40 },
+   "KMMU"],
+  { activeLeg: 1 });
+
+// Fake host replay: the host owns the clock and the flight data.
+let t = 0, playing = true, last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing) t += dt;
+  const f = (t % 60) / 60; // 60 s loop down final
+  g.setState({
+    lat: 40.87 - f * 0.07, lon: -74.40 + f * 0.03,
+    alt: 1800 - f * 1400, hdg: 43, trk: 43,
+    pitch: -2, roll: Math.sin(t / 3) * 3,
+    ias: 89, tas: 89, gs: 89, vs: -450, time: t,
+  });
+  g.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.getElementById("play").onclick = e => {
+  playing = !playing;
+  e.target.textContent = playing ? "Pause replay" : "Play replay";
+};
+document.getElementById("fpl").onclick = () => g.key("FPL");
+document.getElementById("hdg").onclick = () => g.knob("HDG", 10);
+</script>
+</body></html>

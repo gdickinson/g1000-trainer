@@ -9,7 +9,7 @@ const bad = [/blitzortung/i, /font-full/, /textures-full/,
   /font-persp-full/, /textures-persp-full/, /__PERSP_ASSETS__/,
   /PERSP-CANARY/, /perspective\/full/, /std_hsi_/, /atlas_nxi/,
   /g1000-trainer-eosin/, /BETA_PASSWORD/, /data:image\/png/];
-const seamFile = f => /(leak-audit|build-demo|build-perspective|test-public-routing|test-perspective)\.mjs$/.test(f)
+const seamFile = f => /(leak-audit|build-demo|build-perspective|build-package|test-public-routing|test-perspective)\.mjs$/.test(f)
   || /(AGENTS|CONTRIBUTING|GOVERNANCE)\.md$/.test(f);
 const seamLine = (f, line) =>
   // build/audit scripts: guard, denylist and overlay-filename lines
@@ -33,7 +33,7 @@ for (const f of walk(process.argv[2] || ".")) {
       if (re.test(line)) { console.error("leak", re, f, line.slice(0, 120)); fail = 1; }
   }
   // Pasted-asset heuristic: very long base64 blob outside known data.
-  if (!/(charts-data\.js|\.b64)$/.test(f) && /[A-Za-z0-9+/=]{2000,}/.test(s)) {
+  if (!/(charts-data\.js|dist\/charts\.js|\.b64)$/.test(f) && /[A-Za-z0-9+/=]{2000,}/.test(s)) {
     console.error("long base64 blob", f); fail = 1;
   }
 }

@@ -12,6 +12,27 @@ Training only — not for navigation.** Names used nominatively.
     node tools/build-demo.mjs /tmp/index.html --variant=public
 Open the built file, click to start. No install, no server required.
 
+## Embed in your app (npm)
+The PFD/MFD displays are published as a package for downstream apps —
+flight-review tools, lesson players, panel builders — no copy-pasting:
+
+    npm install g1000-trainer
+
+```js
+import { createG1000 } from "g1000-trainer";
+const g = createG1000({ aircraft: "172S" });
+g.mountPFD(el1); g.mountMFD(el2);
+g.setFlightPlan([{ id: "KWITE", lat: 40.92, lon: -74.42 }, "KMMU"], { activeLeg: 0 });
+g.setState({ lat, lon, alt, hdg, trk, pitch, roll, ias, gs, vs });
+g.render(); // host owns the clock; nothing auto-runs or fetches
+```
+
+Entry points: `g1000-trainer` (with bundled regional data),
+`g1000-trainer/core` (displays only), `g1000-trainer/charts` (opt-in
+plates), `g1000-trainer/global` (CDN script). Full API, licensing
+notes and migration guide: [docs/embedding.md](docs/embedding.md).
+Runnable example: [examples/embed.html](examples/embed.html).
+
 ## Clean-room assets
 Symbology originally redrawn as vector paths; bitmap font generated from
 Noto Sans Condensed SemiBold outlines (SIL OFL 1.1, see licenses/) at native

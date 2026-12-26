@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.20 — 2026-12-26
+
+Page-menu scrolling skips greyed-out options; menu opens on first
+enabled item.
+
 ## 0.1.19 — 2026-12-26
 
 Holds wired end to end: Direct-To HOLD? option, PFD FPL-window hold

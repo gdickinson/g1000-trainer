@@ -411,7 +411,8 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
  else if(p==="SETUP")items=["Save Profile","Load Profile","Next Profile"];
  else if(p==="CHKLIST")items=["Reset Checklist"];
  else items=["No Options"];
- S.mfd.menu={items,idx:0,disabled}; S.mfd.cursorOn=true; }
+ S.mfd.menu={items,idx:Math.max(0,items.findIndex(it=>!disabled.includes(it))),disabled};
+ S.mfd.cursorOn=true; }
 function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx];
  if(m.disabled&&m.disabled.includes(it))return; S.mfd.menu=null;
  if(it==="Map Setup")S.mfd.mapSetup=!S.mfd.mapSetup;
@@ -571,7 +572,10 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else setMfdPage(d>0?"NAVMAP":"NRSTAPT"); // from FPL/PROC/CHKLIST enter group ring
   return; }
  // inner: cursor/edit when cursor on, else page within group
- if(S.mfd.menu){S.mfd.menu.idx=clamp(S.mfd.menu.idx+d,0,S.mfd.menu.items.length-1);return;}
+ if(S.mfd.menu){ // scrolling skips greyed-out options [oracle behaviour]
+  const m=S.mfd.menu,dis=m.disabled||[];let i=m.idx;
+  do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
+  if(!dis.includes(m.items[i]))m.idx=i; return;}
  if(S.dtoWin&&S.dtoWin.stage==="activate"){S.dtoWin.hold=!S.dtoWin.hold;return;}
  if(S.dtoWin){const ms=dtoMatches(S.dtoTyped);const ids=ms.map(w=>w.id);
   let i=ids.indexOf(S.dtoWin.id);i=(i+d+ids.length)%ids.length;S.dtoWin.id=ids[i];S.dtoWin.stage="edit";return;}

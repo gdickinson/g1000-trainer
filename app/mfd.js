@@ -627,8 +627,8 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
-  if(p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40){
-   // Runway extension [guide Table 5-2, max 100]: centreline dashes
+  if(p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40&&S.fpl.includes(p.id)){
+   // Runway extension, FPL airports only: centreline dashes
    // beyond both thresholds of longest runway, 1.5 NM each end.
    const a=(p.rwyTrue-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
    c.save();c.strokeStyle="rgba(255,255,255,0.55)";c.lineWidth=1.4;

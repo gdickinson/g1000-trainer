@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 — 2026-12-26
+
+Runway-extension centrelines only for airports in the flight plan.
+
 ## 0.1.16 — 2026-12-26
 
 Airways per guide: low gray, high green drawn on top, no route

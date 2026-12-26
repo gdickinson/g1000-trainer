@@ -729,22 +729,18 @@ function drawNavMap(c){
   if(prods.length)drawWxOverlay(c,cx,cy,scale,rot,[mx,my,mw,mh],prods);}
  if(S.mfd.layers.AIRWAYS&&typeof FAA_AIRWAYS!=="undefined"){
   // Real airways from FAA CIFP ER records [public domain]; softkey
-  // cycle ON(all)/LO(V,T)/HI(J,Q). Labels at segment midpoints.
-  const mode=mfdSoftInit().airwy||1,seen=new Set();
-  for(const aw of FAA_AIRWAYS){
-   if(mode===2&&aw.cls!=="L")continue; if(mode===3&&aw.cls!=="H")continue;
-   c.strokeStyle=aw.cls==="H"?"rgba(120,200,255,0.65)":"rgba(255,255,255,0.55)";
+  // cycle ON(all)/LO(V,T)/HI(J,Q).
+  const mode=mfdSoftInit().airwy||1;
+  // Guide: low airways gray, high green, high drawn on top; no labels.
+  for(const cls of["L","H"])for(const aw of FAA_AIRWAYS){
+   if(aw.cls!==cls)continue;
+   if(mode===2&&cls!=="L")continue; if(mode===3&&cls!=="H")continue;
+   c.strokeStyle=cls==="H"?"rgba(0,200,80,0.75)":"rgba(170,170,170,0.65)";
    c.lineWidth=1.2;c.beginPath();
    for(let i=0;i<aw.p.length;i+=2){
     const[x,y]=projLL(aw.p[i],aw.p[i+1],cx,cy,scale,rot,S.mfd.panX,S.mfd.panY);
     i?c.lineTo(x,y):c.moveTo(x,y);}
-   c.stroke();
-   if(!seen.has(aw.id)&&rangeNm<=150){seen.add(aw.id);
-    const mid=(aw.p.length>>2<<1);
-    const[x,y]=projLL(aw.p[mid],aw.p[mid+1],cx,cy,scale,rot,S.mfd.panX,S.mfd.panY);
-    if(x>mx+16&&x<mx+mw-16&&y>my+12&&y<my+mh-12){
-     rect(c,x-14,y-7,28,14,"rgba(0,0,0,0.65)");
-     txt(c,aw.id,x,y,10,aw.cls==="H"?"#9CD6FF":C.w,"c");}}}}
+   c.stroke();}}
  if(S.mfd.layers.RADAR)txt(c,"RADAR (synthetic)",mx+10,my+mh-12,12,C.cyn);
  c.restore();
  {const prods=wxActiveProducts();

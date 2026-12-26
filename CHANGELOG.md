@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.16 — 2026-12-26
+
+Airways per guide: low gray, high green drawn on top, no route
+labels (0.1.15 labels/white-blue colours were invented).
+
 ## 0.1.15 — 2026-12-26
 
 Real airways from FAA CIFP ER records (public domain, same cycle):

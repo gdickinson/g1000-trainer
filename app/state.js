@@ -122,9 +122,8 @@ let _baroSeen=29.92,_altIndSeen=2500,_hdgBugSeen=360,_altBugSeen=3000;
 const baroOffset=()=>(S.baro-29.92)*1000;
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
  _baroSeen=v; _altIndSeen=S.alt; return S.baro; }
-function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug;
- if(S.afcs.pitchCoupled==="ALT"||S.afcs.pitchArmed==="ALTS")S.afcs.altRef=S.altBug;
- return S.altBug; } // ALT ref follows bug while armed OR coupled
+function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=false;
+ return S.altBug; } // Selected Altitude only: the ALT reference stays [guide p447]
 const DEMO_MODES=["MANUAL","TRK FPL","TRK FPL+V"];
 function setDemoMode(m){ if(!DEMO_MODES.includes(m))return false;
  S.demoMode=m; S.demoAlt=S.altBug; S.demoHdg=S.hdgBug; return true; } // capture current alt/bug on switch [I]
@@ -203,7 +202,7 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
    clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-25,25);
  else if(a.rollCoupled==="ROL") rollCmd=S.roll; // ROL holds current bank [guide]
- if(a.pitchCoupled==="ALT") pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5); // PD on indicated, no steady-state offset
+ if(a.pitchCoupled==="ALT") pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
  else if(a.pitchCoupled==="VS") pitchCmd=clamp(Math.atan2(a.vsRef/101.27,Math.max(S.tas,30))*180/Math.PI+(a.vsRef-S.vs)*0.002,-11.5,12.5);
  else if(a.pitchCoupled==="FLC") pitchCmd=clamp(2+(S.ias-S.iasBug)*0.15,-11.5,12.5); // FLC ref = IAS bug
  else if(a.pitchCoupled==="VPTH"){const vc=vnvCalc();
@@ -232,22 +231,26 @@ function afcsPress(k){ const a=S.afcs;
    a.pitchArmed2=cdiLabel()==="GPS"?"GP":cdiLabel()==="LOC1"?"GS":"";} }
  else if(k==="BC"){ a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // LOC backcourse, reverse sensing in cdiDev
  else if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
-  else if(Math.abs(S.alt-S.altBug)<50){a.pitchCoupled="ALT";a.pitchArmed="";}
-  else {a.pitchArmed=a.pitchArmed==="ALTS"?"":"ALTS"; a.altRef=S.altBug;} } // arm, capture continuously
+  else {a.pitchCoupled="ALT"; a.altRef=S.demoAlt=Math.round(S.alt/10)*10;} } // holds the present altitude, nearest 10 ft [guide p447]
  else if(k==="VS"){ if(a.pitchCoupled==="VS")a.pitchCoupled="PIT";
   else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,2000);} } // ALT/VPTH stays armed for capture
  else if(k==="FLC"){ if(a.pitchCoupled==="FLC")a.pitchCoupled="PIT";
   else {a.pitchCoupled="FLC"; S.iasBug=100;} } // oracle FLC ref 100KT // ALT/VPTH stays armed
  else if(k==="VNV"){ a.pitchArmed=a.pitchArmed==="VPTH"?"":"VPTH"; }
  else if(k==="UP"||k==="DN"){ noseAdjust(k==="UP"?1:-1); } // NOSE UP/DN bezel labels
+ armAlts();
 }
+// ALTS is armed whenever PIT/VS/FLC is active [guide Table 7-2]. altLeft:
+// just left the Selected Altitude, no recapture until 50 ft away.
+function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC"].includes(a.pitchCoupled);
+ if(on&&!a.pitchArmed)a.pitchArmed="ALTS"; else if(!on&&a.pitchArmed==="ALTS")a.pitchArmed="";
+ return on; }
 // NOSE UP/DN adjusts the active pitch reference, clamped [guide increments
 // VS 100 fpm / FLC 1 kt / PIT 0.5deg approx - flagged U exact steps]
 function noseAdjust(d){ const a=S.afcs;
  if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,2000);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,40,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
- else if(a.pitchCoupled==="ALT"||a.pitchArmed==="ALTS")setAltBug(S.altBug+d*100);
- else {a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
+ else if(a.pitchCoupled!=="ALT"){a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
 function afcsCapture(){ const a=S.afcs;
  // Roll capture gates [guide behaviour; LOC factor E gains-afcs]:
  // GPS roll-steering captures on XTK (DTO leg origin = aircraft, XTK~0,
@@ -261,11 +264,14 @@ function afcsCapture(){ const a=S.afcs;
   else if(a.rollArmed==="LOC1"||a.rollArmed==="BC")cap=dev<0.4&&intercept<45;
   else cap=dev<0.5&&intercept<60; // VOR1/VOR2
   if(cap){ a.rollCoupled=a.rollArmed; a.rollArmed=""; } }
- if(a.pitchCoupled==="ALT"||a.pitchArmed==="ALTS")a.altRef=S.altBug; // ref follows bug even on direct assignment
- if(a.pitchArmed==="ALTS"&&Math.abs(S.alt-S.altBug)<60){a.pitchCoupled="ALT";a.pitchArmed="";} // capture on INDICATED alt
  if(a.pitchArmed2){ const v=vertDev();
   if(v&&Math.abs(v.dev)<0.5&&(a.rollCoupled===cdiLabel()||a.rollCoupled==="BC")){
    a.pitchCoupled=a.pitchArmed2; a.pitchArmed2=""; } }
+ const off=S.altBug-S.alt; // INDICATED alt; hold at 50 ft [guide p446]
+ if(a.wasAlt&&a.altRef===S.altBug)a.altLeft=true;
+ if(Math.abs(off)>=50)a.altLeft=false;
+ if(armAlts()&&Math.abs(off)<50&&off*S.vs>0&&!a.altLeft){a.pitchCoupled="ALT";a.altRef=S.altBug;armAlts();}
+ a.wasAlt=a.pitchCoupled==="ALT";
 }
 // Demo flight drivers (afd-demo-logic §3 / gains §6): priority AP servo >
 // manual axes > demo. MANUAL holds demo heading (HDG bug polled into it)
@@ -287,8 +293,8 @@ function legSteerRoll(){ return gpsSteerRoll(); }
 function demoCommands(fd){ const a=S.afcs;
  if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
-  if(a.pitchArmed==="ALTS")pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5);
-  else if(["ALT","VS","FLC","VPTH","GS","GP"].includes(a.pitchCoupled))pitchCmd=fd.pitchCmd;
+  if(["VS","FLC","VPTH","GS","GP"].includes(a.pitchCoupled))pitchCmd=fd.pitchCmd;
+  else if(a.pitchArmed==="ALTS")pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5);
   else pitchCmd=altHoldPitch(S.demoAlt);
   return{pitchCmd,rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4}; }
  return{pitchCmd:altHoldPitch(S.demoAlt), // MANUAL
@@ -390,7 +396,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   const vc=vnvCalc();
   if(S.afcs.pitchArmed==="VPTH"&&vc&&vc.timeToTod<=0){S.afcs.pitchCoupled="VPTH";S.afcs.pitchArmed="";S.vnv.active=true;}
   if(S.vnv.active&&S.alt<=S.vnv.alt+20){S.vnv.active=false;
-   if(S.afcs.pitchCoupled==="VPTH"){S.afcs.pitchCoupled="ALT";setAltBug(S.vnv.alt);}} // capture at VNV target [I]
+   if(S.afcs.pitchCoupled==="VPTH"){S.afcs.pitchCoupled="ALT";S.afcs.altRef=S.demoAlt=S.vnv.alt;}} // capture at VNV target [I]
   checkAlerts(ddis);
  }
 }

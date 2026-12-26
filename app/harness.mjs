@@ -593,13 +593,28 @@ console.log("ALL PASS");
  // ALT bug climb capture: VS climb, ALT armed, ref follows bug, capture couples
  resetSim(); S.afcs.ap=true; api.afcsPress("HDG"); S.hdgBug=360;
  api.setAltBug(3500); api.afcsPress("ALT");
- A(S.afcs.pitchArmed==="ALTS"&&S.afcs.altRef===3500,"ALT arms, ref=bug");
- api.setAltBug(3400); A(S.afcs.altRef===3400,"ALT ref follows bug while armed");
- api.setAltBug(3500); api.afcsPress("VS"); for(let i=0;i<5;i++)api.afcsPress("UP");
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===2500&&!S.afcs.pitchArmed,"ALT holds present altitude, not the bug ref="+S.afcs.altRef);
+ api.afcsPress("VS"); for(let i=0;i<5;i++)api.afcsPress("UP");
+ A(S.afcs.pitchArmed==="ALTS","VS arms ALTS by itself");
  A(S.afcs.vsRef>=400&&S.afcs.vsRef<=600,"VS ref ~500 via NOSE UP (syncs current VS) vsRef="+S.afcs.vsRef);
  step(7200); // 180 s
  A(S.afcs.pitchCoupled==="ALT","ALT capture couples mode="+S.afcs.pitchCoupled);
  A(Math.abs(S.alt-3500)<60,"ALT capture holds bug alt="+Math.round(S.alt));
+ A(S.afcs.altRef===3500,"captured Selected Altitude is the ref="+S.afcs.altRef);
+ // Holding: the knob sets the next altitude only; FLC/VS/PIT then capture it
+ api.setAltBug(4500); step(2400);
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===3500&&Math.abs(S.alt-3500)<60,"ALT knob does not move the reference alt="+Math.round(S.alt));
+ S.throttle=0.95; api.afcsPress("FLC");
+ A(S.afcs.pitchCoupled==="FLC"&&S.afcs.pitchArmed==="ALTS","FLC arms ALTS by itself"); step(16000);
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===4500&&Math.abs(S.alt-4500)<60,"FLC captures the next altitude alt="+Math.round(S.alt));
+ // Leaving the Selected Altitude is not recaptured on the spot
+ api.afcsPress("VS"); for(let i=0;i<5;i++)api.afcsPress("DN"); step(1200);
+ A(S.afcs.pitchCoupled==="VS"&&S.alt<4450,"VS leaves the held altitude alt="+Math.round(S.alt));
+ for(let i=0;i<10;i++)api.afcsPress("UP"); step(4800);
+ A(S.afcs.pitchCoupled==="ALT"&&Math.abs(S.alt-4500)<60,"and captures it coming back alt="+Math.round(S.alt));
+ api.afcsPress("ALT"); A(S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchArmed==="ALTS","ALT again -> PIT, ALTS armed");
+ {const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.pitch===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch, not the bug");}
+ S.throttle=0.62;
  // FLC sign: IAS above bug pitches up (slow down), below pitches down
  S.afcs.pitchCoupled="FLC"; S.iasBug=90; S.ias=120;
  A(api.fdCommands().pitchCmd>S.pitch,"FLC fast -> pitch up cmd="+api.fdCommands().pitchCmd.toFixed(1));
@@ -622,8 +637,8 @@ console.log("ALL PASS");
  A(Math.abs(S.alt-1500)<5,"baro direct set re-syncs indicated alt="+Math.round(S.alt));
  api.setBaro(29.92); step(1);
  // ALT capture uses indicated, not true
- resetSim(); api.setBaro(30.92); api.setAltBug(3500); api.afcsPress("ALT");
- A(S.afcs.pitchCoupled==="ALT","ALT couples on indicated 3500 (true 2500)");
+ resetSim(); api.setBaro(30.92); api.afcsPress("ALT");
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===3500,"ALT holds indicated 3500 (true 2500)");
 
  // NAV coupling sign: east of northbound leg -> needle left, bank left
  resetSim(); S.lat=40.94; S.lon=-74.15; S.hdg=30; // east/right of KCDW->DOWDY
@@ -676,9 +691,12 @@ console.log("ALL PASS");
  A(Math.abs(api.xtkNm())<xtk0-1,"demo TRK FPL XTK converges "+xtk0.toFixed(1)+"->"+Math.abs(api.xtkNm()).toFixed(2));
  A(Math.abs(S.alt-2500)<100,"demo TRK FPL altitude hold alt="+Math.round(S.alt));
  // TRK FPL+V: pitch follows armed ALT bug
- api.setDemoMode("TRK FPL+V"); api.setAltBug(3000); api.afcsPress("ALT");
+ api.setDemoMode("TRK FPL+V"); S.afcs.pitchCoupled="PIT"; api.setAltBug(3000); step(1);
  A(S.afcs.pitchArmed==="ALTS","TRK FPL+V ALT armed");
  step(3600); A(S.alt>2750,"demo TRK FPL+V climbs to bug alt="+Math.round(S.alt));
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===3000,"demo TRK FPL+V captures");
+ api.setAltBug(2500); step(3600);
+ A(Math.abs(S.alt-2500)<100&&S.afcs.altRef===3000,"AP off: demo follows the knob, ALT reference stays alt="+Math.round(S.alt));
 
  // Tapes live + MP/RPM stable at fixed throttle (Guy bug: frozen tapes,
  // MP/RPM wandering). ALT bug drives demo altitude; pitch bleeds IAS.
@@ -739,9 +757,9 @@ console.log("ALL PASS");
  keydown("q"); A(S.hdgBug===359,"key q HDG bug -1");
  keydown("a"); keydown("a"); A(S.hdgBug===1,"key a HDG bug +1 wrap");
  S.afcs.pitchArmed="ALTS"; api.setAltBug(14900);
- keydown("w"); A(S.altBug===15000&&S.afcs.altRef===15000,"key w ALT bug clamp+ref");
+ keydown("w"); A(S.altBug===15000,"key w ALT bug clamp");
  keydown("w"); A(S.altBug===15000,"key w ALT bug stays clamped");
- keydown("s"); A(S.altBug===14900&&S.afcs.altRef===14900,"key s ALT bug -100 ref follows");
+ keydown("s"); A(S.altBug===14900,"key s ALT bug -100");
  S.afcs.pitchArmed="";
  api.setDemoMode("MANUAL"); keydown("d");
  A(S.demoMode==="TRK FPL","key d demo -> TRK FPL");
@@ -1035,7 +1053,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
  S.lat=40.895;S.lon=-74.30;S.hdg=180;S.hdgBug=180;S.cdiSource="GPS";S.obs=false;
  S.afcs.ap=true;S.afcs.fd=true;S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";
- S.afcs.pitchCoupled="ALT";api.setAltBug(Math.round(S.alt));
+ S.afcs.pitchCoupled="ALT";S.afcs.altRef=Math.round(S.alt);
  api.dtoActivate("KHPN"); // fix NE, heading south: intercept >60
  api.afcsPress("NAV");
  A(S.afcs.rollArmed==="GPS","NAV arms GPS");

@@ -434,7 +434,11 @@ function holdAtPresentPosition(opts){
  if(!w){w={id,name:"Hold present position",lat:S.lat,lon:S.lon,kind:"USER",freq:null};WPTS.push(w);}
  w.lat=S.lat;w.lon=S.lon;
  if(!S.fpl.includes(id))S.fpl.splice(S.fplActive+1,0,id);
- return loadHold(id,opts); }
+ const ok=loadHold(id,opts);
+ if(ok){ // ACTIVATE: offroute DTO hold, sequencing suspends [guide]
+  S.hold.active=true;S.seqSuspended=true;S.directTo=id;
+  S.dtoFrom={lat:S.lat,lon:S.lon};S.crs=Math.round(holdInbound(S.hold));}
+ return ok; }
 function exitHold(){ if(!S.hold)return false; S.hold.active=false;
  S.seqSuspended=false; return true; } // SUSP: resume sequencing [guide]
 function removeHold(){ const had=!!S.hold; S.hold=null;S.seqSuspended=false;return had; }
@@ -559,9 +563,10 @@ function suspPress(){ // OBS softkey reads SUSP: exit hold / resume to missed [g
 // direct / teardrop / parallel, mirrored for left turns.
 function holdEntry(h,hdg){ const inb=holdInbound(h);
  let rel=((hdg-inb)%360+360)%360; if(h.turn==="LEFT")rel=(360-rel)%360;
- if(rel>180&&rel<=290)return "TEARDROP";
- if(rel>290||rel<=70)return "PARALLEL";
- return "DIRECT"; }
+ // AIM 5-3-8 (right): direct 180 (70L..110R), teardrop 70, parallel 110
+ if(rel<=110||rel>=290)return "DIRECT";
+ if(rel<=180)return "TEARDROP";
+ return "PARALLEL"; }
 // FPL display rows: enroute, approach header, approach legs, missed header,
 // missed legs [guide header line]. idx = S.fpl index or null for headers.
 function fplRows(){ const L=aprLoaded(),rows=[];

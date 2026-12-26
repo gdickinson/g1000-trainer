@@ -637,17 +637,33 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
    c.moveTo(x-ux*11,y-uy*11);c.lineTo(x-ux*(11+1.5*scale),y-uy*(11+1.5*scale));
    c.stroke();c.restore();}
   if(S.hold&&p.id===S.hold.fix){
-   // Hold racetrack: inbound leg to fix, outbound offset by turn side.
+   // Racetrack: two straights + two 180deg std-rate turns. Inbound
+   // leg ends at fix; outbound offset to holding side (right of
+   // inbound course for right turns). Turn radius from groundspeed
+   // at 3deg/s: R(nm)=GS/(20*pi)... GS kt -> nm/s / omega.
    const h=S.hold,inb=(holdInbound(h)-rot-90)*Math.PI/180;
-   const legNm=h.mode==="DIST"?h.len:h.len*2; // 1min ~2NM at 120kt
-   const L=Math.max(18,legNm*scale),W=L*0.45,sgn=h.turn==="RIGHT"?1:-1;
-   const ux=Math.cos(inb),uy=Math.sin(inb),px=-uy*sgn,py=ux*sgn;
+   const gs=Math.max(S.gs||110,60);
+   const rNm=gs/3600/(3*Math.PI/180);
+   const legNm=h.mode==="DIST"?h.len:h.len*gs/60;
+   const L=Math.max(10,legNm*scale),R=Math.max(6,rNm*scale);
+   const sgn=h.turn==="RIGHT"?1:-1;
+   const ux=Math.cos(inb),uy=Math.sin(inb);
+   const px=-uy*sgn,py=ux*sgn; // holding-side normal (screen)
+   // inbound straight: A -> fix; outbound: B -> C offset 2R
+   const Ax=x-ux*L,Ay=y-uy*L;
+   const Bx=x+px*2*R,By=y+py*2*R;
+   const Cx=Ax+px*2*R,Cy=Ay+py*2*R;
    c.save();c.strokeStyle=h.active?C.mag:C.w;c.lineWidth=2;c.beginPath();
-   c.moveTo(x-ux*L,y-uy*L);c.lineTo(x,y);
-   c.quadraticCurveTo(x+px*W,y+py*W,x-ux*L+px*W,y-uy*L+py*W);
-   c.lineTo(x-ux*L,y-uy*L);
-   c.quadraticCurveTo(x-ux*L-px*0,y-uy*L-py*0,x-ux*L,y-uy*L);
-   c.stroke();
+   c.moveTo(Ax,Ay);c.lineTo(x,y);
+   // 180 turn at fix end: centre fix+px*R, from fix around to B
+   for(let i=1;i<=24;i++){const a=i/24*Math.PI;
+    const vx=-px*Math.cos(a)+ux*Math.sin(a),vy=-py*Math.cos(a)+uy*Math.sin(a);
+    c.lineTo(x+px*R+vx*R,y+py*R+vy*R);}
+   c.lineTo(Cx,Cy);
+   for(let i=1;i<=24;i++){const a=i/24*Math.PI;
+    const vx=px*Math.cos(a)-ux*Math.sin(a),vy=py*Math.cos(a)-uy*Math.sin(a);
+    c.lineTo(Ax+px*R+vx*R,Ay+py*R+vy*R);}
+   c.closePath();c.stroke();
    txt(c,holdEntry(h,S.hdg)+" ENTRY",x,y+24,11,h.active?C.mag:C.w,"c");
    c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.22 — 2026-12-26
+
+Hold racetrack redrawn true: two straights + two 180deg standard-rate
+turns (radius from groundspeed), outbound on holding side. Entry
+sectors corrected to AIM 5-3-8 (direct 180/teardrop 70/parallel 110).
+Hold at present position activates immediately and suspends FPL
+sequencing.
+
 ## 0.1.21 — 2026-12-26
 
 Hyphen/minus glyph redrawn wide and thin at every size (was a

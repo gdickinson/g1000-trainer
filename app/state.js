@@ -98,7 +98,7 @@ const S={
  fplEdit:"",fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video) dtoTyped:"",dtoWin:null, // declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
- afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0}, // GFC700 kept per Guy; no WINGS mode exists
+ afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,actConfirm:false,insetPan:false,insetPanX:0,insetPanY:0},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
@@ -196,9 +196,17 @@ function cdiDev(){ const lab=cdiLabel();
  const fs=lab==="LOC1"?2.5:10; // degrees full-scale [guide approx]
  let dev=angDiff(b,S.crs)/fs; if(S.afcs.rollCoupled==="BC"||S.afcs.rollArmed==="BC")dev=-dev; // BC reverse sensing
  return clamp(dev,-1.25,1.25); }
+// Valid deviation data for a source [guide p62, p462]: a tuned VOR, the
+// active approach's localizer (the only ones known here), or a GPS waypoint.
+function navSignal(lab=cdiLabel()){ if(lab==="GPS")return !!activeDest();
+ if(lab==="BC")lab=cdiLabel();
+ const i=lab.endsWith("2")?1:0,L=aprLoaded();
+ if(lab.startsWith("LOC"))return !!L&&S.proc.active&&(!L.freq||Math.abs(+L.freq-S.nav[i].a)<0.005);
+ return !!navStation(i); }
 // Vertical deviation is NOT lateral CDI: GS (LOC) / GP (GPS LPV-style,
 // synthetic profile to destination elev+50) computed separately.
 function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
+ if(!navSignal(lab))return null;
  const d=(L&&S.proc.active)?wpt(S.fpl[L.mapIdx]):activeDest(); if(!d)return null;
  const dis=distNm({lat:S.lat,lon:S.lon},d);
  if(lab==="LOC1"&&L&&S.proc.active&&/ILS/.test(L.name)){ if(dis>15)return null;
@@ -222,11 +230,14 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
  else if(a.pitchCoupled==="GS"||a.pitchCoupled==="GP"){const v=vertDev();
   pitchCmd=v?clamp(-3-v.dev*6,-11.5,12.5):S.pitch;} // 3deg path in this model (VS=sin(pitch)*TAS), dev+ = above => pitch down
  else if(a.pitchCoupled==="PIT") pitchCmd=S.pitch;
+ if(a.rollLost)rollCmd=0; // signal lost: wings level [guide p443]
  return{pitchCmd:clamp(pitchCmd,-20,20),rollCmd:clamp(rollCmd,-25,25)}; }
 // GFC700 AFCS [guide]. No WINGS mode. HDG toggles HDG/ROL. NAV/APR arm
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
 function afcsPress(k){ const a=S.afcs;
+ if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollLost=""; // a mode key stops the flashing [guide p443]
+ if(["ALT","VS","FLC","VNV","APR","FD"].includes(k))a.pitchLost="";
  if(k==="FD"){ if(!a.fd){a.fd=true;if(!a.pitchCoupled)a.pitchCoupled="PIT";if(!a.rollCoupled)a.rollCoupled="ROL";}
   else if(!a.ap){a.fd=false;a.pitchCoupled="";a.rollCoupled="";a.pitchArmed="";a.pitchArmed2="";a.rollArmed="";} }
  else if(k==="AP"){ const was=a.ap; a.ap=!a.ap; if(was&&!a.ap)a.apDiscUntil=S.time+5; if(a.ap){a.fd=true;a.apDiscUntil=0; // defaults ROL/PIT when no mode selected [guide]
@@ -260,12 +271,19 @@ function noseAdjust(d){ const a=S.afcs;
  else if(a.pitchCoupled==="ALT"||a.pitchArmed==="ALTS")setAltBug(S.altBug+d*100);
  else {a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
 function afcsCapture(){ const a=S.afcs;
+ // Data lost: back to ROL (wings level) / PIT, lost mode flashes up to 10 s [guide p443]
+ if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)&&!navSignal(a.rollCoupled)){
+  a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";}
+ if(["GS","GP"].includes(a.pitchCoupled)&&vertDev()?.kind!==a.pitchCoupled){
+  a.pitchLost=a.pitchCoupled;a.pitchLostAt=S.time;a.pitchCoupled="PIT";}
+ if(a.rollCoupled!=="ROL"||S.time-a.rollLostAt>=10)a.rollLost="";
+ if(a.pitchCoupled!=="PIT"||S.time-a.pitchLostAt>=10)a.pitchLost="";
  // Roll capture gates [guide behaviour; LOC factor E gains-afcs]:
  // GPS roll-steering captures on XTK (DTO leg origin = aircraft, XTK~0,
  // so NAV after DTO captures immediately and turns to DTK — Guy bug was
  // intercept<60 gate leaving GPS armed/grey with fix behind the nose).
  // VOR/LOC/BC capture on deviation + intercept (closing) criteria.
- if(a.rollArmed){ const dev=Math.abs(cdiDev());
+ if(a.rollArmed&&navSignal(a.rollArmed)){ const dev=Math.abs(cdiDev());
   const intercept=Math.abs(angDiff(cdiLabel()==="GPS"?dtkLeg():S.crs,S.hdg));
   let cap=false;
   if(a.rollArmed==="GPS")cap=Math.abs(xtkNm())<=Math.max(1.0,cdiFullScale())||dev<0.5;

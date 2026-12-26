@@ -93,10 +93,12 @@ function drawTopBar(c,unit,title){
   LN(c,389.5,27,389.5,56,C.w,1);LN(c,480.5,27,480.5,56,C.w,1);
   const a=S.afcs;
   if(a.rollArmed)txt(c,a.rollArmed,270,41,20,C.w);
-  if(a.rollCoupled)txt(c,a.rollCoupled,358,41,20,C.grn,"c");
+  // Lost mode: black on yellow in its field, flashing [guide Fig 7-4]
+  const lost=(m,x)=>{if(Math.floor(S.time*2)%2)return;const w=txtW(c,m,20)+6;rect(c,x-w/2,31,w,21,C.yel);txt(c,m,x,41,20,C.blk,"c");};
+  if(a.rollLost)lost(a.rollLost,358);else if(a.rollCoupled)txt(c,a.rollCoupled,358,41,20,C.grn,"c");
   if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
-  if(a.pitchCoupled)txt(c,a.pitchCoupled,511,41,20,C.grn,"c");
+  if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)txt(c,a.pitchCoupled,511,41,20,C.grn,"c");
   let ref=null,unit2="";
   if(a.pitchCoupled==="VS"){ref=(a.vsRef>0?"+":"")+a.vsRef;unit2="FPM";}
   else if(a.pitchCoupled==="FLC"){ref=S.iasBug;unit2="KT";} // FLC ref = IAS bug
@@ -384,9 +386,10 @@ function drawHSI(c){
  const im=tinted(S.cdiSource==="GPS"?"arrowSolid":"arrowOutline",col==="#FF00FF"?"#FF00FF":"#00FF00");
  const off=clamp(cdiDev()*0.44,-0.55,0.55)*r;
  hsiQuad(c,im,-0.20*r,-0.90*r,0.40*r,0.50*r,0,0,64,153.6);
- hsiQuad(c,im,off-0.20*r,-0.40*r,0.40*r,0.80*r,0,153.6,64,204.8);
+ const sig=navSignal(); // no bar, no TO/FROM without valid data [guide p57, p62]
+ if(sig)hsiQuad(c,im,off-0.20*r,-0.40*r,0.40*r,0.80*r,0,153.6,64,204.8);
  hsiQuad(c,im,-0.20*r,0.40*r,0.40*r,0.50*r,0,358.4,64,153.6);
- const tf=toFrom(); hsiQuad(c,tinted("triangle",col==="#FF00FF"?"#FF00FF":"#00FF00"),-0.07*r,tf==="TO"?-0.50*r:0.40*r,0.14*r,0.10*r,0,0,32,32,tf!=="TO",tf!=="TO");
+ const tf=toFrom(); if(sig)hsiQuad(c,tinted("triangle",col==="#FF00FF"?"#FF00FF":"#00FF00"),-0.07*r,tf==="TO"?-0.50*r:0.40*r,0.14*r,0.10*r,0,0,32,32,tf!=="TO",tf!=="TO");
  c.restore();
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
@@ -424,9 +427,12 @@ function drawHSI(c){
   const tim=tinted("adfTag","#00FFFF");
   if(side<0)hsiQuad(c,tim,304.1,661.6,44.5,18.6,211.2,5.63,44.8,21.38,true,false);
   else hsiQuad(c,tim,571.4,661.6,44.5,18.6,0,5.63,44.8,21.38,true,false);};
- brgTag(-1);brgTag(1);
- [0,1].forEach(i=>{const src=S.brgSrc[i],t=brgTarget(src); if(!t||src==="OFF")return;
+ // Window shown with its pointer; NO DATA without a station or waypoint, NAV
+ // keeps its frequency [guide p61; row of NO DATA not pictured, U]
+ [0,1].forEach(i=>{const src=S.brgSrc[i],t=brgTarget(src); if(src==="OFF")return; brgTag(i?1:-1);
   const x=i?681.1:238.9,al=i?"r":undefined;
+  if(!t){txt(c,"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
+   if(src.startsWith("NAV"))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
   txt(c,distNm({lat:S.lat,lon:S.lon},t).toFixed(1),x,630.6,17,C.w,al);
   txt(c,t.id,x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);});
  // ADF/DME readout + DME1/DME2 distance boxes [guide]. Two pix14 rows in

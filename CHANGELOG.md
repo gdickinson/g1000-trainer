@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6 — 2026-12-26
+
+Bearing-pointer arrowheads redrawn to reference geometry: chevron
+junction lower and wings wider/longer, BRG2 double chevron pairs
+emanating from the junction (not nested apexes), shaft lines no
+longer running into the apex; BRG2 U-fork tail proportions matched.
+
 ## 0.1.5 — 2026-12-26
 
 Airport symbols completed per Pilot's Guide Appendix F: serviced

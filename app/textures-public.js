@@ -44,23 +44,28 @@ IM.redArrow=mkTex(64,64,c=>filled(c,
 IM.vspdTag=mkTex(64,32,c=>filled(c,[[0,16],[17,6],[54,6],[54,25],[17,25]],
  "#000000","#FFFFFF",1.5));
 
-/* Bearing pointers: thin shaft (~3px in 64-wide quad), open chevron
-   head (apex top, wings at y~82), plain tail; ADF2 double head lines
-   and U-shaped tail. Crops take head (0-92) and tail (420-512). */
+/* Bearing pointers: open chevron head (junction y~48, wings to
+   x~11/53 y~88), BRG1 single shaft, BRG2 double shaft + double
+   chevron pair + U-fork tail with centre stem. Crops head 0-92,
+   tail 420-512. */
 function bearingArrow(doubleLine){
  return mkTex(64,512,c=>{
   c.strokeStyle="#FFFFFF";c.lineCap="square";
   const line=(pts,w)=>{c.lineWidth=w;c.beginPath();
    pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();};
   if(doubleLine){
-   line([[30.5,16],[30.5,420]],1.6);line([[33.5,16],[33.5,420]],1.6);
-   line([[32,16],[18,66]],2.2);line([[32,16],[46,66]],2.2);
-   line([[32,34],[20,70]],2);line([[32,34],[44,70]],2);
-   line([[23,424],[23,470],[41,470],[41,424]],2.6);
-   line([[32,470],[32,508]],2.6);
+   // Head: double shaft lines meet a junction block; two parallel
+   // chevron pairs emanate from it (outer longer/wider), shaft
+   // continues below as double line. Tail: wide U fork, centre stem.
+   line([[29.5,16],[29.5,424]],2);line([[33.5,16],[33.5,424]],2);
+   line([[27,48],[37,48]],5);
+   line([[29,48],[11,88]],3.4);line([[35,48],[53,88]],3.4);
+   line([[29,60],[16,78]],3.2);line([[35,60],[48,78]],3.2);
+   line([[22.5,424],[22.5,470],[39.5,470],[39.5,424]],3.4);
+   line([[31.5,470],[31.5,508]],3.4);
   }else{
-   line([[32,14],[32,508]],2);
-   line([[32,14],[18,66]],2.2);line([[32,14],[46,66]],2.2);
+   line([[32,16],[32,508]],2.6);
+   line([[32,48],[11,86]],3.4);line([[32,48],[53,86]],3.4);
   }
  });
 }

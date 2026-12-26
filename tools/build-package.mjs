@@ -23,11 +23,11 @@ const strip = s => s
 
 const readApp = f => strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
 
-const CORE = ["font-public.js", "textures-public.js", "state.js",
+const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "state.js",
   "wx.js", "pfd.js", "mfd.js", "bezel.js"];
 const DATA = ["data-faa.js", "data-map.js"];
 // Source order matches app/index.html (data before wx/pfd/mfd).
-const withData = [...CORE.slice(0, 3), ...DATA, ...CORE.slice(3)];
+const withData = [...CORE.slice(0, 4), ...DATA, ...CORE.slice(4)];
 
 function bundle(files) {
   const sources = files.map(f => `// ---- app/${f} ----\n` + readApp(f)).join("\n;\n");

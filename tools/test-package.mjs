@@ -148,6 +148,23 @@ a.knob("BARO", -2); A(Math.abs(a.state.baro - 29.90) < 1e-9, "knob BARO steps 0.
 a.afcs("FD"); a.step(1 / 40);
 A(true, "softkey/key/afcs/step do not throw");
 
+// Optional second face: other letters, the same layout.
+{
+  const pixels = font => {
+    let lit = 0; const boxes = [];
+    const fillRect = (x, y, w, h) => { if (w === 1 && h === 1) lit++; else boxes.push([x, y, w, h].map(v => Math.round(v * 10)).join()); };
+    const ctx = new Proxy(ctx2d(), { get: (t, k) => (k === "fillRect" ? fillRect : k in t ? t[k] : () => {}) });
+    createG1000(font && { font }).drawPFD(ctx);
+    return { lit, boxes: boxes.join(" ") };
+  };
+  const plain = pixels(), noto = pixels("noto"), other = pixels("inconsolata");
+  A(plain.lit === noto.lit, "default font is unchanged");
+  A(other.lit > 1000 && other.lit !== plain.lit, "font option changes the letters (" + plain.lit + " -> " + other.lit + " pixels)");
+  A(other.boxes === plain.boxes, "font option moves no box");
+  let error; try { createG1000({ font: "arial" }); } catch (e) { error = e; }
+  A(error instanceof TypeError, "unknown font is refused");
+}
+
 // Core entry: no bundled data, host waypoints still work.
 const core = await import("../dist/core.js");
 const c = core.createG1000();

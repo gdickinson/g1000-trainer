@@ -636,6 +636,18 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
    c.moveTo(x+ux*11,y+uy*11);c.lineTo(x+ux*(11+1.5*scale),y+uy*(11+1.5*scale));
    c.moveTo(x-ux*11,y-uy*11);c.lineTo(x-ux*(11+1.5*scale),y-uy*(11+1.5*scale));
    c.stroke();c.restore();}
+  if(S.hold&&p.id===S.hold.fix){
+   // Hold racetrack: inbound leg to fix, outbound offset by turn side.
+   const h=S.hold,inb=(holdInbound(h)-rot-90)*Math.PI/180;
+   const legNm=h.mode==="DIST"?h.len:h.len*2; // 1min ~2NM at 120kt
+   const L=Math.max(18,legNm*scale),W=L*0.45,sgn=h.turn==="RIGHT"?1:-1;
+   const ux=Math.cos(inb),uy=Math.sin(inb),px=-uy*sgn,py=ux*sgn;
+   c.save();c.strokeStyle=h.active?C.mag:C.w;c.lineWidth=2;c.beginPath();
+   c.moveTo(x-ux*L,y-uy*L);c.lineTo(x,y);
+   c.quadraticCurveTo(x+px*W,y+py*W,x-ux*L+px*W,y-uy*L+py*W);
+   c.lineTo(x-ux*L,y-uy*L);
+   c.quadraticCurveTo(x-ux*L-px*0,y-uy*L-py*0,x-ux*L,y-uy*L);
+   c.stroke();c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);
   syms.push({x,y,r:p.kind==="NDB"?11:p.svc?14:10,p});
   labs.push({p,x,y});});
@@ -1428,6 +1440,19 @@ function drawOverlays(c){
   if(off+vis<items.length)txt(c,"▼",268,47+bh-8,12,C.w,"r");
   txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
   txt(c,"return to the previous page.",148,47+bh+59,14,C.w,"c");
+  c.restore();}
+ if(S.holdEdit){ // HOLD AT window [guide]: course/dir/mode/len/turn/EFC
+  const h=S.holdEdit;c.save();c.translate(151+577,56);
+  rect(c,0,0,296,330,"#404040",C.w);txt(c,"HOLD AT "+h.fix,148,28,17,C.w,"c");
+  gbox(c,19,47,257,224,"HOLDING PATTERN");
+  const rows=[["COURSE",String(h.course).padStart(3,"0")+"\u00b0"],["DIRECTION",h.dir],
+   ["LEG MODE",h.mode],["LEG LENGTH",h.mode==="TIME"?h.len.toFixed(2)+" MIN":h.len.toFixed(1)+" NM"],
+   ["TURN",h.turn],["EFC TIME",h.efc||"----"],["LOAD?","ENT"]];
+  rows.forEach((r,i)=>{const y=77+i*30;
+   if(i===h.field)rect(c,23,y-20,249,26,C.cyn);
+   txt(c,r[0],26,y-8,14,i===h.field?C.blk:C.w);
+   txt(c,r[1],268,y-8,14,i===h.field?C.blk:C.cyn,"r");});
+  txt(c,"FMS knob edits, ENT next",148,300,14,C.w,"c");
   c.restore();}
  if(S.dtoWin&&S.dtoWin.unit!=="PFD")drawDtoWindow(c);
 }

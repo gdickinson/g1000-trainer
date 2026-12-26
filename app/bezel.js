@@ -388,13 +388,15 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
    "Load Airway","Collapse Airways","Remove Departure","Remove Arrival",
    "Remove Approach","Closest Point of FPL","Parallel Track",
    "Load Waypoint","VNV Profile","Cancel VNV","Direct-To VNV",
-   "ATK Offset","Load Approach","Load Arrival","Load Departure"];
+   "ATK Offset","Load Approach","Load Arrival","Load Departure",
+   "Hold At Waypoint","Hold At Present Position","Remove Hold"];
   disabled=["SAR","Load Airway","Closest Point of FPL","Parallel Track","Load Waypoint"];
   if(!S.mfd.cursorOn||S.fplCursor<=0)disabled.push("Activate Leg");
   if(aprLoaded())disabled.push("Invert Flight Plan"); else disabled.push("Remove Approach");
   if(!S.proc.loaded.DEP)disabled.push("Remove Departure");
   if(!S.proc.loaded.ARR)disabled.push("Remove Arrival");
-  if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","Direct-To VNV");}
+  if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","Direct-To VNV");
+  if(!S.hold)disabled.push("Remove Hold");}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Store Flight Plan",
    "Invert Flight Plan","Delete Flight Plan","Copy Flight Plan",
    "Edit Flight Plan","New Flight Plan","Show Chart"];} // catalog menu 8 [audit]
@@ -423,6 +425,11 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Cancel VNV")vnvCancel();
  else if(it==="Direct-To VNV"){if(S.vnv.wpt)openDtoWindow(false,S.vnv.wpt);}
  else if(it==="ATK Offset")S.mfd.atkEdit=!S.mfd.atkEdit;
+ else if(it==="Hold At Waypoint"||it==="Hold At Present Position"){
+  const fix=it==="Hold At Present Position"?"HOLD":(S.fpl[S.fplCursor]||activeDest()?.id);
+  S.holdEdit={fix,field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",
+   mode:"TIME",len:1,turn:"RIGHT",efc:""}; }
+ else if(it==="Remove Hold")removeHold();
  else if(it==="Load Approach"||it==="Load Arrival"||it==="Load Departure"){
   setMfdPage("PROC");procOpen();
   S.proc.option=it==="Load Approach"?3:it==="Load Arrival"?4:5;procChooseOption();}
@@ -508,6 +515,10 @@ function entPress(){ const p=S.mfd.page;
   if(ids.length)mfdSoftInit().wxInfo=ids[0].id; return;}
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)m.xm.ch=clamp(parseInt(m.xmDir,10),1,200); S.mfdSoft=5; return;}
+ if(S.holdEdit){const h=S.holdEdit;
+  if(h.field<6)h.field++;
+  else{ if(h.fix==="HOLD")holdAtPresentPosition(h); else loadHold(h.fix,h);
+   S.holdEdit=null; } return;}
  if(S.mfd.menu){menuChoose();return;}
  if(S.dtoWin){ // two-step ACTIVATE? confirm [guide]
   if(S.dtoWin.stage==="edit")S.dtoWin.stage="activate";
@@ -533,6 +544,16 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else{const m=mfdSoftInit(),l=chartList();
    const n=l.length||chartAptIds().length;
    m.chartIdx=clamp(m.chartIdx+d,0,Math.max(n-1,0));}
+  return;}
+ if(S.holdEdit){const h=S.holdEdit;
+  if(outer)h.field=clamp(h.field+d,0,6);
+  else if(h.field===0)h.course=wrap360(h.course+d)||360;
+  else if(h.field===1)h.dir=h.dir==="INBOUND"?"OUTBOUND":"INBOUND";
+  else if(h.field===2){h.mode=h.mode==="TIME"?"DIST":"TIME";h.len=h.mode==="TIME"?1:4;}
+  else if(h.field===3)h.len=clamp(+(h.len+d*(h.mode==="TIME"?0.25:0.5)).toFixed(2),0.25,20);
+  else if(h.field===4)h.turn=h.turn==="RIGHT"?"LEFT":"RIGHT";
+  else if(h.field===5){const m=(parseInt(h.efc||"0",10)+d*5+1440)%1440;
+   h.efc=String(Math.floor(m/60)).padStart(2,"0")+String(m%60).padStart(2,"0");}
   return;}
  if(outer){ // outer ALWAYS page group [guide]
   const gi=FMS_GROUPS.findIndex(([,pages])=>pages.includes(p));

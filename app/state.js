@@ -317,6 +317,8 @@ function sequenceCheck(){ if(S.obs||S.proc.susp)return; const d=activeDest(); if
  if(S.fplActive<S.fpl.length-2){ S.fplActive++; S.seqSuspended=false;
   S.crs=Math.round(dtkLeg()); } // CRS arrow follows new leg DTK
  else S.seqSuspended=true; } // final leg / MAHP hold: arrived, do not turn back
+ if(S.hold&&activeDest()&&activeDest().id===S.hold.fix){
+  S.hold.active=true;S.seqSuspended=true;S.crs=Math.round(holdInbound(S.hold));}
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
@@ -416,6 +418,28 @@ function fplAddAirway(route,from,to,at){
  const ids=seg.slice(1); // entry fix already in plan
  if(at==null)S.fpl.push(...ids); else S.fpl.splice(at,0,...ids);
  return true; }
+// Holding patterns [guide]: user-defined at FPL waypoint / present
+// position / direct-to, plus published procedure holds (CIFP HM/HF).
+// Options: entry course, INBOUND/OUTBOUND, TIME/DIST leg, RIGHT/LEFT
+// turn, EFC time. S.hold = loaded hold; sequencing suspends in hold.
+function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
+function loadHold(fix,opts){
+ const w=wpt(fix); if(!w)return false;
+ S.hold={fix,course:opts.course??Math.round(dtkLeg()),dir:opts.dir||"INBOUND",
+  mode:opts.mode||"TIME",len:opts.len??1,turn:opts.turn||"RIGHT",
+  efc:opts.efc||"",published:!!opts.published,active:false};
+ return true; }
+function holdAtPresentPosition(opts){
+ const id="HOLD"; let w=wpt(id);
+ if(!w){w={id,name:"Hold present position",lat:S.lat,lon:S.lon,kind:"USER",freq:null};WPTS.push(w);}
+ w.lat=S.lat;w.lon=S.lon;
+ if(!S.fpl.includes(id))S.fpl.splice(S.fplActive+1,0,id);
+ return loadHold(id,opts); }
+function exitHold(){ if(!S.hold)return false; S.hold.active=false;
+ S.seqSuspended=false; return true; } // SUSP: resume sequencing [guide]
+function removeHold(){ const had=!!S.hold; S.hold=null;S.seqSuspended=false;return had; }
+function publishedHold(apt,cifp){ const e=PROCDB[apt]; if(!e)return null;
+ const p=e.APR.find(x=>x.cifp===cifp); return p&&p.hold?p.hold:null; }
 function fplDelete(i){ if(S.fpl.length<=1||i<0||i>=S.fpl.length)return false; S.fpl.splice(i,1); if(S.fplActive>=S.fpl.length-1)S.fplActive=Math.max(0,S.fpl.length-2); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length-1); return true; }
 function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false;
  S.fplActive=i; S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false;

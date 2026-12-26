@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.18 — 2026-12-26
+
+Holding patterns: FPL menu Hold At Waypoint / Hold At Present
+Position / Remove Hold with HOLD AT window (course, inbound/outbound,
+time/dist leg, turn direction, EFC), map racetrack, sequencing
+suspends in hold, SUSP exit. Published procedure holds parsed from
+CIFP HM/HF legs (301 approaches) into proc data.
+
 ## 0.1.17 — 2026-12-26
 
 Runway-extension centrelines only for airports in the flight plan.

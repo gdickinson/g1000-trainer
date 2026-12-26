@@ -36,5 +36,5 @@ jobs:
           if npm view "g1000-trainer@$v" version >/dev/null 2>&1; then
             echo "g1000-trainer@$v already published; nothing to do"
           else
-            npm publish --access public
+            npm publish --access public --provenance
           fi

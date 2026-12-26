@@ -579,7 +579,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
   drawMapSymbol(c,p,x,y,1,rot);
-  syms.push({x,y,r:p.kind==="NDB"?11:10,p});
+  syms.push({x,y,r:p.kind==="NDB"?11:p.svc?14:10,p});
   labs.push({p,x,y});});
  // Labels decluttered around the map centre (ownship obstacle) and any
  // caller obstacles (compass-rose labels, range/heading boxes): alternate

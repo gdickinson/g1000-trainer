@@ -300,7 +300,20 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
   api.drawMapSymbol(rec,kcdw,0,0,1,90);
   const deg=r=>Math.round(r*180/Math.PI);
   A(deg(rots[0])===-63&&deg(rots[1])===-153,
-   "runway bar aligned 04/22 north-up/track-up "+rots.map(deg).join(","));}}
+   "runway bar aligned 04/22 north-up/track-up "+rots.map(deg).join(","));}
+ // Serviced ticks / restricted R / soft hollow [guide App F]; data flags
+ // from NASR (svc=fuel, rstr=private, soft=longest runway not hard).
+ {const kcdw=api.WPTS.find(w=>w.id==="KCDW");
+  A(kcdw.svc===1&&kcdw.rwyTrue===30,"KCDW serviced + true alignment 030");
+  A(api.WPTS.some(w=>w.kind==="APT"&&w.rstr===1),"restricted airports in data");
+  A(api.WPTS.some(w=>w.kind==="APT"&&w.soft===1),"soft-surface airports in data");
+  const moves=[];const rec=new Proxy({canvas:null,measureText:()=>({width:10}),
+   createLinearGradient:()=>({addColorStop(){}})},
+   {get(t,k){if(k in t)return t[k];
+     return (...a)=>{if(k==="moveTo")moves.push(a);};},
+    set(t,k,v){t[k]=v;return true;}});
+  api.drawMapSymbol(rec,{kind:"APT",towered:true,svc:1,rwy:"04/22 4552FT"},0,0,1,0);
+  A(moves.length>=4,"serviced ticks drawn "+moves.length);}}
 console.log("ALL PASS");
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;

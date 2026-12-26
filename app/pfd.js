@@ -745,17 +745,29 @@ function drawInsetMap(c,x,y,w,h){
 // double-ellipse 21x11; FIX cyan diamond. scale 1 = prototype size.
 function drawMapSymbol(c,p,x,y,scale,mapUp){
  const s=scale||1;c.save();c.translate(x,y);c.scale(s,s);
- if(p.kind==="APT"){c.beginPath();c.arc(0,0,9.5,0,7);
-  c.fillStyle=p.towered?"#3080FF":"#A03080";c.fill();
+ if(p.kind==="APT"){
+  const col=p.towered?"#3080FF":"#A03080";
+  // Serviced: protruding tick marks at screen top/bottom/left/right
+  // [guide]. svc = fuel on field in NASR (proxy for serviced [U]).
+  if(p.svc){c.strokeStyle=col;c.lineWidth=3;c.beginPath();
+   c.moveTo(0,-13.5);c.lineTo(0,-9);c.moveTo(0,9);c.lineTo(0,13.5);
+   c.moveTo(-13.5,0);c.lineTo(-9,0);c.moveTo(9,0);c.lineTo(13.5,0);c.stroke();}
+  c.beginPath();c.arc(0,0,9.5,0,7);
+  c.fillStyle=col;c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
-  c.save();c.beginPath();c.arc(0,0,9.5,0,7);c.clip();
-  // Runway bar aligned to longest-runway orientation [guide: longest
-  // runway oriented as it runs, centred in symbol]. Data rwy is the
-  // longest runway (fetch_faa_data best_rwy); number*10 is magnetic,
-  // +MAGVAR to true, minus map-up heading for track/hdg-up maps.
-  const rm=/^(\d{1,2})/.exec(p.rwy||"");
-  c.rotate(rm?(+rm[1]*10+MAGVAR-(mapUp||0)-90)*Math.PI/180:-0.6);
-  rect(c,-8,-2,16,4,C.w);c.restore();
+  if(p.rstr){ // Restricted (private) [guide App F]: R centred, no runway
+   txt(c,"R",0,5,14,C.w,"c");}
+  else if(p.soft){ // soft-surface public [guide]: hollow circle centre
+   c.beginPath();c.arc(0,0,4,0,7);c.strokeStyle=C.w;c.lineWidth=2;c.stroke();}
+  else{c.save();c.beginPath();c.arc(0,0,9.5,0,7);c.clip();
+   // Runway bar aligned to longest-runway orientation [guide]. Data
+   // rwy is longest runway; rwyTrue is its NASR true alignment where
+   // known, else runway number magnetic +MAGVAR. Minus map-up heading
+   // for track/hdg-up maps.
+   const rm=/^(\d{1,2})/.exec(p.rwy||"");
+   const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+MAGVAR:null;
+   c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
+   rect(c,-8,-2,16,4,C.w);c.restore();}
   c.beginPath();c.arc(0,0,9.5,0,7);c.strokeStyle=C.blk;c.stroke();}
  else if(p.kind==="VOR"){c.strokeStyle=C.cyn;c.lineWidth=1.8;c.beginPath();
   for(let k=0;k<6;k++){const a=k*Math.PI/3;const px=Math.cos(a)*7.5,py=Math.sin(a)*6.5;k?c.lineTo(px,py):c.moveTo(px,py);}

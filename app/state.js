@@ -2,13 +2,13 @@
 // Synthetic KCDW-area dataset — clearly synthetic in code: factual identifiers/frequencies/coords are
 // approximate public facts for training only; NOT Garmin/Cessna data, NOT for navigation.
 const WPTS=[
-{id:"KCDW",name:"Essex County",lat:40.8752,lon:-74.2814,kind:"APT",freq:"119.275",towered:true,elev:173,rwy:"04/22 4552FT"},
-{id:"KTEB",name:"Teterboro",lat:40.8501,lon:-74.0608,kind:"APT",freq:"119.5",towered:true,elev:9,rwy:"06/24 7000FT"},
-{id:"KHPN",name:"Westchester County",lat:41.0670,lon:-73.7076,kind:"APT",freq:"120.8",towered:true,elev:396,rwy:"16/34 6549FT"},
-{id:"KMMU",name:"Morristown Muni",lat:40.7993,lon:-74.4149,kind:"APT",freq:"118.1",towered:true,elev:187,rwy:"05/23 5998FT"},
-{id:"KEWR",name:"Newark Liberty Intl",lat:40.6925,lon:-74.1687,kind:"APT",freq:"118.3",towered:true,elev:18,rwy:"04L/22R 11000FT"},
-{id:"KJFK",name:"John F Kennedy Intl",lat:40.6413,lon:-73.7781,kind:"APT",freq:"119.1",towered:true,elev:13,rwy:"04L/22R 12079FT"},
-{id:"KLGA",name:"LaGuardia",lat:40.7769,lon:-73.8740,kind:"APT",freq:"118.7",towered:true,elev:21,rwy:"04/22 7003FT"},
+{id:"KCDW",name:"Essex County",lat:40.8752,lon:-74.2814,kind:"APT",freq:"119.275",towered:true,elev:173,rwy:"04/22 4552FT",svc:1},
+{id:"KTEB",name:"Teterboro",lat:40.8501,lon:-74.0608,kind:"APT",freq:"119.5",towered:true,elev:9,rwy:"06/24 7000FT",svc:1},
+{id:"KHPN",name:"Westchester County",lat:41.0670,lon:-73.7076,kind:"APT",freq:"120.8",towered:true,elev:396,rwy:"16/34 6549FT",svc:1},
+{id:"KMMU",name:"Morristown Muni",lat:40.7993,lon:-74.4149,kind:"APT",freq:"118.1",towered:true,elev:187,rwy:"05/23 5998FT",svc:1},
+{id:"KEWR",name:"Newark Liberty Intl",lat:40.6925,lon:-74.1687,kind:"APT",freq:"118.3",towered:true,elev:18,rwy:"04L/22R 11000FT",svc:1},
+{id:"KJFK",name:"John F Kennedy Intl",lat:40.6413,lon:-73.7781,kind:"APT",freq:"119.1",towered:true,elev:13,rwy:"04L/22R 12079FT",svc:1},
+{id:"KLGA",name:"LaGuardia",lat:40.7769,lon:-73.8740,kind:"APT",freq:"118.7",towered:true,elev:21,rwy:"04/22 7003FT",svc:1},
 {id:"KSWF",name:"New York Stewart Intl",lat:41.5042,lon:-74.1048,kind:"APT",freq:"124.9",towered:true,elev:491,rwy:"09/27 11817FT"},
 {id:"KFRG",name:"Republic",lat:40.7288,lon:-73.4134,kind:"APT",freq:"118.8",towered:true,elev:82,rwy:"01/19 6827FT"},
 {id:"KLDJ",name:"Linden",lat:40.6174,lon:-74.2446,kind:"APT",freq:"123.0",towered:false,elev:23,rwy:"09/27 4131FT"},

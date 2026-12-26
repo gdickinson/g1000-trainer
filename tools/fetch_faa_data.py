@@ -74,14 +74,28 @@ def main():
         airports[aid] = {"id": aid, "lid": r["ARPT_ID"].strip(), "name": r["ARPT_NAME"].title(),
                          "lat": round(lat, 6), "lon": round(lon, 6), "kind": "APT",
                          "freq": None, "towered": r["TWR_TYPE_CODE"].strip() == "ATCT",
-                         "elev": round(float(r["ELEV"] or 0)), "rwy": None, "_site": r["SITE_NO"], "_pu": r["FACILITY_USE_CODE"].strip()=="PU"}
+                         "elev": round(float(r["ELEV"] or 0)), "rwy": None, "_site": r["SITE_NO"], "_pu": r["FACILITY_USE_CODE"].strip()=="PU",
+                         **({"svc": 1} if r["FUEL_TYPES"].strip() else {}),
+                         **({"rstr": 1} if r["FACILITY_USE_CODE"].strip() != "PU" else {})}
     best_rwy = {}
     for r in rows(nasr["APT"], "APT_RWY.csv"):
         aid = next((k for k, v in airports.items() if v["_site"] == r["SITE_NO"]), None)
         if not aid: continue
         ln = int(float(r["RWY_LEN"] or 0))
-        if ln > best_rwy.get(aid, (0,))[0]: best_rwy[aid] = (ln, r["RWY_ID"].strip())
-    for aid, (ln, rid) in best_rwy.items(): airports[aid]["rwy"] = f"{rid} {ln}FT"
+        if ln > best_rwy.get(aid, (0,))[0]:
+            best_rwy[aid] = (ln, r["RWY_ID"].strip(), r["SURFACE_TYPE_CODE"].strip())
+    # true alignment of longest runway (for symbol orientation)
+    rwy_true = {}
+    for r in rows(nasr["APT"], "APT_RWY_END.csv"):
+        aid = next((k for k, v in airports.items() if v["_site"] == r["SITE_NO"]), None)
+        if not aid or not r["TRUE_ALIGNMENT"].strip(): continue
+        if aid in best_rwy and r["RWY_ID"].strip() == best_rwy[aid][1] and aid not in rwy_true:
+            rwy_true[aid] = int(float(r["TRUE_ALIGNMENT"]))
+    HARD = ("ASPH", "CONC")
+    for aid, (ln, rid, surf) in best_rwy.items():
+        airports[aid]["rwy"] = f"{rid} {ln}FT"
+        if not surf.startswith(HARD): airports[aid]["soft"] = 1
+        if aid in rwy_true: airports[aid]["rwyTrue"] = rwy_true[aid]
     for r in rows(nasr["FRQ"], "FRQ.csv"):
         for aid, v in airports.items():
             if r["SERVICED_FACILITY"].strip() == v["lid"] and r["FREQ_USE"].strip() in ("LCL/P", "CTAF") and not v["freq"]:

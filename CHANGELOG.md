@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5 — 2026-12-26
+
+Airport symbols completed per Pilot's Guide Appendix F: serviced
+airports (fuel on field) get protruding tick marks at screen
+top/bottom/left/right, restricted (private) airports show a centred
+R, soft-surface public airports a hollow centre circle. Runway bar
+now uses NASR true alignment where known. Data gains svc/rstr/soft/
+rwyTrue flags from the same NASR cycle.
+
 ## 0.1.4 — 2026-12-26
 
 Airport symbol runway bar now aligned to the longest runway's

@@ -744,7 +744,8 @@ function drawInsetMap(c,x,y,w,h){
 // airport disc 19px blue #3080FF towered / purple #A03080 non-towered
 // [guide: towered blue, non-towered purple],
 // white runway, black outline; VOR cyan hexagon 15x13; NDB magenta
-// double-ellipse 21x11; FIX cyan diamond. scale 1 = prototype size.
+// double-ellipse 21x11; FIX/intersection cyan filled triangle
+// 12x7 black outline [extracted idx154; guide App F]. scale 1.
 function drawMapSymbol(c,p,x,y,scale,mapUp){
  const s=scale||1;c.save();c.translate(x,y);c.scale(s,s);
  if(p.kind==="APT"){
@@ -778,8 +779,7 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   c.beginPath();c.ellipse(0,0,10.5,5.5,0,0,7);c.stroke();
   c.beginPath();c.ellipse(0,0,5.5,2.8,0,0,7);c.stroke();
   c.beginPath();c.arc(0,0,1.6,0,7);c.fillStyle=C.mag;c.fill();}
- else{poly(c,[[0,-8],[6,0],[0,8],[-6,0]],null,C.cyn,1.8);
-  c.beginPath();c.arc(0,0,1.6,0,7);c.fillStyle=C.cyn;c.fill();}
+ else{poly(c,[[0,-5],[-6,2.5],[6,2.5]],C.cyn,C.blk,1.2);}
  c.restore();
 }
 

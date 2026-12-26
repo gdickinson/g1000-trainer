@@ -3632,9 +3632,10 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
     if (px < x0 - 20 || px > x1 + 20 || py < y0 - 20 || py > y1 + 20) return;
     if (w.kind === "FIX") {
       if (++fixCount > maxFix) return;
-      c.fillStyle = "#35b6c9"; c.beginPath();
+      c.fillStyle = "#00FFFF"; c.strokeStyle = "#000"; c.lineWidth = 1.2;
+      c.beginPath();
       c.moveTo(px, py - 6); c.lineTo(px - 6, py + 5); c.lineTo(px + 6, py + 5);
-      c.closePath(); c.fill();
+      c.closePath(); c.fill(); c.stroke();
     } else if (w.kind === "APT") {
       c.fillStyle = w.towered ? "#2470d8" : MAG;
       c.beginPath(); c.arc(px, py, 7, 0, 7); c.fill();

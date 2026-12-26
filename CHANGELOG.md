@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10 — 2026-12-26
+
+Intersection/waypoint map symbol is now a cyan filled triangle with
+black outline (guide Appendix F; extracted symbol geometry), replacing
+the cyan diamond outline. Perspective+ triangle matched to pure cyan
+with black outline.
+
 ## 0.1.9 — 2026-12-26
 
 Direct-To glyph in PFD nav row redrawn: magenta D with arrow shaft

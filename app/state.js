@@ -400,6 +400,22 @@ function stepFreq(kind,outer,dir){ const o=kind.startsWith("COM")?S.com[+kind.sl
 function nearest(kind){ const o={lat:S.lat,lon:S.lon}; return WPTS.filter(w=>!kind||w.kind===kind).map(w=>({...w,dist:distNm(o,w),brg:Math.round(brgTo(o,w))})).sort((a,b)=>a.dist-b.dist); }
 function fplAdd(id,at){ if(!wpt(id))return false; // duplicate waypoints allowed [guide]
  if(at==null)S.fpl.push(id); else S.fpl.splice(at,0,id); return true; }
+// Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
+// sequences). Expand route between two fixes for FPL entry.
+function airwayFixes(route,from,to){
+ if(typeof FAA_AIRWAYS==="undefined")return null;
+ for(const aw of FAA_AIRWAYS){ if(aw.id!==route)continue;
+  const i=aw.f.indexOf(from),j=aw.f.indexOf(to);
+  if(i<0||j<0)continue;
+  const seg=aw.f.slice(Math.min(i,j),Math.max(i,j)+1);
+  return i<j?seg:seg.reverse(); }
+ return null; }
+function fplAddAirway(route,from,to,at){
+ const seg=airwayFixes(route,from,to);
+ if(!seg||seg.some(id=>!wpt(id)))return false;
+ const ids=seg.slice(1); // entry fix already in plan
+ if(at==null)S.fpl.push(...ids); else S.fpl.splice(at,0,...ids);
+ return true; }
 function fplDelete(i){ if(S.fpl.length<=1||i<0||i>=S.fpl.length)return false; S.fpl.splice(i,1); if(S.fplActive>=S.fpl.length-1)S.fplActive=Math.max(0,S.fpl.length-2); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length-1); return true; }
 function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false;
  S.fplActive=i; S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false;

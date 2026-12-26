@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.15 — 2026-12-26
+
+Real airways from FAA CIFP ER records (public domain, same cycle):
+252 low/high segments in region, drawn on MFD map via AIRWAYS
+softkey cycle ON/LO/HI with route labels, replacing the placeholder
+line. FPL airway expansion: airwayFixes()/fplAddAirway().
+
 ## 0.1.14 — 2026-12-26
 
 Airport marker runway bar is 1 px wide (13 px long), matching the

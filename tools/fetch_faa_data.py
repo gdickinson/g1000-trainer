@@ -277,6 +277,46 @@ def main():
     # order procdb: KCDW, KTEB first (app defaults), then by distance
     procdb = {k: procdb[k] for k in sorted(procdb, key=lambda k: (
         core.index(k) if k in core else 99, dist_nm(airports[k]["lat"], airports[k]["lon"])))}
+    # --- CIFP ER airway records (public domain) ---
+    # Fix coords keyed (ident, region): EA enroute wpt, D VOR, DB NDB.
+    _coords = {}
+    for l in cifp:
+        if len(l) < 51 or l[0] != "S": continue
+        if l[4:6] == "EA": key = (l[13:18].strip(), l[19:21].strip())
+        elif l[4:6] == "D ": key = (l[13:17].strip(), l[19:21].strip())
+        elif l[4:6] == "DB": key = (l[13:18].strip(), l[19:21].strip())
+        else: continue
+        ll = latlon(l[32:51].strip())
+        if ll and key[0]: _coords.setdefault(key, ll)
+    _routes = {}
+    for l in cifp:
+        if l[4:6] != "ER": continue
+        _routes.setdefault(l[13:18].strip(), []).append(
+            (int(l[25:29]), l[29:34].strip(), l[34:36].strip()))
+    airways = []
+    _bbox = (-80.0, 37.7, -68.6, 44.4)
+    for rid, pts in _routes.items():
+        seg = [(fid, _coords[(fid, reg)]) for _, fid, reg in sorted(pts)
+               if (fid, reg) in _coords]
+        run = []
+        for fid, (lat, lon) in seg:
+            if _bbox[0] <= lon <= _bbox[2] and _bbox[1] <= lat <= _bbox[3]:
+                run.append((fid, [round(lon, 4), round(lat, 4)]))
+            elif run:
+                if (_bbox[0]-3 <= lon <= _bbox[2]+3
+                        and _bbox[1]-3 <= lat <= _bbox[3]+3):
+                    run.append((fid, [round(lon, 4), round(lat, 4)]))
+                if len(run) > 1:
+                    airways.append({"id": rid,
+                                    "cls": "H" if rid[0] in "JQ" else "L",
+                                    "f": [f for f, _ in run],
+                                    "p": [c for _, pt in run for c in pt]})
+                run = []
+        if len(run) > 1:
+            airways.append({"id": rid, "cls": "H" if rid[0] in "JQ" else "L",
+                            "f": [f for f, _ in run],
+                            "p": [c for _, pt in run for c in pt]})
+
     # validate legs resolve
     ids = {v["id"] for v in wpts}; bad = []
     for apt, e in procdb.items():
@@ -300,6 +340,7 @@ def main():
         f.write("const FAA_META=globalThis.FAA_META=" + json.dumps(meta) + ";\n")
         f.write("const FAA_WPTS=" + json.dumps(wpts, separators=(",", ":")) + ";\n")
         f.write("const FAA_PROCDB=" + json.dumps(procdb, separators=(",", ":")) + ";\n")
+        f.write("const FAA_AIRWAYS=" + json.dumps(airways, separators=(",", ":")) + ";\n")
         f.write("""// Replace synthetic DB in place (same const bindings; synthetic = fallback).
 if(FAA_WPTS.length>50&&Object.keys(FAA_PROCDB).length>5){
   const _usr=WPTS.filter(w=>w.kind==="USER");

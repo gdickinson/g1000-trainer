@@ -87,6 +87,20 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   "no globals leaked");
 
 A(a.softkeyLabels("PFD").length === 12 && a.softkeyLabels("MFD").length === 12, "softkey labels");
+// The last digits have a taller window than the rest [guide Fig 2-1, 2-3],
+// and the altitude tape a tick every 20 ft [guide p. 53].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
+  const t = createG1000(); t.setState({ alt: 5000, ias: 115 }); t.drawPFD(ctx);
+  const corner = (x, y) => drawn.some(([k, px, py]) => k === "lineTo" && px === x && py === y);
+  A(corner(771, 195) && corner(804, 262), "altimeter window: taller for the last two digits");
+  drawn.length = 0; t.setState({ alt: 12340 }); t.drawPFD(ctx);
+  const dots = drawn.filter(([k, x, y, w, h]) => k === "fillRect" && w === 1 && h === 1 && x > 720 && x < 803 && y > 280 && y < 397).map(([, x, y]) => Math.round(x) + "," + Math.round(y));
+  A(dots.length > 100 && new Set(dots).size === dots.length, "altitude tape: labels above 10,000 ft do not overlap");
+  A(corner(205, 195) && corner(227, 262), "airspeed window: taller for the last digit");
+}
+
 a.softkey("MFD", 2); a.key("FPL"); a.key("FPL");
 a.knob("HDG", 5); A(a.state.hdgBug === 365 % 360 || a.state.hdgBug === 5, "knob HDG steps bug");
 a.knob("BARO", -2); A(Math.abs(a.state.baro - 29.90) < 1e-9, "knob BARO steps 0.01");

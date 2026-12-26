@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.25 — 2026-12-26
+
+Guard aircraft-symbol texture lookup for overlay builds without the
+new side-wing texture. Includes merged PRs #1-#7, #10-#13.
+
 ## 0.1.24 — 2026-12-26
 
 Inconsolata bitmap face (PR #8, Antoine Moreau) is now the default

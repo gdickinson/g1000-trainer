@@ -181,7 +181,7 @@ function drawAttitude(c){
  texQuad(c,IM.slipBar,cx-16.6+clamp(S.slip,-1,1)*40,hor-163.7,33.2,7.6);
  // Outboard/FD/fixed raster textures: a texture may say where it goes
  // (quad), else the prototype quads
- const at=(im,def)=>im.quad||def,sq=at(IM.side,[-200.9,-6.15,80.4,12.3]),
+ const at=(im,def)=>(im&&im.quad)||def,sq=at(IM.side,[-200.9,-6.15,80.4,12.3]),
   fq=at(IM.fd,[-100.44,0,200.88,43.95]),wq=at(IM.center,[-100.44,0,200.88,43.95]);
  if(IM.side&&IM.side.naturalWidth){c.save();c.imageSmoothingEnabled=true;
   c.drawImage(IM.side,cx+sq[0],hor+sq[1],sq[2],sq[3]);

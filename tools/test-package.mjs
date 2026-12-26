@@ -32,7 +32,8 @@ globalThis.fetch = () => { fetches++; return Promise.reject(new Error("no fetch 
 const A = (cond, msg) => { if (!cond) throw new Error("ASSERT " + msg); console.log("ok -", msg); };
 
 const { createG1000, VERSION, DISPLAY_WIDTH } = await import("../dist/index.js");
-A(typeof createG1000 === "function" && VERSION === "0.1.0" && DISPLAY_WIDTH === 1024, "ESM entry exports");
+const pkgVersion = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+A(typeof createG1000 === "function" && VERSION === pkgVersion && DISPLAY_WIDTH === 1024, "ESM entry exports");
 
 const a = createG1000({ aircraft: "172S" });
 const b = createG1000();

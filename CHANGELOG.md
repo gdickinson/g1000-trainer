@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.24 — 2026-12-26
+
+Inconsolata bitmap face (PR #8, Antoine Moreau) is now the default
+lettering in package and public trainer; font:"noto" restores the
+previous face. Same advance widths, layout unchanged.
+
 ## 0.1.23 — 2026-12-26
 
 Hold entry recommendation as PFD nav-status message (HOLD DIRECT/

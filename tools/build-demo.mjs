@@ -20,7 +20,7 @@ html=html.replace('<link rel="stylesheet" href="style.css">',"<style>\n"+strip(f
 const asset=f=> variant==="full"&&(f.startsWith("font-")||f.startsWith("textures-"))
   ? fs.readFileSync(path.join(overlay,f),"utf8")
   : fs.readFileSync(new URL("app/"+f,root),"utf8");
-for(const f of [`font-${variant}.js`,`textures-${variant}.js`,"state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","mfd.js","bezel.js","main.js","mobile.js"]){
+for(const f of [`font-${variant}.js`,...(variant==="public"?["font-inconsolata.js"]:[]),`textures-${variant}.js`,"state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","mfd.js","bezel.js","main.js","mobile.js"]){
   let js=strip(asset(f));
   if(f==="wx.js"){
     const ltng=variant==="full"&&overlay&&fs.existsSync(path.join(overlay,"wx-ltng.js"))?fs.readFileSync(path.join(overlay,"wx-ltng.js"),"utf8"):"";
@@ -28,6 +28,7 @@ for(const f of [`font-${variant}.js`,`textures-${variant}.js`,"state.js","data-f
   }
   html=html.replace(`<script src="${f}"></script>`,"<script>\n"+js+"\n</script>");
 }
+if(variant==="full")html=html.replace('<script src="font-inconsolata.js"></script>',"");
 if(/@(?:full|public)-only|__VARIANT__|@overlay-ltng/.test(html))throw new Error("unresolved marker");
 if(variant==="public"){
   if(/blitzortung/i.test(html))throw new Error("public bundle contains private lightning feed");

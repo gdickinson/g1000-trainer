@@ -1,5 +1,5 @@
 "use strict";
-// Optional second face for the package (createG1000({font:"inconsolata"})):
+// Default face (createG1000({font:"noto"}) for the previous one):
 // 1bpp glyphs generated from Inconsolata outlines (SIL OFL 1.1,
 // licenses/OFL-Inconsolata.txt) by tools/generate-inconsolata-font.py, on
 // the same advance widths and heights as font-public.js.
@@ -12,4 +12,4 @@ function setFont(name){
   Object.entries(f.g).map(([ch,[adv,...rows]])=>[ch,[adv,Array.from({length:f.line},(_,i)=>(rows[i]||0).toString(2).padStart(adv,"0"))]]))})));
 }
 // Chosen before the textures are made: the compass card has letters in it.
-if(typeof PKG_FONT!=="undefined"&&PKG_FONT)setFont(PKG_FONT);
+setFont(typeof PKG_FONT==="undefined"?"inconsolata":PKG_FONT);

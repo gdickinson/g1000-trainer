@@ -64,7 +64,7 @@ Open the built file, click to start. No install, no server required.
 ## Clean-room assets
 Symbology originally redrawn as vector paths; bitmap font generated from
 Noto Sans Condensed SemiBold outlines (SIL OFL 1.1, see licenses/) at native
-pixel sizes with functional advance metrics; optional second face from
+pixel sizes with functional advance metrics; default face from
 Inconsolata (SIL OFL 1.1). No proprietary bitmaps, fonts,
 sounds, databases or code are included. Contributions must not add any —
 see [CONTRIBUTING.md](https://github.com/gdickinson/g1000-trainer/blob/main/CONTRIBUTING.md).

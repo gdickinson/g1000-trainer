@@ -118,7 +118,7 @@ Enlarging the backing store beyond 1024×768 scales the drawing up
 ## API
 
 - `createG1000(options?)` — `aircraft` (`"172S" | "182T"`), `font`
-  (`"noto"`, the default, or `"inconsolata"`: thinner, even strokes, same
+  (`"inconsolata"`, the default: thinner, even strokes, or `"noto"`, same
   layout), `charts` (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
 - `mountPFD(el)` / `mountMFD(el)` — element (canvas created, CSS
   width 100%) or an existing canvas. Backing store defaults to

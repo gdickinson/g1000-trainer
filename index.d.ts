@@ -82,7 +82,7 @@ export interface G1000StatePatch {
 
 export interface G1000Options {
   aircraft?: "172S" | "182T";
-  /** Screen lettering. Default "noto"; layout is the same with either. */
+  /** Screen lettering. Default "inconsolata"; layout is the same with either. */
   font?: "noto" | "inconsolata";
   /** The g1000-trainer/charts module, if charts are wanted. */
   charts?: unknown;

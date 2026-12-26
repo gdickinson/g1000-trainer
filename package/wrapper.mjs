@@ -24,7 +24,7 @@ export function createG1000(options = {}) {
   // The MFD guards every use with typeof, so undefined = no charts.
   let CHARTS, CHART_IMGS, CHART_META;
 
-  const PKG_FONT = options.font; // read by font-inconsolata.js
+  const PKG_FONT = options.font || "inconsolata"; // read by font-inconsolata.js
 
   /*@g1000-sources@*/
 

@@ -70,5 +70,5 @@
   "type": "module",
   "types": "./index.d.ts",
   "unpkg": "./dist/index.global.js",
-  "version": "0.1.6"
+  "version": "0.1.7"
 }

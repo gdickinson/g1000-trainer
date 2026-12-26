@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7 — 2026-12-26
+
+BRG2 pointer corrected to reference: wide double shaft, single
+chevron head with shaft lines converging to the apex, single centre
+line protruding at head and tail, tail bar joining shaft lines.
+(0.1.6 double-chevron was wrong.)
+
 ## 0.1.6 — 2026-12-26
 
 Bearing-pointer arrowheads redrawn to reference geometry: chevron

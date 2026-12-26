@@ -54,18 +54,19 @@ function bearingArrow(doubleLine){
   const line=(pts,w)=>{c.lineWidth=w;c.beginPath();
    pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();};
   if(doubleLine){
-   // Head: double shaft lines meet a junction block; two parallel
-   // chevron pairs emanate from it (outer longer/wider), shaft
-   // continues below as double line. Tail: wide U fork, centre stem.
-   line([[29.5,16],[29.5,424]],2);line([[33.5,16],[33.5,424]],2);
-   line([[27,48],[37,48]],5);
-   line([[29,48],[11,88]],3.4);line([[35,48],[53,88]],3.4);
-   line([[29,60],[16,78]],3.2);line([[35,60],[48,78]],3.2);
-   line([[22.5,424],[22.5,470],[39.5,470],[39.5,424]],3.4);
-   line([[31.5,470],[31.5,508]],3.4);
+   // BRG2 [reference icon]: wide double shaft, single chevron head,
+   // shaft lines converge to the chevron apex, single centre line
+   // protruding past the point at head and tail; tail bar joins the
+   // shaft lines.
+   line([[25,58],[25,470]],2.6);line([[39,58],[39,470]],2.6);
+   line([[25,58],[32,40]],2.6);line([[39,58],[32,40]],2.6);
+   line([[32,40],[19,66]],2.6);line([[32,40],[45,66]],2.6);
+   line([[32,14],[32,40]],2.6);
+   line([[25,470],[39,470]],2.6);
+   line([[32,470],[32,508]],2.6);
   }else{
-   line([[32,16],[32,508]],2.6);
-   line([[32,48],[11,86]],3.4);line([[32,48],[53,86]],3.4);
+   line([[32,14],[32,508]],2.6);
+   line([[32,40],[19,66]],2.6);line([[32,40],[45,66]],2.6);
   }
  });
 }

@@ -89,7 +89,7 @@ const SETUP_FIELDS=[
  {box:"NEAREST APT",label:"RNWY SURFACE",key:"rwySurf",opts:["HARD","ANY"]},{box:"NEAREST APT",label:"MIN LENGTH",key:"minLen",opts:["0FT","2000FT","3000FT","4000FT"]}];
 const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
- hdgBug:360,altBug:3000,crs:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
+ hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
  throttle:0.62,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
@@ -156,7 +156,18 @@ function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
  if(S.cdiSource==="VOR2")return "VOR2";
  return isLocFreq(S.nav[0].a)?"LOC1":"VOR1"; } // VOR1/LOC1 share NAV1 receiver
 function cdiCycle(){ const o=["GPS","VOR1","VOR2"]; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
- S.cdiSource=o[(o.indexOf(S.cdiSource==="LOC1"?"VOR1":S.cdiSource)+1)%3]; return cdiLabel(); }
+ setCdi(o[(o.indexOf(S.cdiSource==="LOC1"?"VOR1":S.cdiSource)+1)%3]); return cdiLabel(); }
+// S.crs is what the course pointer shows: the DTK with GPS, the Selected
+// Course with VOR/LOC/OBS [guide p58, p463]. crsKept holds the other one.
+// Whether VOR1 and VOR2 have a course each is not in the guide: shared here.
+function setCdi(src){ if((src==="GPS")!==(S.cdiSource==="GPS"))[S.crs,S.crsKept]=[S.crsKept,S.crs];
+ S.cdiSource=src; gpsCrs(); }
+function gpsCrs(){ if(S.cdiSource==="GPS"&&!S.obs)
+ S.crs=Math.round(S.hold&&S.hold.active?holdInbound(S.hold):dtkLeg()); }
+function turnCrs(d){ if(S.cdiSource!=="GPS"||S.obs)S.crs=wrap360(S.crs+d); }
+function centerCrs(){ // CRS push: bearing to the station, or the waypoint with OBS [guide p58]
+ const t=S.cdiSource!=="GPS"?navStation(S.cdiSource==="VOR2"?1:0):S.obs?activeDest():null;
+ if(t)S.crs=Math.round(brgTo({lat:S.lat,lon:S.lon},t)); }
 function legFrom(){ if(S.directTo)return S.dtoFrom||null;
  if(S.proc.vtf&&aprLoaded()){ const f=wpt(aprLoaded().faf); // extended final course, 30 NM back [guide VTF]
   return f?destPt(f,finalCourse()+180,30):null; }
@@ -304,21 +315,21 @@ function sequenceCheck(){ if(S.obs||S.proc.susp)return; const d=activeDest(); if
  if(dis>=0.5&&!abeam)return;
  const L=aprLoaded();
  if(S.proc.vtf&&L){ S.proc.vtf=false; S.fplActive=L.mapIdx-1; // FAF crossed -> final leg FAF->MAP
-  S.seqSuspended=false; S.crs=Math.round(finalCourse()); return; }
+  S.seqSuspended=false; gpsCrs(); return; }
  if(S.directTo){ const id=S.directTo;
   const i=(S.dtoIndex!=null&&S.fpl[S.dtoIndex]===id)?S.dtoIndex:S.fpl.indexOf(id);
   S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false;
   if(i>=0&&i<S.fpl.length-1)S.fplActive=i; // sequence past DTO waypoint (incl. IAF -> approach legs)
   if(L&&i>=L.start)S.proc.active=true;
-  const nd=activeDest(); if(nd)S.crs=Math.round(dtkLeg()); return; }
+  gpsCrs(); return; }
  if(L&&S.proc.active&&!S.proc.missedActive&&S.fplActive===L.mapIdx-1){
   // MAP crossed: sequencing SUSPENDS, does not auto-sequence to missed [guide/TSO]
   S.proc.susp=true; S.seqSuspended=true; return; }
  if(S.fplActive<S.fpl.length-2){ S.fplActive++; S.seqSuspended=false;
-  S.crs=Math.round(dtkLeg()); } // CRS arrow follows new leg DTK
+  gpsCrs(); } // CRS arrow follows new leg DTK
  else S.seqSuspended=true; } // final leg / MAHP hold: arrived, do not turn back
  if(S.hold&&activeDest()&&activeDest().id===S.hold.fix){
-  S.hold.active=true;S.seqSuspended=true;S.crs=Math.round(holdInbound(S.hold));}
+  S.hold.active=true;S.seqSuspended=true;gpsCrs();}
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
@@ -383,7 +394,8 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(L&&S.proc.active&&L.freq&&isLocFreq(+L.freq)&&S.cdiSource==="GPS"&&
       Math.abs(S.nav[0].a-(+L.freq))<0.005&&
       (S.proc.vtf||(activeDest()&&activeDest().id===L.faf))&&
-      distNm({lat:S.lat,lon:S.lon},wpt(L.faf))<15)S.cdiSource="VOR1";}
+      distNm({lat:S.lat,lon:S.lon},wpt(L.faf))<15)cdiToLoc();
+   gpsCrs();}
   afcsCapture();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
@@ -437,7 +449,7 @@ function holdAtPresentPosition(opts){
  const ok=loadHold(id,opts);
  if(ok){ // ACTIVATE: offroute DTO hold, sequencing suspends [guide]
   S.hold.active=true;S.seqSuspended=true;S.directTo=id;
-  S.dtoFrom={lat:S.lat,lon:S.lon};S.crs=Math.round(holdInbound(S.hold));}
+  S.dtoFrom={lat:S.lat,lon:S.lon};gpsCrs();}
  return ok; }
 function exitHold(){ if(!S.hold)return false; S.hold.active=false;
  S.seqSuspended=false; return true; } // SUSP: resume sequencing [guide]
@@ -451,12 +463,12 @@ function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false;
  if(L&&i>=L.start-1){ S.proc.active=true; S.proc.vtf=false;
   if(i>=L.mapIdx){S.proc.missedActive=true;S.proc.susp=false;} // ACT LEG into missed pre-MAP [guide]
   else if(i<L.mapIdx-1){S.proc.missedActive=false;S.proc.susp=false;} }
- S.crs=Math.round(dtkLeg()); return true; }
+ gpsCrs(); return true; }
 function dtoActivate(id,idx){ if(!wpt(id))return false; S.directTo=id; S.dtoFrom={lat:S.lat,lon:S.lon};
  S.dtoIndex=(idx!=null&&S.fpl[idx]===id)?idx:null;
- S.seqSuspended=false; S.cdiSource="GPS"; S.obs=false; S.proc.vtf=false;
+ S.seqSuspended=false; S.proc.vtf=false; setCdi("GPS"); S.obs=false;
  const L=aprLoaded(); if(L&&S.dtoIndex!=null&&S.dtoIndex>=L.start)S.proc.active=true;
- S.crs=Math.round(brgTo({lat:S.lat,lon:S.lon},wpt(id))); return true; } // no AFCS auto-arm [guide]
+ gpsCrs(); return true; } // no AFCS auto-arm [guide]
 function procList(apt,kind){ const d=PROCDB[apt]; return d?(d[kind||"APR"]||[]):[]; }
 function procSel(){ return procList(S.procAirport,S.proc.kind)[S.proc.idx]||null; }
 function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
@@ -486,7 +498,7 @@ function procApply(kind,apt,p,trans,activate){
   legs.forEach((id,i)=>{ if(!(i===0&&start<S.fpl.length))S.fpl.push(id); });
   S.proc.loaded[kind]={apt,name:p.name,trans:trans||null,legs,missed:p.missed||null,rwy:p.rwy||null,start};
   if(activate){ S.fplActive=Math.min(start,S.fpl.length-2); S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;
-   S.seqSuspended=false; S.crs=Math.round(dtkLeg()); }
+   S.seqSuspended=false; gpsCrs(); }
   return true; }
  procRemoveApproach(); // replace previous approach region
  if(S.fpl[S.fpl.length-1]!==apt)S.fpl.push(apt); // approach hangs below destination
@@ -542,17 +554,18 @@ function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
  // course line (extended), NOT direct-to FAF [guide]
  S.proc.active=true; S.proc.vtf=true; S.proc.susp=false; S.proc.missedActive=false;
  S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false; S.obs=false;
- S.fplActive=L.mapIdx-1; S.crs=Math.round(finalCourse());
+ S.fplActive=L.mapIdx-1;
  if(L.freq&&isLocFreq(+L.freq)&&Math.abs(S.nav[0].a-(+L.freq))<0.005)
-  S.cdiSource="VOR1"; // VTF forces GPS->LOC switch when LOC tuned [guide]
- else S.cdiSource="GPS";
+  cdiToLoc(); // VTF forces GPS->LOC switch when LOC tuned [guide]
+ else setCdi("GPS");
  return true; }
+function cdiToLoc(){ setCdi("VOR1"); S.crs=Math.round(finalCourse()); }
 function procMissed(){ const L=aprLoaded(); if(!L||!L.missed.length)return false;
  // Sequence to missed approach holding point; legs already in FPL region
  S.proc.active=true; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=true;
  S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false;
  S.fplActive=L.mapIdx; // leg MAP -> first missed fix
- S.crs=Math.round(dtkLeg());
+ gpsCrs();
  if(L.hold)loadHold(L.hold.fix,{course:L.hold.course,dir:"INBOUND",
   mode:L.hold.mode,len:L.hold.len,turn:L.hold.turn,published:true});
  return true; }

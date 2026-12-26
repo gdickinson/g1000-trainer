@@ -46,6 +46,12 @@ a.setFlightPlan(
 a.setState({ lat: 40.83, lon: -74.36, alt: 828, hdg: 43, trk: 43, pitch: 0, roll: 2, ias: 89, tas: 89, gs: 89, vs: -450 });
 A(a.state.fpl.join() === "KWITE,HOSBE,KMMU" && a.state.fplActive === 1, "coordinate flight plan registered");
 A(a.state.altTrue === 828, "altTrue defaults from alt");
+A(a.state.crs === 193, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
+a.setState({ crs: 200 }); a.knob("CRS", 5);
+A(a.state.crs === 200, "host crs kept, CRS knob leaves the GPS DTK alone");
+a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
+A(a.state.crs === 205, "CRS knob sets the VOR course");
+a.setState({ cdiSource: "GPS" });
 
 // Aircraft symbol [guide Fig 2-1]: short outboard bars well clear of the
 // wings, the wings 120 px to each side, the command bars wider than them.
@@ -149,6 +155,18 @@ c.setFlightPlan([{ id: "HOME", lat: 51.47, lon: -0.45 }, { id: "AWAY", lat: 51.1
 c.setState({ lat: 51.4, lon: -0.4, alt: 2000, hdg: 90, trk: 90, ias: 100 });
 c.mountPFD(new El("div")); c.mountMFD(new El("div")); c.render();
 A(true, "core entry renders outside bundled data region");
+// No active waypoint: dashes for the DTK, not a course.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  const value = () => { drawn.length = 0; x.drawPFD(ctx); // rows of magenta ink in the box
+    return new Set(drawn.filter(([k, col, bx, by]) => k === "fillRect" && col === "#FF00FF" && bx > 595 && bx < 643 && by > 371 && by < 398).map(d => d[3])).size; };
+  x.setFlightPlan(["KCDW", "KTEB"]); const digits = value();
+  x.setFlightPlan([]); const dashes = value();
+  A(digits > 5 && dashes > 0 && dashes <= 3, "DTK digits with a waypoint, dashes without (" + digits + "/" + dashes + " rows)");
+}
+
 
 // Vertical deviation: above the path the diamond sits below the middle of
 // the scale (y 228.5), "like a glideslope needle" [guide p. 56].

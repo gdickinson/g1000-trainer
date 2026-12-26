@@ -230,8 +230,8 @@ function buildUnit(unit,isPFD){
  // CRS/BARO: outer ring CRS, inner disc BARO; push = CRS CTR (baked label),
  // double-click centre = BARO STD.
  makeKnob(unit,1338,366,78,"CRS/BARO — outer ring CRS, inner disc BARO, double-click centre BARO STD",
-  (d,outer)=>{ if(outer)S.crs=wrap360(S.crs+d); else setBaro(S.baro+d*0.01); },
-  ()=>{ const d=activeDest(); if(d)S.crs=Math.round(brgTo({lat:S.lat,lon:S.lon},d)); },53,
+  (d,outer)=>{ if(outer)turnCrs(d); else setBaro(S.baro+d*0.01); },
+  ()=>centerCrs(),53,
   {dblFn:()=>setBaro(29.92)});
  // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no
  // extra rotation arrows on top of it.

@@ -170,7 +170,7 @@ wheel(comKnob,68,37); A(Math.abs(S.com[0].s-125.85)<1e-9,"COM outer ring MHz ste
 wheel(comKnob,37,37); A(Math.abs(S.com[0].s-125.875)<1e-9,"COM inner disc kHz step ("+S.com[0].s+")");
 S.com[0].s=124.85;
 // CRS/BARO radius semantics: outer CRS, inner BARO, push CRS CTR, dbl BARO STD
-S.crs=360; S.baro=29.92;
+S.cdiSource="VOR1"; S.crs=360; S.baro=29.92; // CRS knob: VOR/LOC/OBS only [guide]
 wheel(crsKnob,72,39); A(S.crs===1&&S.baro===29.92,"CRS/BARO outer ring steps CRS only (crs="+S.crs+")");
 wheel(crsKnob,39,39); A(S.crs===1&&Math.abs(S.baro-29.93)<1e-9,"CRS/BARO inner disc steps BARO only (baro="+S.baro+")");
 fire(crsKnob,"click",{offsetX:39,offsetY:39}); A(S.crs!==1&&Math.abs(S.baro-29.93)<1e-9,"CRS/BARO click centre pushes CRS CTR, BARO untouched");
@@ -185,6 +185,8 @@ fire(crsKnob,"wheel",{offsetX:72,offsetY:39,deltaY:-100});
 A(S.crs===12,"wheel one notch deltaY100 = 1 detent (crs="+S.crs+")");
 fire(crsKnob,"wheel",{offsetX:72,offsetY:39,deltaY:-3,deltaMode:1});
 A(S.crs===13,"wheel line-mode 3 lines = 1 detent (crs="+S.crs+")");
+S.cdiSource="GPS"; S.obs=false; {const c0=S.crs; wheel(crsKnob,72,39); A(S.crs===c0,"CRS knob leaves the GPS DTK alone");
+ S.obs=true; wheel(crsKnob,72,39); A(S.crs===c0+1,"CRS knob sets the OBS course"); S.obs=false;}
 // --- Bezel geometry vs Guy photo measurement (DOM boxes = hit areas) ---
 const kids=byId.mfdUnit.children;
 const skeys=kids.filter(e=>e.className==="skey");
@@ -370,6 +372,19 @@ S.cdiSource="GPS";A(api.cdiCycle()==="VOR1","CDI GPS->VOR1");
 A(api.cdiCycle()==="VOR2","CDI VOR1->VOR2");A(api.cdiCycle()==="GPS","CDI VOR2->GPS");
 S.cdiSource="VOR1";S.nav[0].a=110.3;A(api.cdiLabel()==="LOC1","LOC1 annunciation on ILS freq");
 S.nav[0].a=115.7;A(api.cdiLabel()==="VOR1","VOR1 annunciation on VOR freq");
+// One pointer, two courses: DTK with GPS, Selected Course with VOR [guide p58, 463]
+{const keep=[S.fpl,S.fplActive,S.lat,S.lon,S.directTo];Object.assign(S,{fpl:["KCDW","DOWDY","KTEB"],fplActive:0,directTo:null,obs:false,cdiSource:"GPS",lat:40.9,lon:-74.27});
+ const near=(a,b)=>Math.abs(((a-b+540)%360)-180)<=1; api.stepSim(1/40);
+ A(near(S.crs,api.dtkLeg()),"GPS pointer = DTK "+S.crs);
+ api.cdiCycle();S.crs=90;api.activateLeg(1);api.stepSim(1/40);
+ A(S.crs===90,"FPL leg change leaves the VOR course "+S.crs);
+ const push=()=>fire(findKnob("pfdUnit","CRS/BARO"),"click",{offsetX:39,offsetY:39});push();const sax=api.wpt("SAX");A(near(S.crs,Math.atan2(Math.sin((sax.lon-S.lon)*Math.PI/180)*Math.cos(sax.lat*Math.PI/180),
+  Math.cos(S.lat*Math.PI/180)*Math.sin(sax.lat*Math.PI/180)-Math.sin(S.lat*Math.PI/180)*Math.cos(sax.lat*Math.PI/180)*Math.cos((sax.lon-S.lon)*Math.PI/180))*180/Math.PI),
+  "CRS push: bearing to the tuned VOR "+S.crs);
+ S.crs=90;api.cdiCycle();A(S.crs===90,"VOR2 same course");api.cdiCycle();
+ A(near(S.crs,api.dtkLeg())&&!near(S.crs,90),"back on GPS: DTK "+S.crs);
+ api.cdiCycle();A(S.crs===90,"back on VOR1: its course "+S.crs);api.cdiCycle();api.cdiCycle();
+ [S.fpl,S.fplActive,S.lat,S.lon,S.directTo]=keep;}
 S.cdiSource="GPS";S.obs=false;S.pfdSoft=0;api.onSoftkey("PFD",4);A(S.obs===true,"OBS suspend GPS-only");api.onSoftkey("PFD",4);A(S.obs===false,"OBS off");
 S.afcs.rollCoupled="HDG";api.afcsPress("HDG");A(S.afcs.rollCoupled==="ROL","HDG toggle to ROL (no WINGS)");
 api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="ROL","NAV arms, coupled kept");
@@ -1198,13 +1213,13 @@ console.log("ALL PASS (NRST/TMR)");
   A(S.mfd.cursorOn===true&&S.mfd.page==="NAVMAP",
     "touch tap dual inner disc pushes FMS CRSR page="+S.mfd.page);}
  // CRS/BARO touch centre tap pushes CRS CTR; second quick tap BARO STD
- {const ck2=findKnob("pfdUnit","CRS/BARO"); S.baro=29.50; S.crs=1;
+ {const ck2=findKnob("pfdUnit","CRS/BARO"); S.cdiSource="VOR1"; S.nav[0].a=115.7; S.baro=29.50; S.crs=1;
   const tap=()=>{fire(ck2,"pointerdown",{pointerType:"touch",pointerId:5,offsetX:39,offsetY:39,clientX:39,clientY:39});
    fire(ck2,"pointerup",{pointerType:"touch",pointerId:5,clientX:39,clientY:39});
    fire(ck2,"click",{pointerType:"touch",offsetX:39,offsetY:39});};
   tap(); A(S.crs!==1&&Math.abs(S.baro-29.50)<1e-9,
     "touch tap CRS/BARO centre pushes CRS CTR crs="+S.crs);
-  tap(); A(S.baro===29.92,"touch double-tap CRS/BARO centre BARO STD");}
+  tap(); A(S.baro===29.92,"touch double-tap CRS/BARO centre BARO STD"); S.cdiSource="GPS";}
  console.log("ALL PASS (PFD FPL/PROC + instance guard)");
 }
 

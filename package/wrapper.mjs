@@ -95,6 +95,7 @@ export function createG1000(options = {}) {
     S.directTo = null;
     S.seqSuspended = false;
     if (opts.directTo) { S.directTo = opts.directTo; }
+    gpsCrs(); // pointer = DTK of the active leg; setState({crs}) still wins
     return ids.slice();
   }
 
@@ -103,7 +104,7 @@ export function createG1000(options = {}) {
     switch (String(name).toUpperCase()) {
       case "HDG": S.hdgBug = wrap360(S.hdgBug + d); break;
       case "ALT": setAltBug(S.altBug + d * 100); break;
-      case "CRS": S.crs = wrap360(S.crs + d); break;
+      case "CRS": turnCrs(d); break;
       case "BARO": setBaro(S.baro + d * 0.01); break;
       case "FMS": fmsTurn(d, !!opts.outer); break;
       case "RANGE":
@@ -176,6 +177,7 @@ export function createG1000(options = {}) {
 
   if (options.aircraft) setAircraft(options.aircraft);
   if (options.charts) api.registerCharts(options.charts);
+  gpsCrs();
   if (options.flightPlan) setFlightPlan(options.flightPlan, options.flightPlanOptions);
   if (options.state) setState(options.state);
   return api;

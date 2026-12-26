@@ -413,11 +413,10 @@ function drawHSI(c){
   LN(c,cx+ux*r,cy+uy*r,cx+ux*1.10*r,cy+uy*1.10*r,C.w,3);
  rect(c,273,371,85,27,C.blk,C.w);txt(c,"HDG",278,385,17,C.w);
  txt(c,Math.round(wrap360(S.hdgBug)||360)+"°",357,385,17,C.cyn,"r");
- rect(c,558,371,85,27,C.blk,C.w);txt(c,"CRS",563,385,17,C.w);
- txt(c,Math.round(wrap360(S.crs)||360)+"°",642,385,17,col,"r");
+ const dtk=S.cdiSource==="GPS"&&!S.obs; // one box: DTK with GPS, CRS with VOR/LOC/OBS [guide p58]
+ rect(c,558,371,85,27,C.blk,C.w);txt(c,dtk?"DTK":"CRS",563,385,17,C.w);
+ txt(c,dtk&&!dest?"---":(dtk?dispAngle(S.crs):Math.round(wrap360(S.crs)||360))+"°",642,385,17,col,"r");
  if(S.pfd.windMode>0)drawWindBox(c); // WIND OPTN1/2/3, OFF hides [guide]
- rect(c,621,404,78,44,C.blk,C.w);txt(c,"DTK",629,426,14,C.w);
- txt(c,dest?dispAngle(dtkLeg()):"---",691,426,14,C.mag,"r"); // DTK = leg course
  // BRG plates id0 adf_tag raster: CONCAVE inner curve clearing HSI disc
  // (arc centre ~(461,520.9) r169.7), mirrored; legend arrow top strip cyan.
  const brgTag=(side)=>{const x=side<0?235.8:515.6;

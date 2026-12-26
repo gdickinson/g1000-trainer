@@ -327,7 +327,7 @@ function drawTapes(c){
    else c.fillStyle=C.w;
    c.beginPath();c.arc(691.5,228.5+dy,4.5,0,7);c.fill();}
   const vd=vertDev(); // vertical deviation only - never lateral CDI
-  if(vd){const gy=228.5-clamp(vd.dev,-1,1)*86.8;
+  if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
    texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);
    rect(c,679,97,24,24,C.boxBg,C.w);txt(c,vd.kind,691,109,14,C.w,"c");}
  })();

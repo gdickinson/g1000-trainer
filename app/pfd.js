@@ -771,7 +771,7 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
    const rm=/^(\d{1,2})/.exec(p.rwy||"");
    const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+MAGVAR:null;
    c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
-   rect(c,-8,-2,16,4,C.w);c.restore();}
+   rect(c,-6.5,-0.5,13,1,C.w);c.restore();} // 1px runway bar [extracted]
   c.beginPath();c.arc(0,0,9.5,0,7);c.strokeStyle=C.blk;c.stroke();}
  else if(p.kind==="VOR"){ // extracted idx158-161, cyan/black
   const hex=(rx,ry)=>{c.beginPath();

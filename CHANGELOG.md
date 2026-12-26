@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.14 — 2026-12-26
+
+Airport marker runway bar is 1 px wide (13 px long), matching the
+extracted symbol.
+
 ## 0.1.13 — 2026-12-26
 
 Map gaps: user-waypoint orange symbol (was intersection triangle),

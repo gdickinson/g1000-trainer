@@ -147,14 +147,18 @@ function cdiFullScale(){ if(S.setup.cdiSel==="0.30NM")return 0.3; if(S.setup.cdi
   const d=m?distNm({lat:S.lat,lon:S.lon},m):0;
   return clamp((d+3048.037/1852)*Math.tan(2*Math.PI/180),0.0576,0.3); } // angular final [E]
  return 0.3; } // DPRT/APPR
-// CDI sources GPS/VOR1/VOR2/LOC1 [guide]. LOC annunciation follows the
-// tuned NAV1 frequency being in the LOC band (108.10-111.95 odd tenths);
+// CDI sources GPS/VOR1/VOR2/LOC1/LOC2 [guide]. LOC annunciation follows the
+// tuned NAV1/NAV2 frequency being in the LOC band (108.10-111.95 odd tenths);
 // VOR1/VOR2 use the station matching NAV1/NAV2 active freq (synthetic DB).
 function navStation(i){ const f=S.nav[i].a; return WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-f)<0.005)||null; }
 function isLocFreq(f){ return f>=108.1&&f<=111.95&&Math.floor(f*10+0.001)%2===1; } // odd tenths (109.35 = 109.3 channel)
+const navIdx=lab=>lab.endsWith("2")?1:0; // VORn/LOCn share the NAVn receiver
 function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
- if(S.cdiSource==="VOR2")return "VOR2";
- return isLocFreq(S.nav[0].a)?"LOC1":"VOR1"; } // VOR1/LOC1 share NAV1 receiver
+ const i=navIdx(S.cdiSource); return (isLocFreq(S.nav[i].a)?"LOC":"VOR")+(i+1); }
+// The approach whose localizer NAVn receives. FAA data lacks some
+// frequencies: those take any LOC frequency.
+function locApr(lab){ const L=aprLoaded(); return lab.startsWith("LOC")&&L&&S.proc.active&&
+ (!L.freq||Math.abs(+L.freq-S.nav[navIdx(lab)].a)<0.005)?L:null; }
 function cdiCycle(){ const o=["GPS","VOR1","VOR2"]; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
  S.cdiSource=o[(o.indexOf(S.cdiSource==="LOC1"?"VOR1":S.cdiSource)+1)%3]; return cdiLabel(); }
 function legFrom(){ if(S.directTo)return S.dtoFrom||null;
@@ -166,7 +170,7 @@ function dtkLeg(){ const a=legFrom(),b=activeDest(); if(!b)return S.crs;
 function toFrom(){ const lab=cdiLabel();
  if(lab==="GPS"){ const d=activeDest(); if(!d)return "TO";
   return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},d),dtkLeg()))<90?"TO":"FROM"; }
- const t=navStation(lab==="VOR2"?1:0); if(!t)return "TO";
+ const t=navStation(navIdx(lab)); if(!t)return "TO";
  return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},t),S.crs))<90?"TO":"FROM"; }
 function cdiDev(){ const lab=cdiLabel();
  if(lab==="GPS"){ if(S.obs){ const d=activeDest(); if(!d)return 0;
@@ -176,13 +180,13 @@ function cdiDev(){ const lab=cdiLabel();
   // xtkNm + = right of course; needle deflects toward the course (left),
   // so GPS dev sign is -xtk (VOR dev below is already needle-side).
   return clamp(-xtkNm()/cdiFullScale(),-1.25,1.25); }
- if(lab==="LOC1"&&aprLoaded()&&S.proc.active){ const L=aprLoaded(),m=wpt(S.fpl[L.mapIdx]);
+ if(locApr(lab)){ const L=locApr(lab),m=wpt(S.fpl[L.mapIdx]);
   if(m){ const xtk=xtkNm(); // leg is final course (VTF ext / FAF->MAP)
    const d=Math.max(distNm({lat:S.lat,lon:S.lon},m),0.2);
    return clamp(-xtk/(d*Math.tan(2.5*Math.PI/180)),-1.25,1.25); } } // LOC 2.5deg FS [E/I]
- const t=navStation(lab==="VOR2"?1:0); if(!t)return 0;
+ const t=navStation(navIdx(lab)); if(!t)return 0;
  const b=brgTo({lat:S.lat,lon:S.lon},t);
- const fs=lab==="LOC1"?2.5:10; // degrees full-scale [guide approx]
+ const fs=lab.startsWith("LOC")?2.5:10; // degrees full-scale [guide approx]
  let dev=angDiff(b,S.crs)/fs; if(S.afcs.rollCoupled==="BC"||S.afcs.rollArmed==="BC")dev=-dev; // BC reverse sensing
  return clamp(dev,-1.25,1.25); }
 // Vertical deviation is NOT lateral CDI: GS (LOC) / GP (GPS LPV-style,
@@ -190,7 +194,7 @@ function cdiDev(){ const lab=cdiLabel();
 function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
  const d=(L&&S.proc.active)?wpt(S.fpl[L.mapIdx]):activeDest(); if(!d)return null;
  const dis=distNm({lat:S.lat,lon:S.lon},d);
- if(lab==="LOC1"&&L&&S.proc.active&&/ILS/.test(L.name)){ if(dis>15)return null;
+ if(locApr(lab)&&/ILS/.test(L.name)){ if(dis>15)return null;
   const gsAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
   return {kind:"GS",dev:clamp((S.altTrue-gsAlt)/500,-1,1)}; } // ILS only; LOC = no GS
  if(lab==="GPS"&&S.proc.active&&L&&L.service){ const gpAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
@@ -198,7 +202,7 @@ function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
  return null; }
 function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
  if(a.rollCoupled==="HDG") rollCmd=clamp(angDiff(S.hdgBug,S.hdg)*0.8,-25,25);
- else if(["GPS","VOR1","VOR2","LOC1","BC"].includes(a.rollCoupled))
+ else if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled))
   // steer toward the needle: dev + (course right) => right bank
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
    clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-25,25);
@@ -224,12 +228,12 @@ function afcsPress(k){ const a=S.afcs;
  // YD/KAP140 per DECISIONS, but Guy kept GFC700 scope, so YD stays manual]
  else if(k==="YD"){ a.yd=!a.yd; }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; }
- else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","BC"].includes(a.rollCoupled)){a.rollCoupled="ROL";a.rollArmed="";}
+ else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)){a.rollCoupled="ROL";a.rollArmed="";}
   else a.rollArmed=a.rollArmed?"":cdiLabel(); } // coupled (HDG/ROL) kept while armed; capture continuous
  else if(k==="APR"){ if(a.rollArmed||a.pitchArmed2){a.rollArmed="";a.pitchArmed2="";}
   else { // already coupled to source (NAV GPS/LOC): APR only arms vertical
    if(a.rollCoupled!==cdiLabel())a.rollArmed=cdiLabel();
-   a.pitchArmed2=cdiLabel()==="GPS"?"GP":cdiLabel()==="LOC1"?"GS":"";} }
+   a.pitchArmed2=cdiLabel()==="GPS"?"GP":cdiLabel().startsWith("LOC")?"GS":"";} }
  else if(k==="BC"){ a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // LOC backcourse, reverse sensing in cdiDev
  else if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
   else if(Math.abs(S.alt-S.altBug)<50){a.pitchCoupled="ALT";a.pitchArmed="";}
@@ -258,7 +262,7 @@ function afcsCapture(){ const a=S.afcs;
   const intercept=Math.abs(angDiff(cdiLabel()==="GPS"?dtkLeg():S.crs,S.hdg));
   let cap=false;
   if(a.rollArmed==="GPS")cap=Math.abs(xtkNm())<=Math.max(1.0,cdiFullScale())||dev<0.5;
-  else if(a.rollArmed==="LOC1"||a.rollArmed==="BC")cap=dev<0.4&&intercept<45;
+  else if(a.rollArmed.startsWith("LOC")||a.rollArmed==="BC")cap=dev<0.4&&intercept<45;
   else cap=dev<0.5&&intercept<60; // VOR1/VOR2
   if(cap){ a.rollCoupled=a.rollArmed; a.rollArmed=""; } }
  if(a.pitchCoupled==="ALT"||a.pitchArmed==="ALTS")a.altRef=S.altBug; // ref follows bug even on direct assignment

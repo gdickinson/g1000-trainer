@@ -91,6 +91,17 @@ A(typeof win.G1000Trainer?.createG1000 === "function", "global build exposes win
 const g = win.G1000Trainer.createG1000();
 g.mountPFD(new El("div")); g.render();
 A(true, "global build instance renders");
+// The active frequency of the CDI's receiver is green, both white on GPS [guide p113].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  const green = cdiSource => { x.setState({ cdiSource }); drawn.length = 0; x.drawPFD(ctx);
+    return [0, 28].map(y => drawn.some(([k, col, bx, by]) => k === "fillRect" && col === "#00FF00" && bx > 140 && bx < 218 && by >= y && by < y + 27)).join(); };
+  A(green("GPS") === "false,false", "GPS: both NAV frequencies white");
+  A(green("VOR1") === "true,false" && green("VOR2") === "false,true", "VOR1/VOR2: its own frequency green");
+}
+
 
 a.destroy(); b.destroy(); c.destroy(); g.destroy();
 A(pfdCanvas.removed === true, "destroy removes created canvases");

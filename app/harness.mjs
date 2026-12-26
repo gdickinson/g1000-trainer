@@ -359,6 +359,11 @@ console.log("ALL PASS");
 // --- Audit fix: PFD/AFCS ---
 S.cdiSource="GPS";A(api.cdiCycle()==="VOR1","CDI GPS->VOR1");
 A(api.cdiCycle()==="VOR2","CDI VOR1->VOR2");A(api.cdiCycle()==="GPS","CDI VOR2->GPS");
+S.cdiSource="VOR2";S.nav[1].a=110.3;A(api.cdiLabel()==="LOC2","LOC2 annunciation on ILS freq in NAV2");
+S.nav[1].a=112.9;A(api.cdiLabel()==="VOR2","VOR2 annunciation on VOR freq");
+// CDI key selects the receiver for tuning too [guide p63]
+S.cdiSource="GPS";S.tuneNav="NAV2";S.pfdSoft=0;api.onSoftkey("PFD",5);A(S.tuneNav==="NAV1","VOR1: tuning box on NAV1");
+api.onSoftkey("PFD",5);A(S.tuneNav==="NAV2","VOR2: tuning box on NAV2");api.onSoftkey("PFD",5);A(S.cdiSource==="GPS"&&S.tuneNav==="NAV2","GPS: tuning box stays");S.tuneNav="NAV1";
 S.cdiSource="VOR1";S.nav[0].a=110.3;A(api.cdiLabel()==="LOC1","LOC1 annunciation on ILS freq");
 S.nav[0].a=115.7;A(api.cdiLabel()==="VOR1","VOR1 annunciation on VOR freq");
 S.cdiSource="GPS";S.obs=false;S.pfdSoft=0;api.onSoftkey("PFD",4);A(S.obs===true,"OBS suspend GPS-only");api.onSoftkey("PFD",4);A(S.obs===false,"OBS off");
@@ -1060,6 +1065,24 @@ console.log("ALL PASS (NRST/TMR)");
  S.afcs.ap=false;
  console.log("ALL PASS (AFCS NAV capture)");
 }
+
+// ILS on NAV2 flies like on NAV1 [guide Fig 7-18]
+{const step=n=>{for(let i=0;i<n;i++)api.stepSim(1/40);},keep=[S.nav[0].a,S.nav[1].a,S.alt,S.altTrue,S.crs];
+ S.fpl=["KCDW","KMMU"];S.fplActive=0;A(api.procLoad("KMMU",api.procList("KMMU","APR").findIndex(p=>/^ILS Y/.test(p.name))),"KMMU ILS loaded");
+ api.procVectorToFinal();const L=api.aprLoaded(),m=api.wpt(S.fpl[L.mapIdx]),fc=api.finalCourse()*Math.PI/180;
+ S.lat=m.lat-6/60*Math.cos(fc);S.lon=m.lon-6/60*Math.sin(fc)/Math.cos(m.lat*Math.PI/180); // 6 NM final
+ S.lon+=0.004; S.hdg=S.crs=api.finalCourse(); S.nav[0].a=110.3;S.nav[1].a=112.9;S.cdiSource="VOR1"; // a little off course
+ const one=api.cdiDev(),gs=api.vertDev(); A(api.cdiLabel()==="LOC1"&&one!==0&&gs.kind==="GS","LOC1 deviation "+one.toFixed(2)+" and GS");
+ S.nav[0].a=115.7;S.nav[1].a=110.3;S.cdiSource="VOR2";
+ A(api.cdiLabel()==="LOC2"&&api.cdiDev()===one&&api.vertDev()?.kind==="GS"&&api.vertDev().dev===gs.dev,"LOC2 same deviation and GS "+api.cdiDev().toFixed(2));
+ S.nav[1].a=111.9;A(api.cdiDev()===0&&api.vertDev()===null,"another localizer's frequency: not this approach");
+ S.nav[1].a=110.3; S.lon-=0.003; S.altTrue=S.alt=(m.elev||0)+50+6*6076*Math.tan(3*Math.PI/180);
+ S.afcs.ap=true;S.afcs.rollCoupled="HDG";S.hdgBug=S.hdg;S.afcs.rollArmed="";S.afcs.pitchCoupled="PIT";S.afcs.pitchArmed2="";
+ api.afcsPress("APR"); A(S.afcs.rollArmed==="LOC2"&&S.afcs.pitchArmed2==="GS","APR arms LOC2 and GS"); step(20);
+ A(S.afcs.rollCoupled==="LOC2"&&S.afcs.pitchCoupled==="GS","captured roll="+S.afcs.rollCoupled+" pitch="+S.afcs.pitchCoupled);
+ api.afcsPress("NAV");A(S.afcs.rollCoupled==="ROL","NAV deselects LOC2");
+ api.procRemoveApproach();S.cdiSource="GPS";S.afcs.pitchCoupled="ALT";S.afcs.pitchArmed2="";
+ [S.nav[0].a,S.nav[1].a,S.alt,S.altTrue,S.crs]=keep;S.afcs.ap=false;}
 
 // --- PFD FPL/PROC windows + bezel audit + single-instance guard ---
 {

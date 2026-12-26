@@ -628,7 +628,8 @@ function onSoftkey(unit,i){
    S.pfd.insetLayers.TRAFFIC=S.pfd.insetLayers.TRAFFIC===2?false:S.pfd.insetLayers.TRAFFIC?2:1;
   else if(["TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb)&&S.pfdSoft===1)
    S.pfd.insetLayers[lb]=!S.pfd.insetLayers[lb];
-  else if(lb==="CDI")cdiCycle(); // GPS->VOR1->VOR2 (LOC1 annunciates on ILS freq)
+  else if(lb==="CDI"){ cdiCycle(); // GPS->VOR1->VOR2 (LOC1/LOC2 annunciate on ILS freq)
+   if(S.cdiSource!=="GPS")S.tuneNav=S.tune="NAV"+(navIdx(S.cdiSource)+1); } // tuning box follows [guide p63]
   else if(lb==="SUSP"){ suspPress(); } // resume sequencing into missed [guide]
   else if(lb==="OBS"){ if(cdiLabel()==="GPS"&&activeDest())S.obs=!S.obs; } // GPS + active leg only [guide]
     else if(lb==="IDENT"){S.xpdr.ident=18;S.xpdr.reply=2;S.xpdr.entry=null;S.pfdSoft=0;} // IDENT -> top [E next_page 0]

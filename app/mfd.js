@@ -647,7 +647,9 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
    c.quadraticCurveTo(x+px*W,y+py*W,x-ux*L+px*W,y-uy*L+py*W);
    c.lineTo(x-ux*L,y-uy*L);
    c.quadraticCurveTo(x-ux*L-px*0,y-uy*L-py*0,x-ux*L,y-uy*L);
-   c.stroke();c.restore();}
+   c.stroke();
+   txt(c,holdEntry(h,S.hdg)+" ENTRY",x,y+24,11,h.active?C.mag:C.w,"c");
+   c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);
   syms.push({x,y,r:p.kind==="NDB"?11:p.svc?14:10,p});
   labs.push({p,x,y});});
@@ -1072,7 +1074,8 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
  const dis=distNm({lat:S.lat,lon:S.lon},w),brg=brgTo({lat:S.lat,lon:S.lon},w);
  box("COURSE",469,92,[dispAngle(brg)+"°  "+U.dis(dis),"ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"]);
  if(S.dtoWin.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
-  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");}
+  txt(c,S.dtoWin.hold?"HOLD?":"ACTIVATE?",148,597,17,C.cyn,"c");
+  txt(c,"FMS knob: ACTIVATE? / HOLD?",148,632,12,C.w,"c");}
  else txt(c,"ENT: ACTIVATE?",148,597,14,C.w,"c");
  c.restore();}
 // PROC — trainer layout, not invented:

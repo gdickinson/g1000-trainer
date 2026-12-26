@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.19 — 2026-12-26
+
+Holds wired end to end: Direct-To HOLD? option, PFD FPL-window hold
+menu items, published missed hold auto-loads on go-missed, SUSP exits
+active hold, hold-entry sector (direct/teardrop/parallel) on map.
+
 ## 0.1.18 — 2026-12-26
 
 Holding patterns: FPL menu Hold At Waypoint / Hold At Present

@@ -492,7 +492,7 @@ function procApply(kind,apt,p,trans,activate){
  S.fpl.push(...legs,...missed);
  S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,missed,rwy:p.rwy||null,
   freq:p.freq||null,start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
-  faf:legs[legs.length-2],service:procService(p)};
+  faf:legs[legs.length-2],service:procService(p),hold:p.hold||null};
  S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  S.proc.notGps=!procService(p); // LOC/ILS/VOR final: NOT APPROVED FOR GPS [guide]
  if(p.freq&&isLocFreq(+p.freq))S.nav[0].s=+p.freq; // ILS/LOC freq to NAV1 standby
@@ -548,9 +548,20 @@ function procMissed(){ const L=aprLoaded(); if(!L||!L.missed.length)return false
  S.proc.active=true; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=true;
  S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false;
  S.fplActive=L.mapIdx; // leg MAP -> first missed fix
- S.crs=Math.round(dtkLeg()); return true; }
-function suspPress(){ // OBS softkey reads SUSP at MAP: resume sequencing to missed [guide]
+ S.crs=Math.round(dtkLeg());
+ if(L.hold)loadHold(L.hold.fix,{course:L.hold.course,dir:"INBOUND",
+  mode:L.hold.mode,len:L.hold.len,turn:L.hold.turn,published:true});
+ return true; }
+function suspPress(){ // OBS softkey reads SUSP: exit hold / resume to missed [guide]
+ if(S.hold&&S.hold.active)return exitHold();
  if(!S.proc.susp)return false; return procMissed(); }
+// Hold entry sector from arrival heading vs inbound course [AIM]:
+// direct / teardrop / parallel, mirrored for left turns.
+function holdEntry(h,hdg){ const inb=holdInbound(h);
+ let rel=((hdg-inb)%360+360)%360; if(h.turn==="LEFT")rel=(360-rel)%360;
+ if(rel>180&&rel<=290)return "TEARDROP";
+ if(rel>290||rel<=70)return "PARALLEL";
+ return "DIRECT"; }
 // FPL display rows: enroute, approach header, approach legs, missed header,
 // missed legs [guide header line]. idx = S.fpl index or null for headers.
 function fplRows(){ const L=aprLoaded(),rows=[];

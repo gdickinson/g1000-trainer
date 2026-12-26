@@ -93,8 +93,16 @@ const MAP_EXTRA=[
  _fix("DIXIE",40.90,-74.75),_fix("PENNS",40.15,-74.75),_fix("TRESA",41.35,-74.05),
  _fix("JERES",41.45,-73.65),_fix("BAYYS",40.75,-73.55),_fix("BETTE",41.20,-73.55)];
 if(typeof FAA_WPTS!=="undefined"&&FAA_WPTS.length>50)MAP_EXTRA.length=0; // FAA data replaces synthetic extras
-const MAP_WPTS=(()=>{const seen=new Set(WPTS.map(w=>w.id+"|"+w.kind));
- return [...WPTS,...MAP_EXTRA.filter(w=>!seen.has(w.id+"|"+w.kind))];})();
+// Map-only supplementary points (id also in WPTS under another kind,
+ // e.g. HUO VOR/FIX). The live map list is WPTS + these, computed per
+ // draw so host/FPL coordinate waypoints added after load (package
+ // addWaypoints/setFlightPlan) get a symbol and label on the map.
+const MAP_ONLY=(()=>{const seen=new Set(WPTS.map(w=>w.id+"|"+w.kind));
+ return MAP_EXTRA.filter(w=>!seen.has(w.id+"|"+w.kind));})();
+function mapWpts(){return MAP_ONLY.length?[...WPTS,...MAP_ONLY]:WPTS;}
+// Basemap/airspace label boxes from the current frame, consumed by
+// drawMapSymbols so waypoint labels never stack on city/shelf labels.
+let mapLabelObstacles=[];
 // Adopt supplementary points into the shared DB (unique ids only, so the
 // HUO VOR/FIX pair stays map-only) — NRST/WPT/DTO/FPL/PFD-inset then see
 // the same dataset as the NAV MAP.
@@ -416,6 +424,7 @@ function traceRing(c,r,cx,cy,scale,rot,panX,panY,close){
   started?c.lineTo(x,y):c.moveTo(x,y);started=true;lx=x;ly=y;}
  if(close)c.closePath(); }
 function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
+ mapLabelObstacles=[];
  opts=opts||{};
  const rangeNm=opts.rangeNm||mh/Math.max(scale,0.01),decl=S.declutterLevel;
  const topo=opts.topo!==false,terrain=!!opts.terrain;
@@ -459,7 +468,8 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     if(x<mx+4||x>mx+mw-4||y<my+4||y>my+mh-4)continue;
     c.fillStyle="#B0B0B0";c.beginPath();
     c.arc(x,y,city.pop>200000?4:city.pop>50000?3:2,0,7);c.fill();
-    if(rangeNm<=100){txt(c,city.n,x+7,y+1,11,C.blk);txt(c,city.n,x+6,y,11,"#D8D8D8");} } }
+    if(rangeNm<=100){txt(c,city.n,x+7,y+1,11,C.blk);txt(c,city.n,x+6,y,11,"#D8D8D8");
+     mapLabelObstacles.push([x+6,y-6,x+6+txtW(c,city.n,11),y+6]);} } }
   if(opts.labels!==false&&rangeNm<=75){ // river/lake names: No Declutter only [Table 5-3]
    const seen=new Set();
    for(const rv of G.rivers){ if(!rv.n||seen.has(rv.n)||!vis(rv.p))continue;
@@ -468,7 +478,9 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     if(x<mx+30||x>mx+mw-30||y<my+10||y>my+mh-10)continue;
     seen.add(rv.n);
     txt(c,rv.n.toUpperCase(),x+1,y+1,11,C.blk,"c");
-    txt(c,rv.n.toUpperCase(),x,y,11,"#7FC4EE","c"); } } }
+    txt(c,rv.n.toUpperCase(),x,y,11,"#7FC4EE","c");
+    const rw=txtW(c,rv.n.toUpperCase(),11);
+    mapLabelObstacles.push([x-rw/2,y-6,x+rw/2,y+6]); } } }
 }
 function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
@@ -521,7 +533,8 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
   }else{
    const s=a.id.toUpperCase();
    txt(c,s,x+1,y+1,11,C.blk,"c");txt(c,s,x,y,11,col,"c"); }
-  placed.push([x,y]); }
+  placed.push([x,y]);
+  mapLabelObstacles.push([x-26,y-14,x+26,y+14]); }
 }
 function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
  const rot=rotForOrient(),mx=clip?clip[0]:151,my=clip?clip[1]:56,mw=clip?clip[2]:873,mh=clip?clip[3]:686;
@@ -540,13 +553,19 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
   LN(c,x2,y2,x2-Math.cos(ang+0.42)*10,y2-Math.sin(ang+0.42)*10,C.cyn,2);}
  if(S.directTo&&dest){const[x,y]=proj(dest,cx,cy,scale,rot);
   LN(c,cx,cy,x,y,C.mag,3);} // DTO leg solid magenta
- const syms=[],labs=[];
+ const syms=[],labs=[],pts=mapWpts();
+ // Coincident-point suppression: a non-FPL intersection sitting on an
+ // airport (or FPL waypoint) symbol is not drawn — guide declutter
+ // removes intersections within the airport plan view, and stacked
+ // symbol+label pairs are unreadable. FPL/active points always draw.
+ const aptPts=pts.filter(p=>p.kind==="APT"||S.fpl.includes(p.id)||p.id===S.directTo)
+  .map(p=>proj(p,cx,cy,scale,rot));
  // Supplementary points are range/declutter gated so wide ranges stay
  // readable (base WPTS keep declutterVisible() behaviour untouched):
  // extra non-towered APT hidden >50NM (and >20NM at declutter 0),
  // extra FIX/NDB hidden >50NM, extra VOR hidden >125NM.
  const rangeNm=mh/Math.max(scale,0.01);
- MAP_WPTS.forEach(p=>{if(!declutterVisible(p))return;
+ pts.forEach(p=>{if(!declutterVisible(p)&&!S.fpl.includes(p.id)&&p.id!==S.directTo)return;
   if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo){
    const labRange=rangeNm/4;
    if(!p.towered&&labRange>50)return;
@@ -557,15 +576,18 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
    if(p.kind==="VOR"&&rangeNm>125)return;}
   const[x,y]=proj(p,cx,cy,scale,rot);
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
+  if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
+     aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
   drawMapSymbol(c,p,x,y,1);
-  syms.push({x,y,r:p.kind==="NDB"?11:10});
+  syms.push({x,y,r:p.kind==="NDB"?11:10,p});
   labs.push({p,x,y});});
  // Labels decluttered around the map centre (ownship obstacle) and any
  // caller obstacles (compass-rose labels, range/heading boxes): alternate
  // sides first, skip the label if boxed in. Default right offset by
  // symbol info[2] [E]: airport plain 12, VOR/NDB 10, FIX 13.
+ const baseObstacles=mapLabelObstacles;mapLabelObstacles=[];
  placeMapLabels(c,labs,syms,
-  [[cx-12,cy-16,cx+12,cy+16],...(extraObstacles||[])],
+  [[cx-12,cy-16,cx+12,cy+16],...baseObstacles,...(extraObstacles||[])],
   [mx,my,mx+mw,my+mh],14,{APT:12,VOR:10,NDB:13,FIX:13}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10
 }
 function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,

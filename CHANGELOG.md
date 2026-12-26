@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-12-26
+
+Map label declutter fixes: host/FPL coordinate waypoints now get a
+symbol and label on the MFD map (the map list is live, not a load-time
+snapshot); coincident airport/RNAV-waypoint/fix labels no longer stack
+(expanded placement candidates, coincident-symbol collision, non-FPL
+intersections on an airport symbol suppressed, active/FPL labels never
+dropped); waypoint labels avoid basemap city and airspace shelf labels.
+
 ## 0.1.1 — 2026-12-26
 
 Documentation only: README screenshot and runnable quick start,

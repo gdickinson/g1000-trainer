@@ -264,7 +264,22 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  S.declutterLevel=2;A(!api.airspaceVisible("B",20)&&api.airspaceVisible("M",20),"declutter-2: B off, MOA on");
  S.declutterLevel=3;A(!api.airspaceVisible("M",20),"declutter-3: MOA off");
  S.declutterLevel=0;A(!api.airspaceVisible("D",200)&&api.airspaceVisible("B",200),"range gates D150 B200");
- S.declutterLevel=0;}
+ S.declutterLevel=0;
+ // Map label placement: coincident airport + RNAV waypoint + fix must
+ // not stack labels; FPL waypoint label always placed; host-added
+ // coordinate waypoints are in the live map list.
+ {const apt={id:"KMMU",kind:"APT",towered:true},rw={id:"RW05",kind:"FIX"},
+   fx={id:"ALIDA",kind:"FIX"},ctx=ctx2d();
+  const items=[apt,rw,fx].map(p=>({p,x:500,y:300}));
+  const syms=items.map(it=>({x:it.x,y:it.y,r:10,p:it.p}));
+  const drawn=api.placeMapLabels(ctx,items,syms,[],[151,56,1024,742],14,{APT:12,FIX:13});
+  const boxes=drawn.map(d=>d.box);
+  const noOverlap=boxes.every((b,i)=>boxes.every((o,j)=>i===j||
+   b[2]<=o[0]||o[2]<=b[0]||b[3]<=o[1]||o[3]<=b[1]));
+  A(drawn.length===3&&noOverlap,"coincident APT/RW05/FIX labels placed without overlap");
+  api.WPTS.push({id:"HOST1",name:"HOST1",kind:"FIX",lat:40.8,lon:-74.4});
+  A(api.mapWpts().some(w=>w.id==="HOST1"),"host coordinate waypoint in live map list");
+  api.WPTS.pop();}}
 console.log("ALL PASS");
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;

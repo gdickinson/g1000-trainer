@@ -717,7 +717,7 @@ function drawInsetMap(c,x,y,w,h){
  const insetSyms=[],insetLabs=[];
  WPTS.forEach(p=>{if(!declutterVisible(p))return;const[sx,sy]=P(p);
   if(sx<x||sx>x+w||sy<y||sy>y+h)return;drawMapSymbol(c,p,sx,sy,0.55);
-  insetSyms.push({x:sx,y:sy,r:6});
+  insetSyms.push({x:sx,y:sy,r:6,p});
   if(p.kind==="APT")insetLabs.push({p,x:sx,y:sy});});
  // Airport labels decluttered (alternate sides / skip when boxed in) —
  // the KCDW-area cluster otherwise stacks into an unreadable pile.
@@ -764,12 +764,17 @@ function drawMapSymbol(c,p,x,y,scale){
 
 // Map label declutter (inset + MFD NAV MAP/FPL/WPT): labels are placed
 // in priority order (active dest, FPL, towered APT, APT, VOR, NDB, FIX;
-// nearer ownship first within a rank), trying right/left/above/below/
-// diagonal offsets, and skipped if every side collides with an already
-// placed label, another symbol, an obstacle box (ownship, compass-rose
-// labels, heading box) or the clip edge. Symbols always draw; only the
-// label is dropped. Black 1px halo keeps labels legible over the FPL
-// line / terrain.
+// nearer ownship first within a rank — guide Table 5-3: flight-plan
+// waypoints and large airports are always displayed), trying right/
+// left/above/below/diagonal and vertically stacked offsets, and skipped
+// if every side collides with an already placed label, another symbol
+// (including a coincident one — only the label's own symbol is exempt),
+// an obstacle box (ownship, compass-rose labels, heading box, basemap
+// city/airspace labels) or the clip edge. Active/FPL labels are never
+// dropped: if every candidate collides they take the least-overlapping
+// one. Symbols always draw; only lower-priority labels are dropped.
+// Black 1px halo keeps labels legible over the FPL line / terrain.
+// Exact label placement is not in the guide/oracle extraction [U].
 function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
  const dest=activeDest();
  const rank=p=>dest&&p.id===dest.id?0:S.fpl.includes(p.id)?1:
@@ -777,29 +782,45 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
  const sorted=[...items].sort((a,b)=>rank(a.p)-rank(b.p)||
   Math.hypot(a.x-(clip[0]+clip[2])/2,a.y-(clip[1]+clip[3])/2)-
   Math.hypot(b.x-(clip[0]+clip[2])/2,b.y-(clip[1]+clip[3])/2));
- const placed=[...(obstacles||[])];
+ const placed=[...(obstacles||[])],drawn=[];
+ const overlap=(b,o)=>Math.max(0,Math.min(b[2],o[2])-Math.max(b[0],o[0]))*
+  Math.max(0,Math.min(b[3],o[3])-Math.max(b[1],o[1]));
  const hit=(b,pad)=>placed.some(o=>b[0]-pad<o[2]&&b[2]+pad>o[0]&&b[1]-pad<o[3]&&b[3]+pad>o[1]);
  for(const it of sorted){
   const off=(offByKind&&offByKind[it.p.kind])||12,w=txtW(c,it.p.id,size),h=size;
-  const dyV=h/2+9;
+  const dyV=h/2+9,stack=h+3;
   const cands=[[off,0,"l"],[-off,0,"r"],[0,-dyV,"c"],[0,dyV,"c"],
-   [off,-dyV+2,"l"],[off,dyV-2,"l"],[-off,-dyV+2,"r"],[-off,dyV-2,"r"]];
+   [off,-dyV+2,"l"],[off,dyV-2,"l"],[-off,-dyV+2,"r"],[-off,dyV-2,"r"],
+   [off,-stack,"l"],[off,stack,"l"],[-off,-stack,"r"],[-off,stack,"r"],
+   [off,-2*stack,"l"],[off,2*stack,"l"],[-off,-2*stack,"r"],[-off,2*stack,"r"],
+   [0,-dyV-stack,"c"],[0,dyV+stack,"c"]];
+  let fallback=null;
   for(const[dx,dy,al]of cands){
    const tx=it.x+dx,ty=it.y+dy;
    const x0=al==="l"?tx:al==="r"?tx-w:tx-w/2;
    const b=[x0,ty-h/2,x0+w,ty+h/2];
    if(b[0]<clip[0]+1||b[2]>clip[2]-1||b[1]<clip[1]+1||b[3]>clip[3]-1)continue;
-   if(hit(b,2))continue;
-   const symHit=syms.some(s=>!(Math.abs(s.x-it.x)<0.1&&Math.abs(s.y-it.y)<0.1)&&
+   const symHit=syms.some(s=>s.p!==it.p&&
      b[0]<s.x+s.r&&b[2]>s.x-s.r&&b[1]<s.y+s.r&&b[3]>s.y-s.r);
-   if(symHit)continue;
-   // Halo: 4-way outline at map size (knocks out FPL line / rose ring
-   // crossing the glyphs), single shadow at inset size (8px muddies).
-   if(size>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
-    txt(c,it.p.id,tx+hx,ty+hy,size,C.blk,al);
-   else txt(c,it.p.id,tx+1,ty+1,size,C.blk,al);
-   txt(c,it.p.id,tx,ty,size,C.w,al);
-   placed.push(b);break;
+   if(hit(b,2)||symHit){
+    if(rank(it.p)<=1){
+     const area=placed.reduce((a,o)=>a+overlap(b,o),0)+
+      syms.reduce((a,s)=>s.p===it.p?a:a+overlap(b,[s.x-s.r,s.y-s.r,s.x+s.r,s.y+s.r]),0);
+     if(!fallback||area<fallback.area)fallback={tx,ty,al,b,area};
+    }
+    continue;
+   }
+   fallback={tx,ty,al,b,area:0};break;
   }
+  if(!fallback)continue;
+  const{tx,ty,al,b}=fallback;
+  // Halo: 4-way outline at map size (knocks out FPL line / rose ring
+  // crossing the glyphs), single shadow at inset size (8px muddies).
+  if(size>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
+   txt(c,it.p.id,tx+hx,ty+hy,size,C.blk,al);
+  else txt(c,it.p.id,tx+1,ty+1,size,C.blk,al);
+  txt(c,it.p.id,tx,ty,size,C.w,al);
+  placed.push(b);drawn.push({id:it.p.id,box:b});
  }
+ return drawn;
 }

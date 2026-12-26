@@ -76,6 +76,26 @@ c.setState({ lat: 51.4, lon: -0.4, alt: 2000, hdg: 90, trk: 90, ias: 100 });
 c.mountPFD(new El("div")); c.mountMFD(new El("div")); c.render();
 A(true, "core entry renders outside bundled data region");
 
+// Vertical deviation: above the path the diamond sits below the middle of
+// the scale (y 228.5), "like a glideslope needle" [guide p. 56].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
+  const ils = createG1000();
+  ils.setFlightPlan([{ id: "FAFIX", lat: 40, lon: -74 }, { id: "RWYXX", lat: 40.08, lon: -74, elev: 0 }]);
+  Object.assign(ils.state.proc, { active: true, loaded: { APR: { name: "ILS RWY 36", faf: "FAFIX", mapIdx: 1, missed: [] } } });
+  ils.state.nav[0].a = 110.3;
+  const path = 50 + 60 * 0.08 * 6076 * Math.tan(3 * Math.PI / 180);
+  const diamondAt = alt => {
+    ils.setState({ lat: 40, lon: -74, alt, hdg: 0, trk: 0, crs: 0, cdiSource: "VOR1" });
+    drawn.length = 0; ils.drawPFD(ctx);
+    const d = drawn.find(([k, , , , w, h]) => k === "drawImage" && w === 17.25 && h === 21.7);
+    return d[3] + d[5] / 2;
+  };
+  A(diamondAt(path + 250) > 228.5, "above the glideslope the diamond is below centre");
+  A(diamondAt(path - 250) < 228.5, "below the glideslope the diamond is above centre");
+}
+
 // Charts entry is opt-in and registers.
 const charts = await import("../dist/charts.js");
 const apts = a.registerCharts(charts);

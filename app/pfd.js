@@ -743,7 +743,8 @@ function drawInsetMap(c,x,y,w,h){
 // Shared map symbol (sys_resource strips redrawn, spec/map-symbols):
 // airport disc 19px blue #3080FF towered / purple #A03080 non-towered
 // [guide: towered blue, non-towered purple],
-// white runway, black outline; VOR cyan hexagon 15x13; NDB magenta
+// white runway, black outline; VOR cyan hexagon 15x13, VOR/DME in
+// square frame, VORTAC tabbed hexagon, DME frame+cross; NDB magenta
 // double-ellipse 21x11; FIX/intersection cyan filled triangle
 // 12x7 black outline [extracted idx154; guide App F]. scale 1.
 function drawMapSymbol(c,p,x,y,scale,mapUp){
@@ -772,9 +773,20 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
    c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
    rect(c,-8,-2,16,4,C.w);c.restore();}
   c.beginPath();c.arc(0,0,9.5,0,7);c.strokeStyle=C.blk;c.stroke();}
- else if(p.kind==="VOR"){c.strokeStyle=C.cyn;c.lineWidth=1.8;c.beginPath();
-  for(let k=0;k<6;k++){const a=k*Math.PI/3;const px=Math.cos(a)*7.5,py=Math.sin(a)*6.5;k?c.lineTo(px,py):c.moveTo(px,py);}
-  c.closePath();c.stroke();c.beginPath();c.arc(0,0,1.8,0,7);c.fillStyle=C.cyn;c.fill();}
+ else if(p.kind==="VOR"){ // extracted idx158-161, cyan/black
+  const hex=(rx,ry)=>{c.beginPath();
+   for(let k=0;k<6;k++){const a=k*Math.PI/3,px=Math.cos(a)*rx,py=Math.sin(a)*ry;
+    k?c.lineTo(px,py):c.moveTo(px,py);}c.closePath();};
+  c.strokeStyle=C.cyn;c.lineWidth=1.8;
+  if(p.sub==="VOR/DME"){rect(c,-6.5,-5.5,13,11,null,C.cyn,1.8);hex(5,4.2);c.stroke();}
+  else if(p.sub==="DME"){rect(c,-6.5,-5.5,13,11,null,C.cyn,1.8);
+   LN(c,-3,0,3,0,C.cyn,1.6);LN(c,0,-3,0,3,C.cyn,1.6);}
+  else if(p.sub==="VORTAC"||p.sub==="TACAN"){hex(6.5,5.5);c.stroke();
+   for(const a of[-Math.PI/2,Math.PI/6,5*Math.PI/6]){ // filled tabs
+    c.save();c.translate(Math.cos(a)*6.5,Math.sin(a)*5.5);c.rotate(a+Math.PI/2);
+    rect(c,-2.4,-1.6,4.8,3.2,C.cyn);c.restore();}}
+  else{hex(7.5,6.5);c.stroke();}
+  if(p.sub!=="DME"){c.beginPath();c.arc(0,0,1.7,0,7);c.fillStyle=C.cyn;c.fill();}}
  else if(p.kind==="NDB"){c.strokeStyle=C.mag;c.lineWidth=1.6;
   c.beginPath();c.ellipse(0,0,10.5,5.5,0,0,7);c.stroke();
   c.beginPath();c.ellipse(0,0,5.5,2.8,0,0,7);c.stroke();

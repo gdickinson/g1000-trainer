@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.11 — 2026-12-26
+
+VOR-family map symbology by subtype (NASR NAV_TYPE now in data):
+VOR hexagon, VOR/DME hexagon in square frame, VORTAC/TACAN tabbed
+hexagon, DME frame with cross — all cyan. VOR compass roses on the
+MFD map at range >= 2 NM: 36 ticks, numeric labels every 30 degrees,
+magnetic orientation.
+
 ## 0.1.10 — 2026-12-26
 
 Intersection/waypoint map symbol is now a cyan filled triangle with

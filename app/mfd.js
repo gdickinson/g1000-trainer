@@ -575,6 +575,20 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
    if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>50)return;
    if(p.kind==="VOR"&&rangeNm>125)return;}
   const[x,y]=proj(p,cx,cy,scale,rot);
+  if(p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
+     x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
+   // VOR compass rose [extracted: range idx>=10, ids 158/159/161;
+   // 36 ticks, numeric labels every 30, magnetic orientation].
+   // Radius from feature record [U]: 150px screen approx.
+   const rr=150;
+   c.save();c.strokeStyle="rgba(255,255,255,0.75)";c.lineWidth=1;
+   c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
+   for(let d=0;d<360;d+=10){const a=(d+MAGVAR-rot-90)*Math.PI/180;
+    LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
+       x+Math.cos(a)*rr,y+Math.sin(a)*rr,"rgba(255,255,255,0.75)",1);}
+   for(let d=0;d<360;d+=30){const a=(d+MAGVAR-rot-90)*Math.PI/180;
+    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,11,C.w,"c");}
+   c.restore();}
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;

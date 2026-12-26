@@ -116,13 +116,15 @@ def main():
         kind = "NDB" if "NDB" in typ else "VOR" if any(x in typ for x in ("VOR", "TACAN", "DME")) else None
         if not kind or not r["FREQ"]: continue
         nid = r["NAV_ID"].strip()
+        sub = ("VORTAC" if "VORTAC" in typ else "VOR/DME" if "VOR/DME" in typ
+               else "TACAN" if "TACAN" in typ else "DME" if typ == "DME"
+               else "VOR" if "VOR" in typ else None)
         nav_all[nid] = {"id": nid, "name": (r["NAME"].title() + " " + typ.title()).strip(),
                        "lat": round(lat, 6), "lon": round(lon, 6), "kind": kind,
-                       "freq": float(r["FREQ"]), "extra": 1}
+                       "freq": float(r["FREQ"]), "extra": 1,
+                       **({"sub": sub} if sub else {})}
         if dist_nm(lat, lon) > FIX_NM: continue
-        points[nid] = {"id": nid, "name": (r["NAME"].title() + " " + typ.title()).strip(),
-                       "lat": round(lat, 6), "lon": round(lon, 6), "kind": kind,
-                       "freq": float(r["FREQ"]), "extra": 1}
+        points[nid] = dict(nav_all[nid])
     fix_names = {}
     for r in rows(nasr["FIX"], "FIX_BASE.csv"):
         try: lat, lon = float(r["LAT_DECIMAL"]), float(r["LONG_DECIMAL"])

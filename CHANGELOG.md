@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.13 — 2026-12-26
+
+Map gaps: user-waypoint orange symbol (was intersection triangle),
+runway-extension centreline dashes at <=40 NM, lat/lon grid with
+edge labels (state.mfd.latLon=false disables), highway shields with
+route numbers at <=50 NM.
+
 ## 0.1.12 — 2026-12-26
 
 Magnetic-north arrow on VOR compass roses, pointing outward at

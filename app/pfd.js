@@ -791,6 +791,8 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   c.beginPath();c.ellipse(0,0,10.5,5.5,0,0,7);c.stroke();
   c.beginPath();c.ellipse(0,0,5.5,2.8,0,0,7);c.stroke();
   c.beginPath();c.arc(0,0,1.6,0,7);c.fillStyle=C.mag;c.fill();}
+ else if(p.kind==="USER"){ // extracted idx5: orange 9x9
+  poly(c,[[0,-4.5],[4.5,0],[0,4.5],[-4.5,0]],"#FF8000",C.blk,1);}
  else{poly(c,[[0,-5],[-6,2.5],[6,2.5]],C.cyn,C.blk,1.2);}
  c.restore();
 }

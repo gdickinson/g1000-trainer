@@ -449,6 +449,24 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
   c.strokeStyle="#2E7FC2";c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
+ if(S.mfd.latLon!==false&&decl<=1){ // lat/lon grid [Table 5-1]
+  const step=rangeNm>200?5:rangeNm>80?2:rangeNm>30?1:rangeNm>12?0.5:0.25;
+  c.strokeStyle="rgba(160,180,200,0.35)";c.lineWidth=1;c.beginPath();
+  for(let lon=Math.ceil(vb[0]/step)*step;lon<=vb[2];lon+=step){
+   const[x1,y1]=projLL(lon,vb[1],cx,cy,scale,rot,panX,panY);
+   const[x2,y2]=projLL(lon,vb[3],cx,cy,scale,rot,panX,panY);
+   c.moveTo(x1,y1);c.lineTo(x2,y2);}
+  for(let lat=Math.ceil(vb[1]/step)*step;lat<=vb[3];lat+=step){
+   const[x1,y1]=projLL(vb[0],lat,cx,cy,scale,rot,panX,panY);
+   const[x2,y2]=projLL(vb[2],lat,cx,cy,scale,rot,panX,panY);
+   c.moveTo(x1,y1);c.lineTo(x2,y2);}
+  c.stroke();
+  if(opts.labels!==false)for(let lon=Math.ceil(vb[0]/step)*step;lon<=vb[2];lon+=step){
+   const[x]=projLL(lon,S.lat,cx,cy,scale,rot,panX,panY);
+   if(x>mx+24&&x<mx+mw-24)txt(c,Math.abs(lon).toFixed(step<1?2:0)+"W",x,my+mh-8,10,"rgba(200,215,230,0.8)","c");}
+  if(opts.labels!==false)for(let lat=Math.ceil(vb[1]/step)*step;lat<=vb[3];lat+=step){
+   const[,y]=projLL(S.lon,lat,cx,cy,scale,rot,panX,panY);
+   if(y>my+14&&y<my+mh-14)txt(c,lat.toFixed(step<1?2:0)+"N",mx+26,y,10,"rgba(200,215,230,0.8)","c");}}
  if(decl===0){ // roads/cities/state borders: No Declutter only [Table 5-3]
   if(rangeNm<=300){ // freeway default 300, national/local hwy 30/15 [Table 5-1]
    for(const t of[2,1]){ if(t===2&&rangeNm>30)continue;
@@ -456,6 +474,18 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     c.lineWidth=t===1?1.6:1;c.beginPath();
     for(const rd of G.roads)if(rd.t===t&&vis(rd.p))traceRing(c,rd.p,cx,cy,scale,rot,panX,panY,false);
     c.stroke(); } }
+  if(opts.labels!==false&&rangeNm<=50){ // highway shields [App F]
+   const seen=new Set();
+   for(const rd of G.roads){ if(!rd.n||seen.has(rd.n)||!vis(rd.p))continue;
+    const mid=rd.p.length>>2<<1;
+    const[x,y]=projLL(rd.p[mid],rd.p[mid+1],cx,cy,scale,rot,panX,panY);
+    if(x<mx+20||x>mx+mw-20||y<my+14||y>my+mh-14)continue;
+    seen.add(rd.n);
+    const w=Math.max(19,txtW(c,rd.n,10)+8);
+    rect(c,x-w/2,y-8,w,16,"#C0C0C0",C.blk);
+    rect(c,x-w/2,y-8,w,5,"#0000BF");
+    txt(c,rd.n,x,y+3,10,C.blk,"c");
+    mapLabelObstacles.push([x-w/2,y-8,x+w/2,y+8]); } }
   // state/province border dashed white [Appendix F], default range 800
   c.strokeStyle="rgba(255,255,255,0.55)";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();
   for(const r of G.states)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,false);
@@ -597,6 +627,15 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
+  if(p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40){
+   // Runway extension [guide Table 5-2, max 100]: centreline dashes
+   // beyond both thresholds of longest runway, 1.5 NM each end.
+   const a=(p.rwyTrue-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
+   c.save();c.strokeStyle="rgba(255,255,255,0.55)";c.lineWidth=1.4;
+   c.setLineDash([7,6]);c.beginPath();
+   c.moveTo(x+ux*11,y+uy*11);c.lineTo(x+ux*(11+1.5*scale),y+uy*(11+1.5*scale));
+   c.moveTo(x-ux*11,y-uy*11);c.lineTo(x-ux*(11+1.5*scale),y-uy*(11+1.5*scale));
+   c.stroke();c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);
   syms.push({x,y,r:p.kind==="NDB"?11:p.svc?14:10,p});
   labs.push({p,x,y});});
@@ -607,7 +646,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
  const baseObstacles=mapLabelObstacles;mapLabelObstacles=[];
  placeMapLabels(c,labs,syms,
   [[cx-12,cy-16,cx+12,cy+16],...baseObstacles,...(extraObstacles||[])],
-  [mx,my,mx+mw,my+mh],14,{APT:12,VOR:10,NDB:13,FIX:13}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10
+  [mx,my,mx+mw,my+mh],14,{APT:12,VOR:10,NDB:13,FIX:13,USER:8}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10
 }
 function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
  brg=d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;

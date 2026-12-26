@@ -299,14 +299,11 @@ function drawTapes(c){
   for(const[v,y,len]of[[2000,89,15],[1500,123.7,10],[1000,158.5,15],[500,193.2,10],[-500,262.8,10],[-1000,297.5,15],[-1500,332.3,10],[-2000,367,15]]){
    fadeStrip(c,811,811+len,y,2);
    if(Math.abs(v)%1000===0)txt(c,Math.abs(v)/1000,834,y,17,C.w);}
-  // VSI pointer tag (id30 redrawn) x811 w34.5 h24, pointed left.
-  // When the digital readout shows, the black arrow background runs
-  // the full tag height out to x878 behind the digits (oracle: one
-  // long tag, not a short knockout box behind the number).
+  // VSI pointer tag (id30 redrawn) x811 w67 h24, pointed left.
+  // One long tag out to x878 with or without digits in it [guide Fig 2-1
+  // and 2-11 show it empty].
   const py=clamp(228-S.vs*0.06952,82,374);
-  const vsShow=Math.abs(S.vs)>=100;
-  poly(c,[[811,py],[822,py-12],[vsShow?878:845.5,py-12],
-   [vsShow?878:845.5,py+12],[822,py+12]],C.blk,C.w,1);
+  poly(c,[[811,py],[822,py-12],[878,py-12],[878,py+12],[822,py+12]],C.blk,C.w,1);
   // Digital readout [E audit tapes #60]: cap15 (pix17), right-aligned
   // x875, 50fpm quantised, suppressed |VS|<100. Drawn AFTER the pointer
   // tag on a black knockout box: at x875 a 3-4 digit value reaches back

@@ -54,6 +54,19 @@ const before = drawCalls;
 a.render();
 A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " calls)");
 
+// The VSI pointer has one shape, with or without digits in it [guide Fig 2-1].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
+  const vsi = createG1000();
+  const pointer = vs => {
+    vsi.setState({ vs }); drawn.length = 0; vsi.drawPFD(ctx);
+    const y = 228 - vs * 0.06952, i = drawn.findIndex(([k, x, py]) => k === "moveTo" && x === 811 && Math.abs(py - y) < 0.01);
+    return drawn.slice(i, i + 5).map(([, x, py]) => [x, Math.round((py - y) * 10) / 10].join()).join(" ");
+  };
+  A(pointer(0) === pointer(500) && /878/.test(pointer(0)), "VSI pointer keeps its shape without digits");
+}
+
 b.setState({ alt: 5500, hdg: 270 });
 A(a.state.alt === 828 && b.state.alt === 5500, "state does not bleed between instances");
 A(fetches === 0, "no weather fetch unless asked");

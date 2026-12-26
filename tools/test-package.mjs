@@ -61,6 +61,22 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   typeof globalThis.KNOBS === "undefined" && typeof globalThis.PFD_SOFT === "undefined",
   "no globals leaked");
 
+// The crosstrack error shows only with the CDI past full scale [guide Fig 2-19].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
+  const x = createG1000();
+  x.setFlightPlan([{ id: "SOUTH", lat: 40, lon: -74 }, { id: "NORTH", lat: 41, lon: -74 }]);
+  const box = nm => { // nm right of the leg
+    x.setState({ lat: 40.5, lon: -74 + nm / 60 / Math.cos(40.5 * Math.PI / 180), hdg: 0, trk: 0, crs: 0, phase: "ENR", cdiSource: "GPS" });
+    x.state.setup.cdiSel = "AUTO";
+    drawn.length = 0; x.drawPFD(ctx);
+    return drawn.some(([k, bx, by, w, h]) => k === "fillRect" && bx === 407 && w === 99 && h === 22);
+  };
+  A(!box(0) && !box(1.9), "no XTK with the CDI on the scale");
+  A(box(2.1), "XTK with the CDI past two dots");
+}
+
 A(a.softkeyLabels("PFD").length === 12 && a.softkeyLabels("MFD").length === 12, "softkey labels");
 a.softkey("MFD", 2); a.key("FPL"); a.key("FPL");
 a.knob("HDG", 5); A(a.state.hdgBug === 365 % 360 || a.state.hdgBug === 5, "knob HDG steps bug");

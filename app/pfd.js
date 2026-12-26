@@ -384,7 +384,8 @@ function drawHSI(c){
  labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,S.phase,C.mag); // phase GPS-only
  if(S.proc.susp)labBox(460,cy+32,"SUSP",C.mag); // sequencing suspended at MAP [guide]
  else if(S.obs)labBox(460,cy+32,"OBS",C.mag);
- if(cdiLabel()==="GPS"){
+ // Only once the CDI is past full scale, two dots [guide Fig 2-19].
+ if(cdiLabel()==="GPS"&&Math.abs(cdiDev())>1){
   // Single opaque knockout box under XTK label+value, drawn after the
   // CDI needle: the course line passes through this row (centred or
   // offset) and must not strike through the label.

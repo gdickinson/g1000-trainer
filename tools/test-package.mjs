@@ -82,6 +82,27 @@ const apts = a.registerCharts(charts);
 A(apts.includes("KCDW"), "charts register (" + apts.join(",") + ")");
 a.render();
 A(true, "render with charts registered");
+// No signal: no deviation bar or TO/FROM; NO DATA in the bearing windows [guide p57-62].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  const images = (sx, sy, sw, sh) => drawn.filter(([k, , , ...at]) => k === "drawImage" && [sx, sy, sw, sh].every((v, i) => at[i] === v)).length;
+  const draw = patch => { x.setState(patch); drawn.length = 0; x.drawPFD(ctx);
+    return { bar: images(0, 153.6, 64, 204.8), windows: images(99.84, 65.28, 156.16, 62.72), pointers: images(0, 419.84, 64, 92.16),
+      yellow: drawn.filter(([k, col, bx, by, w, h]) => k === "fillRect" && col === "#FFFF00" && h > 15 && w > 20 && by > 28 && by < 56).length }; };
+  x.setFlightPlan(["KCDW", "KTEB"]);
+  let d = draw({ cdiSource: "VOR1", brgSrc: ["NAV1", "GPS"] });
+  A(d.bar === 1 && d.windows === 2 && d.pointers === 2, "VOR received: deviation bar, two bearing windows");
+  x.state.nav[0].a = 117.95; d = draw({});
+  A(d.bar === 0 && d.windows === 2 && d.pointers === 1, "VOR not received: no bar, no NAV1 pointer, window stays");
+  d = draw({ brgSrc: ["OFF", "GPS"] });
+  A(d.windows === 1 && d.pointers === 1, "bearing OFF: window removed");
+  x.setFlightPlan([]); d = draw({ cdiSource: "GPS" });
+  A(d.bar === 0 && d.windows === 1 && d.pointers === 0, "GPS without a waypoint: no bar, window stays");
+  x.state.afcs.rollLost = "VOR1"; A(draw({}).yellow === 1, "lost mode on yellow");
+}
+
 
 // Global (CDN) build.
 const win = {};

@@ -1057,6 +1057,33 @@ console.log("ALL PASS (NRST/TMR)");
  A(!S.afcs.pitchArmed2,"APR again disarms GP");
  // NAV deselect coupled -> ROL
  api.afcsPress("NAV"); A(S.afcs.rollCoupled==="ROL","NAV deselect -> ROL");
+ // Signal lost: ROL wings level, lost mode flagged up to 10 s [guide p443]
+ {const nav0=S.nav[0].a,step=n=>{for(let i=0;i<n;i++)api.stepSim(1/40);};
+ S.fpl=["KCDW","KTEB"];S.nav[0].a=115.7;S.cdiSource="VOR1";
+ S.nav[0].a=117.95; // no station
+ S.hdg=S.crs;S.afcs.rollCoupled="ROL";S.afcs.rollArmed="";api.afcsPress("NAV");step(5);
+ A(S.afcs.rollArmed==="VOR1"&&S.afcs.rollCoupled==="ROL","NAV stays armed with no signal");
+ S.nav[0].a=115.7;S.afcs.rollArmed="";S.afcs.rollCoupled="VOR1";step(5);
+ A(S.afcs.rollCoupled==="VOR1"&&!S.afcs.rollLost,"VOR1 coupled with a signal");
+ S.roll=20;S.nav[0].a=117.95;step(1);
+ A(S.afcs.rollCoupled==="ROL"&&S.afcs.rollLost==="VOR1","VOR1 lost -> ROL, flagged");
+ step(200);A(Math.abs(S.roll)<3,"wings rolled level roll="+S.roll.toFixed(1));
+ A(S.afcs.rollLost==="VOR1","still flagged at 5 s");step(210);A(!S.afcs.rollLost,"flag gone after 10 s");
+ S.nav[0].a=115.7;S.afcs.rollCoupled="VOR1";step(1);S.nav[0].a=117.95;step(1);
+ api.afcsPress("HDG");A(!S.afcs.rollLost&&S.afcs.rollCoupled==="HDG","another roll mode clears the flag");
+ // An armed mode captured meanwhile ends it too
+ S.cdiSource="GPS";S.afcs.rollCoupled="VOR1";step(1);A(S.afcs.rollLost==="VOR1","flagged again");
+ S.afcs.rollCoupled="GPS";step(2);A(S.afcs.rollCoupled==="GPS"&&!S.afcs.rollLost,"captured mode clears the flag");S.cdiSource="VOR1";
+ // LOC: only from the active approach, on its frequency
+ S.nav[0].a=110.3;
+ S.afcs.rollCoupled="LOC1";S.afcs.pitchCoupled="GS";step(1);
+ A(S.afcs.rollLost==="LOC1"&&S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchLost==="GS","GS lost -> PIT, flagged");
+ api.afcsPress("ALT");A(!S.afcs.pitchLost,"a pitch mode key clears the GS flag");
+ // GPS: needs an active waypoint
+ S.cdiSource="GPS";const f=S.fpl;S.fpl=[];
+ S.afcs.rollCoupled="ROL";S.afcs.rollArmed="";api.afcsPress("NAV");step(5);
+ A(S.afcs.rollCoupled==="ROL","NAV does not capture GPS without a waypoint");
+ S.fpl=f;S.nav[0].a=nav0;S.afcs.rollArmed="";S.afcs.rollLost=S.afcs.pitchLost="";S.afcs.pitchCoupled="ALT";}
  S.afcs.ap=false;
  console.log("ALL PASS (AFCS NAV capture)");
 }

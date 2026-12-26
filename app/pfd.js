@@ -193,15 +193,27 @@ function drawAttitude(c){
  c.restore();
 }
 
-// Odometer drum: continuous digit column, fractional part rolls vertically
-// inside the plate clip. pos = continuous digit position (e.g. ias%10).
+// Rolling digits in the two readout windows [guide Fig 2-1, 2-3, 2-11]. Each
+// column is a list of [text, lines above the middle].
 function drumOffset(v){return v-Math.floor(v);}
-function drumCol(c,pos,xRight,cy,size,col){
- // lineH 29px at pix25 (cap ink 23): 6px ink gap between drum digits, neighbour peeks ~6px at plate edge
- const lineH=size*1.16,frac=drumOffset(pos),d0=((Math.floor(pos)%10)+10)%10;
- txt(c,String(d0),xRight,cy-frac*lineH,size,col,"r");
- txt(c,String((d0+1)%10),xRight,cy+(1-frac)*lineH,size,col,"r");
-}
+// Altimeter: the last two digits roll together, 20 ft to a line. Hundreds
+// roll only with the last 20 ft, thousands with them. Below zero the
+// numbers grow downwards.
+function altDrum(alt){
+ const ft=Math.abs(alt),up=alt<0?-1:1,line=Math.floor(ft/20),part=drumOffset(ft/20);
+ const h=Math.floor(ft/100),k=Math.floor(ft/1000),roll=clamp((ft%100-80)/20,0,1);
+ const col=(now,next,rolls)=>(rolls&&roll>0?[[now,-roll*up],[next,(1-roll)*up]]:[[now,0]]).filter(d=>d[0]);
+ return{thousands:col(k?String(k):"",String(k+1),h%10===9),hundreds:col(h?String(h%10):"",String((h+1)%10),true),
+  feet:[-1,0,1,2].map(i=>[String((((line+i)*20)%100+100)%100).padStart(2,"0"),(i-part)*up]).filter(d=>line||d[1]*up>-1)};}
+// Airspeed: the knots roll, tens and hundreds with the last of them.
+function iasDrum(ias){
+ const v=Math.max(0,ias),n=Math.floor(v),part=v-n;
+ const col=one=>{const[now,next]=[n,n+1].map(q=>q>=one?String(Math.floor(q/one)%10):"");
+  return(part>0&&now!==next?[[now,-part],[next,1-part]]:[[now,0]]).filter(d=>d[0]);};
+ return{hundreds:col(100),tens:col(10),ones:[-1,0,1,2].map(i=>[String((n+i+10)%10),i-part])};}
+function rollDigits(c,digits,size,right,y,lineH,x,top,w,h){
+ c.save();c.beginPath();c.rect(x,top,w,h);c.clip();
+ for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,C.w,"r");c.restore();}
 //==TAPES==
 function bugTex(c,cx,cy,w,h,deg){ // id5 desired_bug raster, cyan tint, rotated
  const im=tinted("desiredBug","#00FFFF");
@@ -239,18 +251,13 @@ function drawTapes(c){
    if(S.ias>20&&Math.abs(_iasAccel)>0.15){
     const ty=clamp(yv(S.ias+6*_iasAccel),59,398);
     rect(c,240,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}}
-  // Odometer plate (id27 redrawn vectorially): tag x158-226 y208-248,
-  // tip (236,228.5); digits pix25 at left anchors 173/190/207
-  // (prototype). Drum window confined to the plate (y208-248): the
-  // neighbour digit only peeks a few px at the plate edge and never
-  // stacks over the tape labels above/below the readout.
-  poly(c,[[158,208],[226,208],[236,cyT],[226,248],[158,248]],C.blk);
-  const iasI=Math.floor(S.ias);
-  if(iasI>=100)txt(c,String(Math.floor(iasI/100)),173,cyT,25,C.w);
-  if(iasI>=10)txt(c,String(Math.floor(iasI/10)%10),190,cyT,25,C.w);
-  c.save();c.beginPath();c.rect(204,208,22,40);c.clip();
-  drumCol(c,S.ias%10,224,cyT,25,C.w);
-  c.restore();
+  // Readout window: x158-227 y208-249, taller (y195-262) over the ones,
+  // tip (237,228.5) [guide Fig 2-1, 2-3].
+  poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],C.blk);
+  {const d=iasDrum(S.ias);
+   rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39);
+   rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39);
+   rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58);}
   bugTex(c,232.5,clamp(yv(S.iasBug),59,395),23,15,90);
   [["R",S.refs.vr,"vr"],["X",S.refs.vx,"vx"],["Y",S.refs.vy,"vy"],["G",S.refs.vglide,"vglide"]]
    .filter(([l,v,k])=>!S.refs.on||S.refs.on[k]).forEach(([l,v])=>{ // flags ON only [guide]
@@ -267,26 +274,25 @@ function drawTapes(c){
  (function(){const yv=v=>cyT-(v-S.alt)*0.57167;
   rect(c,703,57,106,343,C.tapeBg,C.w);
   c.save();c.beginPath();c.rect(704,59,102,338);c.clip();
-  for(let v=Math.ceil((S.alt-320)/50)*50;v<=S.alt+320;v+=50){const y=yv(v);if(y<52||y>405)continue;
+  for(let v=Math.ceil((S.alt-320)/20)*20;v<=S.alt+320;v+=20){ // minor ticks every 20 ft [guide p. 53]
+   const y=yv(v);if(y<52||y>405)continue;
    if(v%100===0){fadeStrip(c,705,720,y,2);
-    txt(c,Math.floor(v/1000),728,y-3,20,"rgba(229,229,229,0.898)");
-    txt(c,String(Math.abs(v)%1000).padStart(3,"0"),741,y,17,"rgba(229,229,229,0.898)");}
+    // thousands and hundreds large, last two digits small, right-aligned [guide Fig 2-1]
+    const big=Math.trunc(v/100);txt(c,"00",801,y+1,17,"rgba(229,229,229,0.898)","r");
+    if(big)txt(c,big,801-txtW(c,"00",17)-1,y,20,"rgba(229,229,229,0.898)","r");}
    else fadeStrip(c,705,713,y,2);}
   // Altitude trend [E audit tapes #33]: magenta x704-709, white outline,
   // centre -> y(alt+6s VS).
   if(Math.abs(S.vs)>40){const ty=clamp(yv(S.alt+S.vs/10),59,398);
    rect(c,704,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}
   c.restore();
-  // Odometer plate (id26 redrawn): tag x716-804 y208-248, tip (706,228.5);
-  // prefix cap18 right x771, tens/ones pix25 left anchors 771/788
-  // (prototype). Drum window confined to the plate (y208-248) as ASI:
-  // neighbours peek at the edge only, no stacking over tape labels.
-  poly(c,[[716,208],[804,208],[804,248],[716,248],[706,cyT]],C.blk);
-  txt(c,String(Math.floor(S.alt/100)),771,cyT,20,C.w,"r");
-  c.save();c.beginPath();c.rect(771,208,33,40);c.clip();
-  drumCol(c,Math.floor(S.alt/10)%10+clamp(((S.alt%100)-90)/10,0,1),788,cyT,25,C.w); // tens rolls only as ones wraps
-  drumCol(c,S.alt%10,805,cyT,25,C.w);
-  c.restore();
+  // Readout window: x717-804 y208-249, taller (y195-262) over the last two
+  // digits, which are smaller; tip (708,228.5) [guide Fig 2-1, 2-11].
+  poly(c,[[717,208],[771,208],[771,195],[804,195],[804,262],[771,262],[771,249],[717,249],[717,cyT+7],[708,cyT],[717,cyT-7]],C.blk);
+  {const d=altDrum(S.alt);
+   rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
+   rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
+   rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
   bugTex(c,710.5,clamp(yv(S.altBug),59,397),30,15,-90);
   {const my=clamp(yv(S.refs.mins),59,397);LN(c,703,my,720,my,C.w,3);txt(c,"M",712,my-12,10,C.w,"c");} // minimums bug
   rect(c,703,30,106,26,C.boxBg,C.w); // selected alt (field y30 per frames)

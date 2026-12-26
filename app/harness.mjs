@@ -76,6 +76,15 @@ S.aircraft="172S"; A(S.aircraft==="172S","aircraft stub 172S"); S.aircraft="182T
 for(const pg of ["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN","WPTAPT","WPTINT","WPTNDB","WPTVOR","WPTUSR","TRIP","UTILITY","GPS","XM","SETUP","SYSTEM","NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR","NRSTFREQ","NRSTAIRSPACE","FPL","FPLCAT","PROC","CHKLIST"]){ S.mfd.page=pg; const cb2=rafCb; rafCb=null; if(cb2)cb2(1000); }
 A((globalThis.__glyphChars||0)>200,"Phase2 pages render glyphs ("+(globalThis.__glyphChars||0)+")");
 A(Math.abs(api.drumOffset(113.4)-0.4)<1e-9,"drum offset fractional");
+// Rolling windows [guide Fig 2-1, 2-3, 2-11]: [text, lines above the middle].
+{const show=d=>Object.values(d).map(l=>l.map(([t,at])=>t+"@"+(+at.toFixed(2))).join(" ")).join(" | ");
+ A(show(api.altDrum(5000))==="5@0 | 0@0 | 80@-1 00@0 20@1 40@2","altimeter 5000: 20 above, 80 below "+show(api.altDrum(5000)));
+ A(show(api.altDrum(5010))==="5@0 | 0@0 | 80@-1.5 00@-0.5 20@0.5 40@1.5","altimeter 5010: half way to 20");
+ A(show(api.altDrum(5990))==="5@-0.5 6@0.5 | 9@-0.5 0@0.5 | 60@-1.5 80@-0.5 00@0.5 20@1.5","altimeter 5990: hundreds and thousands roll with the last 20 ft");
+ A(show(api.altDrum(80))===" |  | 60@-1 80@0 00@1 20@2","altimeter 80: no leading zeros");
+ A(show(api.altDrum(-40))===" |  | 20@1 40@0 60@-1 80@-2","altimeter -40: grows downwards");
+ A(show(api.iasDrum(119.5))==="1@0 | 1@-0.5 2@0.5 | 8@-1.5 9@-0.5 0@0.5 1@1.5","airspeed 119.5: tens roll with the ones");
+ A(show(api.iasDrum(62))===" | 6@0 | 1@-1 2@0 3@1 4@2","airspeed 62: no leading zero");}
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplCursor=1;
 A(api.fplMove===undefined,"FPL reorder removed (not a G1000 function)");
 S.fplEdit="KMMU";A(api.fplInsertTyped()===true&&S.fpl.includes("KMMU"),"FPL insert typed");

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8 — 2026-12-26
+
+BRG1 HSI pointer matched to its legend icon: single shaft, single
+long chevron, centre point protruding past apex, plain tail.
+
 ## 0.1.7 — 2026-12-26
 
 BRG2 pointer corrected to reference: wide double shaft, single

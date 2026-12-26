@@ -44,10 +44,9 @@ IM.redArrow=mkTex(64,64,c=>filled(c,
 IM.vspdTag=mkTex(64,32,c=>filled(c,[[0,16],[17,6],[54,6],[54,25],[17,25]],
  "#000000","#FFFFFF",1.5));
 
-/* Bearing pointers: open chevron head (junction y~48, wings to
-   x~11/53 y~88), BRG1 single shaft, BRG2 double shaft + double
-   chevron pair + U-fork tail with centre stem. Crops head 0-92,
-   tail 420-512. */
+/* Bearing pointers: single chevron heads matching BRG legend
+   icons; BRG1 single shaft/long chevron, BRG2 wide double shaft/
+   short chevron/tail bar. Crops head 0-92, tail 420-512. */
 function bearingArrow(doubleLine){
  return mkTex(64,512,c=>{
   c.strokeStyle="#FFFFFF";c.lineCap="square";
@@ -65,8 +64,10 @@ function bearingArrow(doubleLine){
    line([[25,470],[39,470]],2.6);
    line([[32,470],[32,508]],2.6);
   }else{
-   line([[32,14],[32,508]],2.6);
-   line([[32,40],[19,66]],2.6);line([[32,40],[45,66]],2.6);
+   // BRG1 [legend]: single shaft, single long chevron, point
+   // protruding past apex on centre line, plain tail.
+   line([[32,14],[32,508]],3);
+   line([[32,36],[14,68]],3);line([[32,36],[50,68]],3);
   }
  });
 }

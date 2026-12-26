@@ -1101,7 +1101,7 @@ function drawWPTNRST(c,page){
    const mm=WX.metars[sel.id];
    if(mm)txt(c,"METAR "+mm.cat+" "+mm.vis+"SM",604,370,13,WX_CAT_COL[mm.cat]||C.w);
    gbox(c,597,408,270,104,"FREQUENCIES");
-   val(c,(sel.towered?"CTAF ":"UNICOM ")+(sel.freq||"---"),604,440);
+   val(c,(sel.towered?"TWR ":"CTAF ")+(sel.freq||"---"),604,440);
    lab(c,"BRG "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  DIS "+
      U.dis(distNm({lat:S.lat,lon:S.lon},sel)),604,470);
    gbox(c,597,536,270,126,"APPROACHES");

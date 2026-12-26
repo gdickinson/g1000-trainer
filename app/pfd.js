@@ -585,7 +585,7 @@ function drawPFD(c){
    txt(c,dispAngle(a.brg)+"°",x+150,yy,14,C.cyn,"r");
    txt(c,U.dis(a.dist),x+232,yy,14,C.cyn,"r");
    txt(c,a.towered?"TWR":"VFR",x+292,yy,14,C.w,"r");
-   txt(c,(a.towered?"CTAF ":"UNICOM ")+(a.freq||"---"),x+14,yy+22,14,"#C0C0C0");
+   txt(c,(a.towered?"TWR ":"CTAF ")+(a.freq||"---"),x+14,yy+22,14,"#C0C0C0");
    txt(c,"RWY "+((a.rwy||"").match(/(\d+)FT/)?.[1]||"----")+"FT",x+292,yy+22,14,"#C0C0C0","r");});}
 
  // Flight Plan Window (PFD) [guide Fig 5-57]: lower-right slot, title,
@@ -739,13 +739,14 @@ function drawInsetMap(c,x,y,w,h){
  c.restore();rect(c,x,y,w,h,null,C.w);
 }
 // Shared map symbol (sys_resource strips redrawn, spec/map-symbols):
-// airport disc 19px magenta #A03080 towered / blue #3080FF non-towered,
+// airport disc 19px blue #3080FF towered / purple #A03080 non-towered
+// [guide: towered blue, non-towered purple],
 // white runway, black outline; VOR cyan hexagon 15x13; NDB magenta
 // double-ellipse 21x11; FIX cyan diamond. scale 1 = prototype size.
 function drawMapSymbol(c,p,x,y,scale){
  const s=scale||1;c.save();c.translate(x,y);c.scale(s,s);
  if(p.kind==="APT"){c.beginPath();c.arc(0,0,9.5,0,7);
-  c.fillStyle=p.towered?"#A03080":"#3080FF";c.fill();
+  c.fillStyle=p.towered?"#3080FF":"#A03080";c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
   c.save();c.beginPath();c.arc(0,0,9.5,0,7);c.clip();
   c.rotate(-0.6);rect(c,-8,-2,16,4,C.w);c.restore();

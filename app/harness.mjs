@@ -279,7 +279,16 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
   A(drawn.length===3&&noOverlap,"coincident APT/RW05/FIX labels placed without overlap");
   api.WPTS.push({id:"HOST1",name:"HOST1",kind:"FIX",lat:40.8,lon:-74.4});
   A(api.mapWpts().some(w=>w.id==="HOST1"),"host coordinate waypoint in live map list");
-  api.WPTS.pop();}}
+  api.WPTS.pop();}
+ // Airport symbol colours [guide]: towered blue, non-towered purple.
+ {const fills=[];const rec=new Proxy({canvas:null,measureText:()=>({width:10}),
+   createLinearGradient:()=>({addColorStop(){}})},
+   {get(t,k){if(k in t)return t[k];return (...a)=>{if(k==="fill")fills.push(t.fillStyle);};},
+    set(t,k,v){t[k]=v;return true;}});
+  api.drawMapSymbol(rec,{kind:"APT",towered:true},0,0,1);
+  api.drawMapSymbol(rec,{kind:"APT",towered:false},0,0,1);
+  A(fills[0]==="#3080FF"&&fills[1]==="#A03080",
+   "airport colours towered blue / non-towered purple "+fills.join(","));}}
 console.log("ALL PASS");
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — 2026-12-26
+
+Airport symbol colours corrected to the Pilot's Guide: towered airports
+blue, non-towered purple (they were swapped). Nearest-airport frequency
+labels now read TWR for towered and CTAF for non-towered fields.
+
 ## 0.1.2 — 2026-12-26
 
 Map label declutter fixes: host/FPL coordinate waypoints now get a

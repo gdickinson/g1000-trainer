@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 — 2026-12-26
+
+Direct-To glyph in PFD nav row redrawn: magenta D with arrow shaft
+through it left-to-right, head protruding right of the bowl (was a
+play-triangle inside the D).
+
 ## 0.1.8 — 2026-12-26
 
 BRG1 HSI pointer matched to its legend icon: single shaft, single

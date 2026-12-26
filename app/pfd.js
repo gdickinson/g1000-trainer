@@ -74,13 +74,15 @@ function drawTopBar(c,unit,title){
   LN(c,542.5,0,542.5,27,C.w,1);
   const eteMin=S.gs>5&&d?Math.round(dis/S.gs*60):0;
   txt(c,"ETE",271,17,14,C.w);txt(c,Math.floor(eteMin/60)+":"+String(eteMin%60).padStart(2,"0"),305,14,20,C.mag);
-  if(d){ // DTO D-arrow glyph redrawn (glyph 175): magenta D outline + arrow
-   const id=d.id,w=txtW(c,id,20)+16,x0=403-w/2;
+  if(d){ // DTO glyph (175): magenta D with arrow through it L->R,
+   // shaft entering left of stem, head protruding right of bowl
+   const id=d.id,w=txtW(c,id,20)+24,x0=403-w/2;
    c.save();c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();
-   c.moveTo(x0+1,6);c.lineTo(x0+7,6);c.quadraticCurveTo(x0+15,14,x0+7,22);
-   c.lineTo(x0+1,22);c.closePath();c.stroke();c.restore();
-   poly(c,[[x0+4,10],[x0+10,14],[x0+4,18]],C.mag);
-   txt(c,id,x0+18,14,20,C.mag);
+   c.moveTo(x0+4,5);c.lineTo(x0+9,5);c.quadraticCurveTo(x0+17,14,x0+9,23);
+   c.lineTo(x0+4,23);c.closePath();c.stroke();c.restore();
+   LN(c,x0,14,x0+18,14,C.mag,2);
+   poly(c,[[x0+15,9.5],[x0+21,14],[x0+15,18.5]],C.mag);
+   txt(c,id,x0+24,14,20,C.mag);
    txt(c,"DIS",552,17,14,C.w);txt(c,U.dis(dis).replace(/NM|KM/,""),586,14,20,C.mag);txt(c,S.setup.disSpd==="KM/KPH"?"KM":"NM",633,17,14,C.mag);
    txt(c,"BRG",662,17,14,C.w);txt(c,dispAngle(brg)+"°",696,14,20,C.mag);}
   // Scoreboard: separators x389.5/480.5; roll armed x270 white, coupled

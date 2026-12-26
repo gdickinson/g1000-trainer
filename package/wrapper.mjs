@@ -65,6 +65,9 @@ export function createG1000(options = {}) {
     const p = { ...patch };
     if (p.alt != null && p.altTrue == null) p.altTrue = p.alt;
     if (p.hdg != null && p.trk == null && patch.trk === undefined && options.deriveTrack) p.trk = p.hdg;
+    // Merge, so a host can send only the values it has: replacing the
+    // object left the EIS without the rest, and it threw.
+    if (p.engine) p.engine = { ...S.engine, ...p.engine };
     Object.assign(S, p);
     return S;
   }

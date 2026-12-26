@@ -56,6 +56,14 @@ A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " 
 
 b.setState({ alt: 5500, hdg: 270 });
 A(a.state.alt === 828 && b.state.alt === 5500, "state does not bleed between instances");
+{
+  // A host that logs only some engine values sends only those.
+  const e = createG1000(), man = e.state.engine.man;
+  e.setState({ engine: { rpm: 2300 } });
+  A(e.state.engine.rpm === 2300 && e.state.engine.man === man, "setState merges engine values");
+  for (const page of [null, "LEAN", "SYSTEM"]) { e.state.mfd.eis = page; e.drawMFD(ctx2d()); }
+  A(true, "MFD draws every EIS page after a partial engine patch");
+}
 A(fetches === 0, "no weather fetch unless asked");
 A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefined" &&
   typeof globalThis.KNOBS === "undefined" && typeof globalThis.PFD_SOFT === "undefined",

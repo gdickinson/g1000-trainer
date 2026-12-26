@@ -130,7 +130,10 @@ Enlarging the backing store beyond 1024×768 scales the drawing up
   ft), `altTrue` (defaults to `alt`), `hdg, trk, pitch, roll, slip`
   (deg), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
   `baro` (inHg), `windDir, windSpd, oat, throttle` (0–1), `paused`,
-  `time` (s). Unknown keys pass through to internal state.
+  `time` (s), `engine` (any of `rpm, man, ff, oilP, oilT, cht, egt,
+  fuelL, fuelR, volts, essVolts, amps, sbyAmps, vac, engHrs, fuelUsed,
+  galRem`; those left out keep their value). Unknown keys pass through
+  to internal state.
 - `setFlightPlan(legs, {activeLeg, directTo})` — legs are waypoint
   ids or `{id, lat, lon, name?, kind?, elev?, freq?}` objects.
   `addWaypoints(list)` registers more.

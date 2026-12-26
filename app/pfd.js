@@ -102,7 +102,7 @@ function drawTopBar(c,unit,title){
   let ref=null,unit2="";
   if(a.pitchCoupled==="VS"){ref=(a.vsRef>0?"+":"")+a.vsRef;unit2="FPM";}
   else if(a.pitchCoupled==="FLC"){ref=S.iasBug;unit2="KT";} // FLC ref = IAS bug
-  else if(a.pitchCoupled==="ALT"||a.pitchArmed){ref=a.pitchCoupled==="ALT"?S.altBug:a.altRef;unit2="FT";}
+  else if(a.pitchCoupled==="ALT"){ref=a.altRef;unit2="FT";} // ALT/VS/FLC only [guide p444]
   if(ref!=null){txt(c,ref,604,41,20,C.grn,"r");txt(c,unit2,608,44,14,C.grn);}
   if(a.pitchArmed)txt(c,a.pitchArmed,640,41,20,C.w);
   if(a.pitchArmed2)txt(c,a.pitchArmed2,703,41,20,C.w);

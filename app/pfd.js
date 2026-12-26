@@ -45,10 +45,11 @@ function drawTopBar(c,unit,title){
  rect(c,0,0,1024,56,C.panel);
  const f=(v,d)=>v.toFixed(d);
  // Standby white (boxed), swap glyph pix14, active white / green when the
- // selected NAV receiver (audit topbar #11); ident cap12 at x220 in active
+ // CDI's NAV receiver (audit topbar #11); ident cap12 at x220 in active
  // colour when the active freq matches a known VOR (#12, handler x [U]).
  // NAV and COM each keep their own tuning-focus box (prototype shows both).
- const navSel=S.navSel||1, tuneNav=S.tuneNav||(S.tune.startsWith("NAV")?S.tune:"NAV1"),
+ const navSel=S.navSel||(S.cdiSource==="GPS"?0:navIdx(S.cdiSource)+1), // CDI source, none on GPS [guide p113]
+       tuneNav=S.tuneNav||(S.tune.startsWith("NAV")?S.tune:"NAV1"),
        tuneCom=S.tuneCom||(S.tune.startsWith("COM")?S.tune:"COM1");
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18,acol=navSel===i+1?C.grn:C.w;
   txt(c,"NAV"+(i+1),5,ly,14,C.w);txt(c,f(S.nav[i].s,2),116,y,20,C.w,"r");
@@ -383,7 +384,7 @@ function drawHSI(c){
  c.save();c.translate(cx,cy);c.rotate((S.crs-S.hdg)*Math.PI/180);
  for(const sd of[-0.44,-0.22,0.22,0.44])
   hsiQuad(c,IM.ringDot,(sd-0.04)*r,-0.04*r,0.08*r,0.08*r,0,0,16,16);
- const im=tinted(S.cdiSource==="GPS"?"arrowSolid":"arrowOutline",col==="#FF00FF"?"#FF00FF":"#00FF00");
+ const im=tinted(navIdx(S.cdiSource)?"arrowOutline":"arrowSolid",col==="#FF00FF"?"#FF00FF":"#00FF00");
  const off=clamp(cdiDev()*0.44,-0.55,0.55)*r;
  hsiQuad(c,im,-0.20*r,-0.90*r,0.40*r,0.50*r,0,0,64,153.6);
  const sig=navSignal(); // no bar, no TO/FROM without valid data [guide p57, p62]

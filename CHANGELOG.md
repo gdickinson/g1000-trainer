@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.23 — 2026-12-26
+
+Hold entry recommendation as PFD nav-status message (HOLD DIRECT/
+TEARDROP/PARALLEL) per training guide; no entry course drawn on map.
+
 ## 0.1.22 — 2026-12-26
 
 Hold racetrack redrawn true: two straights + two 180deg standard-rate

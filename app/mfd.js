@@ -664,7 +664,6 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
     const vx=px*Math.cos(a)-ux*Math.sin(a),vy=py*Math.cos(a)-uy*Math.sin(a);
     c.lineTo(Ax+px*R+vx*R,Ay+py*R+vy*R);}
    c.closePath();c.stroke();
-   txt(c,holdEntry(h,S.hdg)+" ENTRY",x,y+24,11,h.active?C.mag:C.w,"c");
    c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);
   syms.push({x,y,r:p.kind==="NDB"?11:p.svc?14:10,p});

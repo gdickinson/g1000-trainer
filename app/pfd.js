@@ -85,6 +85,8 @@ function drawTopBar(c,unit,title){
    txt(c,id,x0+24,14,20,C.mag);
    txt(c,"DIS",552,17,14,C.w);txt(c,U.dis(dis).replace(/NM|KM/,""),586,14,20,C.mag);txt(c,S.setup.disSpd==="KM/KPH"?"KM":"NM",633,17,14,C.mag);
    txt(c,"BRG",662,17,14,C.w);txt(c,dispAngle(brg)+"°",696,14,20,C.mag);}
+  if(S.hold&&d&&d.id===S.hold.fix)
+   txt(c,"HOLD "+holdEntry(S.hold,S.hdg),403,41,14,C.mag,"c");
   // Scoreboard: separators x389.5/480.5; roll armed x270 white, coupled
   // centred x358 green, AP x395, YD x451, pitch coupled centred x511,
   // pitch ref right x626 + small unit, armed x640/x703 white. Centre y41.

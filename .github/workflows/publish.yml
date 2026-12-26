@@ -1,18 +1,22 @@
 name: Publish to npm
-# Trusted publishing (OIDC, no stored token). One-time setup after the
-# first manual publish: npmjs.com -> g1000-trainer -> Settings ->
-# Trusted Publisher -> GitHub Actions, owner gdickinson, repository
-# g1000-trainer, workflow publish.yml, allow "npm publish".
+# Release = bump package.json version + CHANGELOG, tag vX.Y.Z, push tag.
+# This workflow tests, publishes to npm via trusted publishing (OIDC, no
+# stored token), and creates the GitHub release. One-time setup (done
+# Dec 2026): npmjs.com -> g1000-trainer -> Settings -> Trusted Publisher
+# -> GitHub Actions, owner gdickinson, repository g1000-trainer,
+# workflow publish.yml, allow "npm publish".
+# Note: a release created with GITHUB_TOKEN does not trigger other
+# workflows, so publish + release live in this one job on tag push.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      id-token: write
+      contents: write # create the GitHub release
+      id-token: write # npm trusted publishing
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,11 +25,11 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@latest
       - name: Tag must match package version
-        if: github.event_name == 'release'
+        if: github.ref_type == 'tag'
         run: |
           v=$(node -p "require('./package.json').version")
-          test "v$v" = "${{ github.event.release.tag_name }}" || {
-            echo "release tag ${{ github.event.release.tag_name }} != package version v$v"; exit 1; }
+          test "v$v" = "${{ github.ref_name }}" || {
+            echo "tag ${{ github.ref_name }} != package version v$v"; exit 1; }
       - run: node app/harness.mjs
       - run: node tools/build-package.mjs
       - run: node tools/test-package.mjs
@@ -38,3 +42,32 @@ jobs:
           else
             npm publish --access public --provenance
           fi
+      - name: Create GitHub release (tag pushes only, skip if it exists)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "release v$v already exists; nothing to do"; exit 0
+          fi
+          # Notes: this version's CHANGELOG section, if present.
+          awk -v ver="$v" '
+            $0 ~ "^## \\[?" ver "\\]?([ ]|$)" {grab=1; next}
+            grab && /^## \[/ {exit}
+            grab {print}
+          ' CHANGELOG.md > /tmp/release-notes.md
+          if [ ! -s /tmp/release-notes.md ]; then
+            echo "g1000-trainer $v — see CHANGELOG.md." > /tmp/release-notes.md
+          fi
+          {
+            echo ""
+            echo '```sh'
+            echo "npm install g1000-trainer@$v"
+            echo '```'
+            echo ""
+            echo "Unofficial, not affiliated with Garmin or Textron/Cessna. Training only — not for navigation."
+          } >> /tmp/release-notes.md
+          gh release create "v$v" --verify-tag \
+            --title "g1000-trainer $v" \
+            --notes-file /tmp/release-notes.md

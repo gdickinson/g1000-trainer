@@ -117,8 +117,9 @@ Enlarging the backing store beyond 1024×768 scales the drawing up
 
 ## API
 
-- `createG1000(options?)` — `aircraft` (`"172S" | "182T"`), `charts`
-  (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
+- `createG1000(options?)` — `aircraft` (`"172S" | "182T"`), `font`
+  (`"noto"`, the default, or `"inconsolata"`: thinner, even strokes, same
+  layout), `charts` (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
 - `mountPFD(el)` / `mountMFD(el)` — element (canvas created, CSS
   width 100%) or an existing canvas. Backing store defaults to
   1024×768; if you set a different backing size, rendering scales to
@@ -200,7 +201,7 @@ the click-to-start/single-instance machinery.
 
 ## Licensing and data terms
 
-Code MIT; bitmap font SIL OFL 1.1 (see `licenses/`); FAA and Natural
+Code MIT; bitmap fonts SIL OFL 1.1 (see `licenses/`); FAA and Natural
 Earth data public domain. Weather defaults to labelled SAMPLE data.
 `fetchWeather()` uses hosted free tiers (IEM/NOAA, Open-Meteo
 CC BY 4.0, RainViewer) whose terms are non-commercial/educational —

@@ -155,7 +155,7 @@ function frame(now){ rafRunning=false;
 function startFrame(){ if(rafRunning||instancePaused())return;
  rafRunning=true; requestAnimationFrame(frame); }
 // Static first frame only \u2014 no sim step, no rAF, no claim until start.
-drawPFD(pctx); drawMFD(mctx);
+gpsCrs(); drawPFD(pctx); drawMFD(mctx);
 document.getElementById("status").textContent=lastStatus=statusText();
 
 // --- Fullscreen snap (dogfood Dec 21) ---

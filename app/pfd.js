@@ -174,10 +174,13 @@ function drawAttitude(c){
  // Inner pointer fixed: centre hor-177.2 apex up; slip bar 33.2x7.6 hor-159.9
  texQuad(c,IM.triangle,cx-11.2,hor-188.4,22.4,22.4);
  texQuad(c,IM.slipBar,cx-16.6+clamp(S.slip,-1,1)*40,hor-163.7,33.2,7.6);
- // Outboard/FD/fixed raster textures (prototype quads)
+ // Outboard/FD/fixed raster textures: a texture may say where it goes
+ // (quad), else the prototype quads
+ const at=(im,def)=>im.quad||def,sq=at(IM.side,[-200.9,-6.15,80.4,12.3]),
+  fq=at(IM.fd,[-100.44,0,200.88,43.95]),wq=at(IM.center,[-100.44,0,200.88,43.95]);
  if(IM.side&&IM.side.naturalWidth){c.save();c.imageSmoothingEnabled=true;
-  c.drawImage(IM.side,cx-200.9,hor-6.15,80.4,12.3);
-  c.save();c.translate(cx+200.9,0);c.scale(-1,1);c.drawImage(IM.side,0,hor-6.15,80.4,12.3);c.restore();
+  c.drawImage(IM.side,cx+sq[0],hor+sq[1],sq[2],sq[3]);
+  c.save();c.translate(cx-sq[0],0);c.scale(-1,1);c.drawImage(IM.side,0,hor+sq[1],sq[2],sq[3]);c.restore();
   const fd=fdCommands();
   // Single-cue motion [E fd_geometry s3.2]: pitch error (clamp +-15) moves
   // cue UP 389.24*tan(Perr), roll error (clamp +-20) rotates cue about the
@@ -188,8 +191,8 @@ function drawAttitude(c){
    if(S.pfd.fdFormat==="XPOINTR"){ // cross-pointer: vertical+horizontal bars [guide]
     c.save();c.translate(cx,hor);LN(c,rerr*4,-70,rerr*4,70,C.mag,4);LN(c,-90,fdy,90,fdy,C.mag,4);c.restore();}
    else{c.save();c.translate(cx,hor+fdy);c.rotate(rerr*Math.PI/180);
-    c.drawImage(IM.fd,-100.44,0,200.88,43.95);c.restore();}}
-  c.drawImage(IM.center,cx-100.44,hor,200.88,43.95);c.restore();}
+    c.drawImage(IM.fd,...fq);c.restore();}}
+  c.drawImage(IM.center,cx+wq[0],hor+wq[1],wq[2],wq[3]);c.restore();}
  c.restore();
 }
 

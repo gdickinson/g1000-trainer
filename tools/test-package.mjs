@@ -47,6 +47,18 @@ a.setState({ lat: 40.83, lon: -74.36, alt: 828, hdg: 43, trk: 43, pitch: 0, roll
 A(a.state.fpl.join() === "KWITE,HOSBE,KMMU" && a.state.fplActive === 1, "coordinate flight plan registered");
 A(a.state.altTrue === 828, "altTrue defaults from alt");
 
+// Aircraft symbol [guide Fig 2-1]: short outboard bars well clear of the
+// wings, the wings 120 px to each side, the command bars wider than them.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
+  const s = createG1000(); s.state.afcs.fd = true; s.drawPFD(ctx);
+  const image = (w, h) => drawn.find(([k, , , , iw, ih]) => k === "drawImage" && iw === w && ih === h);
+  const wings = image(244, 33), bar = image(46, 10), cue = image(282, 33);
+  A(wings && bar && cue, "aircraft symbol: wings, outboard bars and command bars drawn");
+  A(wings[2] + wings[4] / 2 === 460 && bar[2] + bar[4] < wings[2] - 30, "aircraft symbol centred, bars clear of the wings");
+}
+
 const pfdHost = new El("div"), mfdHost = new El("div");
 const pfdCanvas = a.mountPFD(pfdHost), mfdCanvas = a.mountMFD(mfdHost);
 A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] === pfdCanvas, "mount creates 1024x768 canvas");

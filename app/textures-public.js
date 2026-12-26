@@ -114,11 +114,13 @@ IM.compassDark=mkTex(256,256,c=>{
   c.restore();});
 });
 
-/* Ownship: chunky top-view silhouette, straight wing, tailplane. */
+/* Ownship on the HSI [guide Fig 2-1]: rounded nose, slim fuselage, wings
+   swept on the leading edge only, small tailplane. */
 IM.plane=mkTex(64,64,c=>{
- filled(c,[[32,1],[38,9],[38,25],[62,34],[62,44],[38,41],[38,51],
-  [46,57],[46,62],[32,59],[18,62],[18,57],[26,51],[26,41],[2,44],
-  [2,34],[26,25],[26,9]],"#FFFFFF","#000000",1.5);
+ filled(c,[[32,0.8],[35.7,2.3],[37.9,7],[37.9,19.5],[59.1,28.1],[59.1,34.5],
+  [37.9,34.5],[37.9,50.7],[43.7,56.2],[43.7,60.1],[20.3,60.1],[20.3,56.2],
+  [26.1,50.7],[26.1,34.5],[4.9,34.5],[4.9,28.1],[26.1,19.5],[26.1,7],
+  [28.3,2.3],[32,0.8]],"#FFFFFF",null);
 });
 
 /* BRG tag plate (measured geometry, spec/raw/brg-inset-trace.md):
@@ -177,37 +179,33 @@ IM.hrznLabels=mkTex(32,256,c=>{
   glyphText(c,String((i+1)*10),16,i*29+14.5,20,"#FFFFFF","c");
 });
 
-/* Flight-director single-cue command bars: thin tapered wedges.
-   Apex at centre top, top edge droops to tips at y~38, short end
-   cap to y~62, lower edge diagonals back to apex at y~18. Bar
-   thickness ~24px at tip in 256x64 quad, tapering to apex. */
-IM.fd=mkTex(256,64,c=>{
- for(const sgn of[-1,1]){
-  const x=v=>128+sgn*v;
-  filled(c,[[x(2),4],[x(126),38],[x(126),62],[x(2),20]],
-   "#FF00FF","#000000",1.5);}
+/* Aircraft symbol and single-cue command bars [guide Fig 2-1, 7-3], drawn
+   in screen px from the apex, 2 texture px each. `quad` is where the PFD
+   puts the texture ([x,y,w,h] from the symbol centre on the horizon). */
+function symbolTex(quad,draw){
+ const im=mkTex(quad[2]*2,quad[3]*2,c=>{c.scale(2,2);c.translate(-quad[0],-quad[1]);draw(c);});
+ im.quad=quad;return im;}
+
+/* Command bars: thin wedges that fit onto the wings' upper edge, with an
+   end facet. */
+IM.fd=symbolTex([-141,-2,282,33],c=>{
+ for(const s of[-1,1]){
+  filled(c,[[0,0],[s*139,17.6],[s*139,29],[s*120,29]],"#FF00FF","#000000",1.2);
+  c.beginPath();c.moveTo(s*139,17.6);c.lineTo(s*120,29);c.stroke();}
 });
 
-/* Fixed aircraft symbol: thin yellow chevron band, apex top centre,
-   tips low at x36/220, lower edge shallow V (apex y~36), olive
-   shading along lower edge. */
-IM.center=mkTex(256,64,c=>{
- const pts=[[128,0],[222,50],[198,50],[128,34],[58,50],[34,50]];
- filled(c,pts,"#FCFC03","#000000",1.5);
- c.save();polyPath(c,pts);c.clip();
- c.fillStyle="rgba(127,127,0,0.55)";
- c.beginPath();c.moveTo(34,50);c.lineTo(128,34);c.lineTo(222,50);
- c.lineTo(222,64);c.lineTo(34,64);c.closePath();c.fill();c.restore();
- polyPath(c,pts);c.strokeStyle="#000000";c.lineWidth=1.5;c.stroke();
+/* Two slim wings from one apex, flat at the bottom; lower half in shade. */
+IM.center=symbolTex([-122,-2,244,33],c=>{
+ for(const s of[-1,1]){
+  filled(c,[[0,0],[s*120,29],[s*64,29]],"#8C8420","#000000",1.5);
+  filled(c,[[0,0],[s*118,28.2],[s*84,28.2]],"#FCFC03",null);}
 });
 
-/* Outboard fixed-symbol bar: thin, yellow top / olive bottom,
-   tapered outer end. */
-IM.side=mkTex(64,16,c=>{
- const pts=[[1,1],[54,1],[63,8],[54,15],[1,15]];
- filled(c,pts,"#FCFC03","#000000",1);
- c.save();polyPath(c,pts);c.clip();
- c.fillStyle="#7F7F00";c.fillRect(0,8,64,8);c.restore();
+/* Outboard bars: yellow top, shaded lower half. */
+IM.side=symbolTex([-205,-5,46,10],c=>{
+ c.fillStyle="#000000";c.fillRect(-205,-5,46,10);
+ c.fillStyle="#FCFC03";c.fillRect(-204,-4,44,4);
+ c.fillStyle="#8C8420";c.fillRect(-204,0,44,4);
 });
 
 let TEX_READY=true;

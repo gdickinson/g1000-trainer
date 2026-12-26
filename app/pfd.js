@@ -266,7 +266,8 @@ function drawTapes(c){
   bugTex(c,232.5,clamp(yv(S.iasBug),59,395),23,15,90);
   [["R",S.refs.vr,"vr"],["X",S.refs.vx,"vx"],["Y",S.refs.vy,"vy"],["G",S.refs.vglide,"vglide"]]
    .filter(([l,v,k])=>!S.refs.on||S.refs.on[k]).forEach(([l,v])=>{ // flags ON only [guide]
-   const y=clamp(yv(v),59,395);rect(c,240,y-8,14,16,C.blk,C.grn);txt(c,l,247,y,10,C.grn,"c");}); // V-speed ref bugs
+   const y=clamp(yv(v),59,395); // tag pointing at the tape [guide Fig 2-3]
+   poly(c,[[243,y],[249,y-8.5],[265,y-8.5],[265,y+8.5],[249,y+8.5]],C.blk);txt(c,l,256.5,y,14,C.cyn,"c");});
   // Selected-speed box (153,30) 87x27 + cyan tag fans + value
   rect(c,153,30,87,27,C.boxBg,C.w);
   poly(c,[[167,36.5],[167,46.5],[160,39.5],[160,36.5]],C.cyn);

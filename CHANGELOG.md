@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.21 — 2026-12-26
+
+Hyphen/minus glyph redrawn wide and thin at every size (was a
+square blob); unicode minus/en/em dashes map to it.
+
 ## 0.1.20 — 2026-12-26
 
 Page-menu scrolling skips greyed-out options; menu opens on first

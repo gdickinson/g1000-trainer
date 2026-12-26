@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.12 — 2026-12-26
+
+Magnetic-north arrow on VOR compass roses, pointing outward at
+radial 0.
+
 ## 0.1.11 — 2026-12-26
 
 VOR-family map symbology by subtype (NASR NAV_TYPE now in data):

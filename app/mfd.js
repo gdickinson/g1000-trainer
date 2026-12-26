@@ -588,6 +588,11 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
        x+Math.cos(a)*rr,y+Math.sin(a)*rr,"rgba(255,255,255,0.75)",1);}
    for(let d=0;d<360;d+=30){const a=(d+MAGVAR-rot-90)*Math.PI/180;
     txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,11,C.w,"c");}
+   {const a=(MAGVAR-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
+    // Magnetic-north arrow at radial 0, pointing outward.
+    poly(c,[[x+ux*(rr+11),y+uy*(rr+11)],
+            [x+ux*(rr-1)-uy*5,y+uy*(rr-1)+ux*5],
+            [x+ux*(rr-1)+uy*5,y+uy*(rr-1)-ux*5]],C.w);}
    c.restore();}
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&

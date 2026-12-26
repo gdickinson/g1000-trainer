@@ -332,7 +332,7 @@ function rightKey(lab,isPFD){
        len:1,turn:"RIGHT",efc:""}; setMfdPage("FPL"); }
      else if(it==="Remove Approach")procRemoveApproach();
      else if(it==="Invert Flight Plan"&&!aprLoaded()){S.fpl.reverse();S.fplActive=0;S.fplCursor=1;}
-     if(it==="Restore Defaults")S.refs={...S.refs,vr:59,vx:65,vy:80,vglide:76};
+     if(it==="Restore Defaults")Object.assign(S.refs,acft().speeds);
      else if(it==="All References On"&&S.refs.on)for(const k in S.refs.on)S.refs.on[k]=true;
      else if(it==="All References Off"&&S.refs.on)for(const k in S.refs.on)S.refs.on[k]=false; }
     else if(S.pfd.procWindow){const r=procEnt();
@@ -683,11 +683,11 @@ function onSoftkey(unit,i){
   else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
    m.layers[lb]=!m.layers[lb];
   // --- EIS level ---
-  else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%(S.aircraft==="172S"?4:6);}
+  else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%acft().cylinders;}
   else if(lb==="ASSIST"){S.engine.assist=!S.engine.assist;if(S.engine.assist)S.engine.leanPeak=S.engine.egt;}
   else if(lb==="RST FUEL"){S.engine.fuelUsed=0;S.engine.galRem=0;} // resets GAL USED+REM [guide]
   else if(lb==="GAL REM")S.mfdSoft=3;
-  else if(/^[+-]?\d+ GAL$/.test(lb)){ const full=S.aircraft==="172S"?53:87,v=parseInt(lb,10);
+  else if(/^[+-]?\d+ GAL$/.test(lb)){ const full=acft().fuel.full,v=parseInt(lb,10);
    S.engine.galRem=clamp(lb[0]==="+"||lb[0]==="-"?(S.engine.galRem??0)+v:v,0,full); }
   // --- FPL ---
   else if(lb==="VIEW"&&page==="FPL")S.mfdSoft=4;

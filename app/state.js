@@ -109,7 +109,7 @@ const S={
  setup:{date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"ON",clsC:"ON",clsD:"ON",moa:"ON",restr:"ON",prohib:"ON",warn:"ON",alertAs:"ON",train:"ON",fdFmt:"SINGLE CUE",arvAlert:"ON",voice:"ON",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"0.30NM",cdiSys:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD",minLen:"0FT"},
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:false},
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
- alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0},refs:{vr:59,vx:65,vy:80,vglide:76,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"BARO"},pfdPanel:null,pfdMenu:null,alertMsg:"",
+ alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"BARO"},pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:0,essVolts:28.0,sbyAmps:0.0}, // synthetic values
@@ -284,7 +284,12 @@ function gpsSteerRoll(){ if(S.obs&&activeDest()) // OBS: steer to CRS line throu
  const desired=dtkLeg()-clamp(xtkNm()*15,-40,40);
  return clamp(angDiff(desired,S.hdg)*0.8,-25,25); }
 function legSteerRoll(){ return gpsSteerRoll(); }
-function demoCommands(fd){ const a=S.afcs;
+// The demo pilot climbs no slower than Vy: the pitch that holds the speed at
+// this power, and more only while there is speed to trade.
+function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy*(1+S.altTrue/45000);
+ return Math.asin(clamp((levelFlight(S.throttle).tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4; }
+function demoCommands(fd){ const d=demoTrack(fd); return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
+function demoTrack(fd){ const a=S.afcs;
  if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
   if(a.pitchArmed==="ALTS")pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5);
@@ -338,18 +343,21 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
     S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
   // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
   // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
-  const tasT=S.throttle*200;
+  const lvl=levelFlight(S.throttle);
+  // Below the stall the nose drops, whatever holds it up. [rate U]
+  const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
   // clamp AFTER gravity: clamping thrust first locked TAS at 0 in a held
   // nose-up stall (frozen tapes, reset-only recovery — Guy). Light
   // deterministic turbulence keeps IAS/ALT tapes alive in level cruise;
   // engine gauges deliberately excluded (stable MP/RPM).
   const turb=0.25*Math.sin(S.time*0.9)+0.15*Math.sin(S.time*2.3);
-  const tasAccel=clamp((tasT-S.tas)*0.25-19.07*Math.sin(S.pitch*Math.PI/180)+turb,-20,5);
+  // Drag such that a climb costs this airplane the speed its handbook says.
+  const tasAccel=clamp(19.07*((lvl.tas-S.tas)/climbCost()-Math.sin(S.pitch*Math.PI/180))+turb,-20,5);
   S.tas=clamp(S.tas+tasAccel*h,0,240);
   S.ias=clamp(S.tas/(1+S.altTrue/45000),0,220);
   S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27
     +(S.tas>40?90*Math.sin(S.time*0.8)+40*Math.sin(S.time*2.1):0) // turbulence wander
-    -Math.max(0,45-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
+    -Math.max(0,stall-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
   S.altTrue=clamp(S.altTrue+S.vs/60*h,-1000,20000); S.alt=S.altTrue+baroOffset(); _altIndSeen=S.alt;
   const hdgRate=S.tas>10? Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
   S.hdg=wrap360(S.hdg+hdgRate*h);
@@ -365,8 +373,8 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // +-0.4% RPM/MP, +-1% FF, +-0.5% temps/pressures, stable at fixed throttle.
   _wob+=h; const wave=1-2*Math.abs(((_wob*0.4)%2)-1); // -1..1 triangle
   const tri=1+0.004*wave, triF=1+0.01*wave, triT=1+0.005*wave;
-  S.engine.rpm=(200+2500*S.throttle)*tri; S.engine.man=clamp((8+S.throttle*20)*tri,0,40);
-  S.engine.ff=clamp(S.throttle*14*triF,0,22); S.engine.oilP=clamp(75*triT,0,120); S.engine.cht=clamp(360*triT,100,505); S.engine.egt=clamp(1350*triT,1100,1500);
+  S.engine.rpm=lvl.rpm*tri; if(lvl.man!=null)S.engine.man=lvl.man*tri;
+  S.engine.ff=lvl.ff*triF; S.engine.oilP=clamp(75*triT,0,120); S.engine.cht=clamp(360*triT,100,505); S.engine.egt=clamp(1350*triT,1100,1500);
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
   if(S.timer.running)S.timer.elapsed+=h; S.mfd.trip.odo+=S.gs*h/3600; S.mfd.util.timer+=h;
   const dd=activeDest(),ddis=dd?distNm({lat:S.lat,lon:S.lon},dd):99;
@@ -597,7 +605,6 @@ function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); r
 function legStats(i){ const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=wpt(S.fpl[k]),y=wpt(S.fpl[k+1]); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
 function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
-const AIRFRAMES={"182T":{label:"182T (club, KAP140 note Phase3)",rotary:[["MAN IN HG",10,35,[15,23]]],rpm:[0,2700,[2000,2400],[2400,2700]],fuelMax:40,fuelGreen:[8,35]},"172S":{label:"172S (club GFC700) diff: no MAN gauge, RPM 0-3000 green2100-2700, fuel 0-30 green5-24",rotary:[],rpm:[0,3000,[2100,2700],[2700,3000]],fuelMax:30,fuelGreen:[5,24]}};
 // --- Phase 3 MFD editing depth ---
 function fplMove(i,dir){ const j=i+dir; if(i<0||j<0||i>=S.fpl.length||j>=S.fpl.length)return false;
  [S.fpl[i],S.fpl[j]]=[S.fpl[j],S.fpl[i]]; S.fplCursor=j;
@@ -613,11 +620,12 @@ function fplInsertTyped(){ const id=(S.fplEdit||"").toUpperCase();
  if(!id||!wpt(id))return false; const ok=fplAdd(id,S.fplCursor+1);
  if(ok){S.fplEdit="";S.fplCursor++;} return ok; }
 
-const REF_DEFAULTS={"182T":{vr:55,vx:62,vy:74,vglide:68,mins:500},"172S":{vr:55,vx:62,vy:74,vglide:65,mins:500}}; // synthetic approx, flagged [U] exact club values
-function setAircraft(ac){ if(!AIRFRAMES[ac])return false; S.aircraft=ac;
- const fm=AIRFRAMES[ac].fuelMax;
- S.engine.fuelL=Math.min(S.engine.fuelL,fm); S.engine.fuelR=Math.min(S.engine.fuelR,fm);
- Object.assign(S.refs,REF_DEFAULTS[ac]); return true; }
+function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false; S.aircraft=id;
+ const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
+ e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
+ Object.assign(S.refs,speeds); return true; }
+// The airplane to start with: ?aircraft=172S in the page's address.
+function startAircraft(query){ setAircraft((new URLSearchParams(query).get("aircraft")||"").toUpperCase()); return S.aircraft; }
 
 // --- MFD depth 2: VNV, units, setup effects, profiles, alerts ---
 const MAGVAR=-13; // synthetic NY-area variation (west), training only
@@ -729,7 +737,8 @@ const CHECKLIST=[["PREFLIGHT",["Fuel quantity - CHECK","Oil - CHECK","Flight con
 ["BEFORE TAKEOFF",["Runup - COMPLETE","Flaps - SET","Trim - SET"]],
 ["CRUISE",["Power - SET","Mixture - LEAN","Fuel - MONITOR"]],
 ["BEFORE LANDING",["Seat belts - SECURE","Mixture - RICH","Flaps - AS REQUIRED"]],
-["EMERGENCY PROCEDURES",["Engine failure - GLIDE 76KT","Best field - SELECT","Mixture - IDLE CUT-OFF"]]];
+["EMERGENCY PROCEDURES",["Engine failure - GLIDE {vglide}KT","Best field - SELECT","Mixture - IDLE CUT-OFF"]]];
+const checklistText=it=>it.replace("{vglide}",acft().speeds.vglide);
 function chkToggle(cat,item){ const k=cat+":"+item; S.mfd.chkDone[k]=!S.mfd.chkDone[k];
  try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000chk",JSON.stringify(S.mfd.chkDone)); }catch(e){}
  return S.mfd.chkDone[k]; }

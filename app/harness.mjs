@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -660,10 +660,10 @@ console.log("ALL PASS");
  S.ele=0; step(600);
  A(Math.abs(S.pitch)<3,"pitch returns level after release pitch="+S.pitch.toFixed(1));
  A(Math.abs(S.alt-altBefore)<250,"demo holds altitude after manual pitch alt="+Math.round(S.alt));
- const tas0=S.tas,rpm0=S.engine.rpm,ff0=S.engine.ff;
- S.throttle=0.9; step(400);
- A(S.tas>tas0+10&&S.engine.rpm>rpm0&&S.engine.ff>ff0,
-   "throttle up: TAS/RPM/FFLOW rise tas="+Math.round(S.tas)+" rpm="+Math.round(S.engine.rpm));
+ const tas0=S.tas,rpm0=S.engine.rpm,man0=S.engine.man,ff0=S.engine.ff;
+ S.throttle=0.9; step(1200);
+ A(S.tas>tas0+10&&S.engine.man>man0&&S.engine.ff>ff0&&Math.abs(S.engine.rpm-rpm0)<25,
+   "throttle up: TAS/MAN/FFLOW rise, the propeller governor holds RPM tas="+Math.round(S.tas)+" man="+S.engine.man.toFixed(1));
 
  // Demo MANUAL: HDG bug steers no-input, altitude holds
  resetSim(); S.hdgBug=90; const dlon=S.lon; step(2400);
@@ -707,6 +707,41 @@ console.log("ALL PASS");
  resetSim(); S.ele=1; step(1200); // held nose-up 30 s
  A(S.tas>30&&isFinite(S.alt),"held nose-up no TAS-0 lock tas="+Math.round(S.tas)+" alt="+Math.round(S.alt));
  S.ele=0;
+
+ // --- Airplane configs (app/aircraft.js) ---
+ A(Object.keys(api.AIRCRAFT).join()==="182T,172S","airplanes in the table");
+ A(document.getElementById("selAcft").children.map(o=>o.value).join()==="182T,172S","menu lists the table");
+ A(api.setAircraft("DA40")===false&&S.aircraft==="182T","an airplane without a config is refused");
+ const vs=()=>["vr","vx","vy","vglide"].map(k=>S.refs[k]).join();
+ S.refs.mins=640; S.engine.galRem=60;
+ api.setAircraft("172S"); A(vs()==="55,62,74,68","172S V-speeds [172SPHBUS-00 sec. 4] "+vs());
+ A(S.engine.galRem===53,"172S fuel remaining clamped to 53 usable");
+ A(S.refs.mins===640,"minimums are not the airplane's");
+ S.refs.vy=99; S.pfdPanel="TMR";api.rightKey("MENU",true);S.pfdMenu.idx=2;api.rightKey("ENT",true);S.pfdPanel=null;
+ A(S.refs.vy===74,"Restore Defaults: this airplane's");
+ A(api.checklistText("Engine failure - GLIDE {vglide}KT")==="Engine failure - GLIDE 68KT","checklist glide speed");
+ api.setAircraft("182T"); A(vs()==="59,65,80,76","182T V-speeds [182TPHBUS-03 sec. 4] "+vs());
+ A(api.startAircraft("?x=1")==="182T"&&api.startAircraft("?aircraft=DA40")==="182T"&&api.startAircraft("?aircraft=172s")==="172S","?aircraft= picks the airplane to start with");
+ // Performance at sea level against the handbooks. fly(): autopilot holds
+ // the pitch we give it; altitude is put back, so the air stays the same.
+ const fly=(ac,throttle,pitchFor,n=8000)=>{ api.setAircraft(ac); resetSim(); S.afcs.ap=true; S.throttle=throttle;
+  let vsSum=0,tasSum=0,k=0; for(let i=0;i<n;i++){ S.pitch=pitchFor(); api.stepSim(1/40); S.alt=S.altTrue=0; if(i>=n/2){vsSum+=S.vs;tasSum+=S.tas;k++;} }
+  return{vs:vsSum/k,tas:tasSum/k,ias:S.ias}; };
+ const near=(v,want,tol,msg)=>A(Math.abs(v-want)<=tol,msg+" "+v.toFixed(0)+" (handbook "+want+")");
+ const hold=v=>()=>S.pitch+(S.ias-v)*0.004;
+ near(fly("172S",1,()=>0).tas,126,2,"172S top speed KTAS");
+ near(fly("182T",1,()=>0).tas,150,2,"182T top speed KTAS");
+ near(fly("172S",0.64,()=>0).tas,110,2,"172S at 64% power KTAS");
+ near(fly("182T",0.79,()=>0).tas,138,2,"182T at 79% power KTAS");
+ near(fly("172S",1,hold(74)).vs,730,40,"172S climb at Vy FPM");
+ near(fly("182T",1,hold(80)).vs,924,50,"182T climb at Vy FPM");
+ A(fly("172S",0,hold(68)).vs<-500,"172S glides down with the power off");
+ api.setAircraft("172S"); resetSim(); S.throttle=0.64; step(400); A(Math.abs(S.engine.rpm-2400)<20&&Math.abs(S.engine.ff-9)<0.3,"172S 64%: 2400 RPM, 9.0 GPH rpm="+Math.round(S.engine.rpm));
+ api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-24)<0.3&&Math.abs(S.engine.ff-13.6)<0.3,"182T 79%: 24 IN, 13.6 GPH man="+S.engine.man.toFixed(1));
+ // The demo pilot climbs no slower than Vy, whatever the ALT bug asks.
+ for(const ac of["172S","182T"]){ api.setAircraft(ac); resetSim(); api.setAltBug(9000); let slow=999; for(let i=0;i<9600;i++){api.stepSim(1/40);slow=Math.min(slow,S.ias);}
+  A(slow>S.refs.vy-4&&S.alt>3300,ac+" demo climb keeps its speed, slowest "+slow.toFixed(0)+" alt="+Math.round(S.alt)); }
+ api.setAircraft("182T");
 
  // NRST / data bar are live-derived
  resetSim(); const nr1=api.nearest("APT")[0], dis1=api.dataBarValue("DIS");

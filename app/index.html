@@ -29,7 +29,7 @@
   <div><b>G1000 Trainer</b><span class="tag">unofficial · training only · not for navigation</span></div></div>
  <nav class="topnav"><a href="#trainer">Trainer</a><a href="#controls">Controls</a><a href="#data">Data &amp; credits</a><a class="gh-link" href="https://github.com/gdickinson/g1000-trainer" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a></nav>
  <div class="controls-bar">
-  <label>Aircraft <select id="selAcft"><option value="182T">182T</option><option value="172S">172S</option></select></label>
+  <label>Aircraft <select id="selAcft"></select></label>
   <button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button><button id="btnFull" title="Fullscreen panel: PFD + MFD side by side, scaled to fill the screen">⛶ Fullscreen</button>
   <span id="status"></span></div>
 </header>
@@ -44,7 +44,7 @@
 </section>
 <main id="trainer"><!--@/public-only-->
 <!--@full-only--><header><b>G1000 Trainer — Phase 3</b><span>182T club aircraft · unofficial training aid · not for navigation</span>
-<label style="font-size:11px">Aircraft <select id="selAcft"><option value="182T">182T (club)</option><option value="172S">172S (club)</option></select></label>
+<label style="font-size:11px">Aircraft <select id="selAcft"></select></label>
 <button id="btnPause">Pause</button><button id="btnAP">AP</button><button id="btnReset">Reset</button><button id="btnWx">WX live</button><button id="btnFull" title="Fullscreen panel">⛶ Fullscreen</button>
 <span id="status"></span></header>
 <!--@/full-only-->
@@ -84,5 +84,5 @@
 <p>Private overlay build (not part of the public source). Nav data: FAA public-domain cycle 2026-11-26. Training only.</p></section>
 <!--@/full-only-->
 <script>const G1000_VARIANT="__VARIANT__";</script>
-<script src="font-__VARIANT__.js"></script><script src="textures-__VARIANT__.js"></script><script src="state.js"></script><script src="data-faa.js"></script><script src="data-map.js"></script><script src="wx.js"></script><script src="charts-data.js"></script><script src="pfd.js"></script><script src="mfd.js"></script><script src="bezel.js"></script><script src="main.js"></script><script src="mobile.js"></script>
+<script src="font-__VARIANT__.js"></script><script src="textures-__VARIANT__.js"></script><script src="aircraft.js"></script><script src="state.js"></script><script src="data-faa.js"></script><script src="data-map.js"></script><script src="wx.js"></script><script src="charts-data.js"></script><script src="pfd.js"></script><script src="mfd.js"></script><script src="bezel.js"></script><script src="main.js"></script><script src="mobile.js"></script>
 </body></html>

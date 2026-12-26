@@ -210,20 +210,20 @@ function bugTex(c,cx,cy,w,h,deg){ // id5 desired_bug raster, cyan tint, rotated
 let _prevIas=null,_prevT=0,_iasAccel=0; // ASI trend accel estimate (kt/s)
 function drawTapes(c){
  const cyT=228.5;
- // ASI x153-240 y57-400 span60kt/343px; bands x229 w9 (thresholds are
- // spec placeholders [U] 50/60/75/85/129/163, kept from prototype).
+ // ASI x153-240 y57-400 span60kt/343px; bands x229 w9 (acft().asi).
  (function(){const yv=v=>cyT-(v-S.ias)*5.7167;
   rect(c,153,57,87,343,C.tapeBg,C.w);
   c.save();c.beginPath();c.rect(155,59,90,338);c.clip();
   const band=(lo,hi,x,w,col)=>{const y1=yv(hi),y2=yv(lo);rect(c,x,y1,w,y2-y1,col);};
-  // barber-pole above 163 redrawn: red/white diagonal tiles x229 w9
-  if(yv(163)>57){c.save();c.beginPath();c.rect(229,57,9,yv(163)-57);c.clip();
-   rect(c,229,57,9,yv(163)-57,C.w);c.fillStyle=C.red;
-   for(let y=57-18;y<yv(163);y+=18){c.beginPath();c.moveTo(229,y+9);
+  const{red,low,white,green,yellow}=acft().asi,top=yv(yellow[1]);
+  // barber-pole above yellow redrawn: red/white diagonal tiles x229 w9
+  if(top>57){c.save();c.beginPath();c.rect(229,57,9,top-57);c.clip();
+   rect(c,229,57,9,top-57,C.w);c.fillStyle=C.red;
+   for(let y=57-18;y<top;y+=18){c.beginPath();c.moveTo(229,y+9);
     c.lineTo(238,y);c.lineTo(238,y+9);c.lineTo(229,y+18);c.closePath();c.fill();}
    c.restore();}
-  band(129,163,229,9,C.yel);band(85,129,229,9,"#008000");band(60,85,229,9,C.w);
-  band(75,85,233.5,4.5,"#008000");band(50,60,229,9,C.yel);band(0,50,229,9,C.red);
+  band(...yellow,229,9,C.yel);band(white[1],green[1],229,9,"#008000");band(...white,229,9,C.w);
+  band(green[0],white[1],233.5,4.5,"#008000");if(low)band(...low,229,9,C.yel);band(...red,229,9,C.red);
   for(let v=Math.ceil((S.ias-32)/5)*5;v<=S.ias+32;v+=5){const y=yv(v);if(y<52||y>405)continue;
    if(v%10===0){fadeStrip(c,221,238,y,2);txt(c,v,213,y,20,"rgba(229,229,229,0.898)","r");}
    else fadeStrip(c,229,238,y,2);}

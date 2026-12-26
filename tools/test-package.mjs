@@ -68,6 +68,29 @@ a.knob("BARO", -2); A(Math.abs(a.state.baro - 29.90) < 1e-9, "knob BARO steps 0.
 a.afcs("FD"); a.step(1 / 40);
 A(true, "softkey/key/afcs/step do not throw");
 
+// Airplanes: the built-in ones, or your own.
+{
+  const g = createG1000(), throws = fn => { try { fn(); return null; } catch (e) { return e instanceof TypeError ? e.message : "wrong error " + e; } };
+  const mine = { ...g.aircraft("172S"), id: "172R" };
+  mine.speeds = { vr: 55, vx: 60, vy: 79, vglide: 65 };
+  A(g.setAircraft(mine) === true && g.state.aircraft === "172R" && g.state.refs.vy === 79, "setAircraft takes your own airplane");
+  g.mountPFD(new El("div")); g.mountMFD(new El("div"));
+  for (const page of ["ENGINE", "LEAN", "SYSTEM"]) { g.state.mfd.eis = page; g.render(); }
+  g.step(1 / 40);
+  A(createG1000({ aircraft: mine }).state.aircraft === "172R", "createG1000 takes your own airplane");
+  A(b.setAircraft("172R") === false && b.aircraft("172R") === null, "your airplane stays in its instance");
+  g.aircraft("172S").speeds.vy = 1;
+  A(g.aircraft("172S").speeds.vy === 74, "aircraft() hands out a copy");
+  const without = key => { const c = g.aircraft("172S"); delete c[key]; return { ...c, id: "X" }; };
+  for (const key of ["speeds", "asi", "cylinders", "fuel", "gauges", "eis", "performance"])
+    A(throws(() => g.setAircraft(without(key)))?.includes(key), "refused without " + key + ": " + throws(() => g.setAircraft(without(key))));
+  A(throws(() => g.setAircraft({ ...mine, id: "" })) !== null, "refused without an id");
+  A(throws(() => g.setAircraft({ ...mine, eis: { ENGINE: [["man", 6]] } }))?.includes("gauges.man"), "refused when a page shows a gauge that is not described");
+  A(throws(() => g.setAircraft({ ...mine, eis: { ENGINE: [["torque", 6]] } }))?.includes("torque"), "refused with a gauge the EIS cannot draw");
+  A(throws(() => g.setAircraft({ ...mine, performance: { ...mine.performance, power: [[0.5, 100, 2300, 8]] } }))?.includes("performance"), "refused when the power table does not run from 0 to 1");
+  A(g.state.aircraft === "172R", "a refused airplane changes nothing");
+}
+
 // Core entry: no bundled data, host waypoints still work.
 const core = await import("../dist/core.js");
 const c = core.createG1000();

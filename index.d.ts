@@ -21,6 +21,28 @@ export interface Waypoint {
 /** A flight-plan leg: a known waypoint id, or a waypoint with coordinates. */
 export type FlightPlanLeg = string | Waypoint;
 
+export interface G1000Engine {
+  rpm: number;
+  /** Manifold pressure, inHg. */
+  man: number;
+  /** Fuel flow, gal/h. */
+  ff: number;
+  oilP: number;
+  oilT: number;
+  cht: number;
+  egt: number;
+  fuelL: number;
+  fuelR: number;
+  volts: number;
+  essVolts: number;
+  amps: number;
+  sbyAmps: number;
+  vac: number;
+  engHrs: number;
+  fuelUsed: number;
+  galRem: number;
+}
+
 /**
  * Documented, stable state fields for setState(). Angles in degrees,
  * altitude feet, speeds knots, vertical speed ft/min, baro inHg.
@@ -53,6 +75,8 @@ export interface G1000StatePatch {
   paused?: boolean;
   /** Sim clock, seconds. */
   time?: number;
+  /** EIS values. Those left out keep their current value. */
+  engine?: Partial<G1000Engine>;
   [key: string]: unknown;
 }
 

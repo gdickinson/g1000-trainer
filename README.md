@@ -188,7 +188,7 @@ Contributions must not add any —
 see [CONTRIBUTING.md](https://github.com/gdickinson/g1000-trainer/blob/main/CONTRIBUTING.md).
 
 ## Data
-FAA CIFP/NASR/d-TPP (public domain, cycle 2026-11-26, may be stale) and
+FAA CIFP/NASR/d-TPP (public domain, cycle 2026-12-24, may be stale) and
 FAA Digital Obstacle File (public domain, DOF 2026-11-22, obstacles
 >=200 ft AGL within 100 NM of KCDW),
 USGS 3D Elevation Program (public domain, 9 arc-seconds, same area),

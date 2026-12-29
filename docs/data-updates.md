@@ -28,7 +28,11 @@ in the loop:
    (verified 2026-12-29, run 52631019223) — so on rejection it force-pushes
    the same gated commit to `data/cycle-<date>` and opens a PR. A PR opened
    with `GITHUB_TOKEN` does not trigger CI, so a maintainer pushes a
-   trigger commit to that branch, waits for `test`, and merges. Tiles
+   trigger commit to that branch, waits for `test`, and merges. If the
+   repo setting "Allow GitHub Actions to create and approve pull
+   requests" is off, PR creation is refused too; the workflow then opens
+   a "Data cycle <date> awaiting PR merge" issue instead of failing, and
+   the maintainer opens the PR from the preserved branch. Tiles
    (below / `docs/us-data.md`) are not blocked by this: an explicit
    `tiles` dispatch runs even if the bundled-data job failed, as long as
    a cycle was detected.

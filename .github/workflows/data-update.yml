@@ -156,10 +156,25 @@ jobs:
             --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             echo "PR #$existing already open for $branch; branch updated."
-          else
-            gh pr create --base main --head "$branch" \
+          elif gh pr create --base main --head "$branch" \
               --title "data: FAA cycle ${{ steps.cycle.outputs.cycle }} (d-TPP ${{ steps.cycle.outputs.dtpp }})" \
-              --body "Automated AIRAC update. Dataset validation, npm test and golden screenshots passed in ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} before this commit was made. Direct push to main was rejected by branch protection (required test check, Actions token has no bypass), so the commit is preserved here. PRs opened with GITHUB_TOKEN do not trigger CI: maintainer, push a trigger commit to this branch, wait for the test check, then merge. Training only, NOT for navigation."
+              --body "Automated AIRAC update. Dataset validation, npm test and golden screenshots passed in ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} before this commit was made. Direct push to main was rejected by branch protection (required test check, Actions token has no bypass), so the commit is preserved here. PRs opened with GITHUB_TOKEN do not trigger CI: maintainer, push a trigger commit to this branch, wait for the test check, then merge. Training only, NOT for navigation."; then
+            echo "Opened PR for $branch."
+          else
+            # Repo setting "Allow GitHub Actions to create and approve
+            # pull requests" off => createPullRequest is refused
+            # (verified 2026-12-29). The branch is already preserved;
+            # surface it as an issue instead of failing the job (which
+            # would also mask that the data gates passed).
+            echo "::warning::Could not open a PR for $branch; opening an issue instead."
+            title="Data cycle ${{ steps.cycle.outputs.cycle }} awaiting PR merge"
+            body="Automated AIRAC update for cycle ${{ steps.cycle.outputs.cycle }} (d-TPP ${{ steps.cycle.outputs.dtpp }}) passed dataset validation, npm test and golden screenshots in ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}, but direct push to main was rejected by branch protection and Actions could not open a PR. Maintainer: open a PR from branch $branch to main, wait for the test check, and merge. Compare: ${{ github.server_url }}/${{ github.repository }}/compare/main...$branch"
+            existing=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body "$body"
+            else
+              gh issue create --title "$title" --body "$body"
+            fi
           fi
       - name: Dry-run summary
         if: steps.cycle.outputs.update == 'true' && inputs.dry_run

@@ -2,8 +2,10 @@ name: Data cycle update
 # Agent-free AIRAC pipeline: once a day, ask the FAA what the current
 # d-TPP/CIFP/NASR cycle is (tools/data_cycle.py check, ~2 KB streamed).
 # If a newer cycle is in force, download CIFP + NASR + d-TPP, rebuild
-# app/data-faa.js + app/charts-data.js, and commit straight to main —
-# but only if every gate passes: dataset validation (counts within
+# app/data-faa.js + app/charts-data.js, and commit it — straight to
+# main if the push is allowed, otherwise to a data/cycle-<date>
+# branch with a PR (branch protection's required `test` check rejects
+# the bot's direct push; verified 2026-12-29). Only if every gate passes: dataset validation (counts within
 # tolerance, no unresolved legs, core airports/plates present),
 # `npm test` (= CI), and the golden screenshot diff. Any failure or an
 # unchanged cycle commits nothing. A failed scheduled run opens (or
@@ -29,6 +31,7 @@ on:
 permissions:
   contents: write
   issues: write
+  pull-requests: write
 concurrency:
   group: data-update
   cancel-in-progress: false
@@ -116,12 +119,14 @@ jobs:
           name: data-update-golden-diff
           path: ${{ runner.temp }}/golden-diff
           if-no-files-found: ignore
-      - name: Commit to main
+      - name: Commit (main, or PR branch if protection rejects the push)
         if: >-
           steps.cycle.outputs.update == 'true' &&
           (github.event_name == 'schedule' ||
           (github.event_name == 'workflow_dispatch' && !inputs.dry_run &&
           github.ref == 'refs/heads/main'))
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet; then
             echo "Rebuild produced no changes; nothing to commit."
@@ -134,7 +139,28 @@ jobs:
           git commit -s \
             -m "data: FAA cycle ${{ steps.cycle.outputs.cycle }} (d-TPP ${{ steps.cycle.outputs.dtpp }})" \
             -m "Automated AIRAC update: CIFP/NASR/d-TPP public-domain data rebuilt by tools/fetch_faa_data.py + tools/fetch_charts.py; dataset validation, npm test and golden screenshots passed in the data-update workflow. Training only, NOT for navigation."
-          git push origin HEAD:main
+          if git push origin HEAD:main; then
+            echo "Pushed data cycle straight to main."
+            exit 0
+          fi
+          # Required status checks reject direct pushes from the
+          # Actions token (it is not an admin, so no bypass). Preserve
+          # the gated commit on a branch + PR instead of losing it;
+          # a PR opened with GITHUB_TOKEN does not trigger CI, so a
+          # maintainer pushes a trigger commit, waits for `test`,
+          # and merges. The gates above already ran on this tree.
+          branch="data/cycle-${{ steps.cycle.outputs.cycle }}"
+          echo "::warning::Direct push to main rejected; publishing $branch for a PR instead."
+          git push --force origin "HEAD:refs/heads/$branch"
+          existing=$(gh pr list --head "$branch" --state open \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "PR #$existing already open for $branch; branch updated."
+          else
+            gh pr create --base main --head "$branch" \
+              --title "data: FAA cycle ${{ steps.cycle.outputs.cycle }} (d-TPP ${{ steps.cycle.outputs.dtpp }})" \
+              --body "Automated AIRAC update. Dataset validation, npm test and golden screenshots passed in ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} before this commit was made. Direct push to main was rejected by branch protection (required test check, Actions token has no bypass), so the commit is preserved here. PRs opened with GITHUB_TOKEN do not trigger CI: maintainer, push a trigger commit to this branch, wait for the test check, then merge. Training only, NOT for navigation."
+          fi
       - name: Dry-run summary
         if: steps.cycle.outputs.update == 'true' && inputs.dry_run
         run: |
@@ -161,9 +187,17 @@ jobs:
   # g1000.flyingclub.org/data/... No bucket, subdomain or secrets.
   tiles:
     needs: update
+    # always(): an explicit tiles dispatch must not be skipped just
+    # because the bundled-data job failed (e.g. its push to protected
+    # main was rejected) — tiles build from FAA downloads for the
+    # detected cycle, independent of that commit. Scheduled tiles
+    # still require a successful update job.
     if: >-
-      needs.update.outputs.update == 'true' ||
-      (github.event_name == 'workflow_dispatch' && inputs.tiles)
+      always() && needs.update.result != 'cancelled' &&
+      needs.update.outputs.cycle != '' &&
+      ((needs.update.result == 'success' &&
+        needs.update.outputs.update == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.tiles))
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:

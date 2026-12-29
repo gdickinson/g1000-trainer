@@ -22,10 +22,16 @@ in the loop:
    - golden screenshot diff. A data update is an intentional change, so
      up to 4 changed scenes are regenerated and included in the commit;
      more than that aborts for a human look (renderer drift / bad data).
-4. It commits directly to `main` as `github-actions[bot]` (DCO signed-off)
-   and pushes. Branch protection's required `test` check is a PR-merge
-   gate; there are no push restrictions, so the token push works. If push
-   restrictions are ever added, the Actions bot needs a bypass.
+4. It commits as `github-actions[bot]` (DCO signed-off) and tries to push
+   straight to `main`. Branch protection's required `test` check rejects
+   that push — the Actions token is not an admin and has no bypass
+   (verified 2026-12-29, run 52631019223) — so on rejection it force-pushes
+   the same gated commit to `data/cycle-<date>` and opens a PR. A PR opened
+   with `GITHUB_TOKEN` does not trigger CI, so a maintainer pushes a
+   trigger commit to that branch, waits for `test`, and merges. Tiles
+   (below / `docs/us-data.md`) are not blocked by this: an explicit
+   `tiles` dispatch runs even if the bundled-data job failed, as long as
+   a cycle was detected.
 5. A failed scheduled run opens/comments on a "Data cycle update failed"
    issue. Bundled data is left untouched, so failure mode is *stale and
    labelled*, never corrupt.

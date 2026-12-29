@@ -25,6 +25,12 @@ is normalized to [-180,180); the Aleutians straddle the seam, so the
 3x3 block across it. Guam/Marianas (east longitude, not
 wrapped) are out of scope and reported, not silently dropped.
 
+Map/airspace geometry is clipped to each tile (plus a small pad
+against seams), never duplicated whole: the first live build put the
+whole North America land ring in every tile its bbox touched and
+came to 660 MB before terrain. Airways go to the tiles their
+segments actually cross, not every tile in their bbox.
+
 Deterministic: sorted keys, gzip mtime 0, so a rebuild of the same
 cycle is byte-identical and the manifest hashes mean something.
 Training only, NOT for navigation.
@@ -65,6 +71,82 @@ def tiles_touching(bbox):
         x += TILE
     return out
 
+
+
+PAD = 0.05  # degrees of overlap when clipping map geo to a tile
+
+
+def wrap_west(west):
+    return (west + 180) % 360 - 180
+
+
+def segment_tiles(p, q):
+    """Tiles a lon/lat segment actually crosses (subdivided so a long
+    diagonal does not claim its whole bbox). Antimeridian segments
+    unwrap, then tile west edges wrap back to [-180,180)."""
+    (x0, y0), (x1, y1) = p, q
+    while x1 - x0 > 180:
+        x1 -= 360
+    while x1 - x0 < -180:
+        x1 += 360
+    steps = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) // 1) + 1)
+    out = set()
+    for i in range(steps):
+        a = (x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+        b = (x0 + (x1 - x0) * (i + 1) / steps,
+             y0 + (y1 - y0) * (i + 1) / steps)
+        for w, s in tiles_touching([min(a[0], b[0]), min(a[1], b[1]),
+                                    max(a[0], b[0]), max(a[1], b[1])]):
+            out.add((wrap_west(w), s))
+    return out
+
+
+def clip_ring(flat, box):
+    """Sutherland-Hodgman clip of a flat [lon,lat,...] ring to
+    [west,south,east,north]; flat ring out, [] if nothing remains."""
+    pts = list(zip(flat[0::2], flat[1::2]))
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts.pop()
+    for axis, side, low in ((0, box[0], True), (0, box[2], False),
+                            (1, box[1], True), (1, box[3], False)):
+        if not pts:
+            break
+        out = []
+        for i, b in enumerate(pts):
+            a = pts[i - 1]
+            ina = a[axis] >= side if low else a[axis] <= side
+            inb = b[axis] >= side if low else b[axis] <= side
+            if ina != inb:
+                t = (side - a[axis]) / (b[axis] - a[axis])
+                out.append((round(a[0] + (b[0] - a[0]) * t, 5),
+                            round(a[1] + (b[1] - a[1]) * t, 5)))
+            if inb:
+                out.append(b)
+        pts = out
+    if len(pts) < 3:
+        return []
+    return [v for pt in pts for v in pt]
+
+
+def clip_segment(p, q, box):
+    """Liang-Barsky clip of one segment; (p,q) clipped or None."""
+    (x0, y0), (x1, y1) = p, q
+    dx, dy = x1 - x0, y1 - y0
+    t0, t1 = 0.0, 1.0
+    for d, lo, hi, a in ((dx, box[0], box[2], x0), (dy, box[1], box[3], y0)):
+        if d == 0:
+            if a < lo or a > hi:
+                return None
+            continue
+        ta, tb = (lo - a) / d, (hi - a) / d
+        if ta > tb:
+            ta, tb = tb, ta
+        t0, t1 = max(t0, ta), min(t1, tb)
+        if t0 > t1:
+            return None
+    r = lambda t: (round(x0 + dx * t, 5), round(y0 + dy * t, 5))
+    a, b = r(t0), r(t1)
+    return (a, b) if a != b else None
 
 def ring_bbox(ring):
     xs, ys = ring[0::2], ring[1::2]
@@ -111,14 +193,6 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle):
         by_tile[tile_of(p["lat"], p["lon"])]["points"].append(p)
     for loc in nav.get("localizers", []):
         by_tile[tile_of(loc["lat"], loc["lon"])]["localizers"].append(loc)
-    for awy in nav.get("airways", []):
-        pts = list(zip(awy["p"][0::2], awy["p"][1::2]))
-        if not pts:
-            continue
-        bbox = [min(x for x, _ in pts), min(y for _, y in pts),
-                max(x for x, _ in pts), max(y for _, y in pts)]
-        for t in tiles_touching(bbox):
-            by_tile[t]["airways"].append(awy)
     flat = obstacles or []
     if len(flat) % 5:
         raise SystemExit("obstacles not in fives")
@@ -126,25 +200,81 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle):
         lat, lon, agl, amsl, lit = flat[i:i + 5]
         by_tile[tile_of(lat / 10000, lon / 10000)]["obstacles"].append(
             flat[i:i + 5])
-    # Map geo/airspace: whole rings into every tile they touch; the
-    # client dedupes exact rings when it merges its 3x3 block.
+    # Airways into tiles that already exist (points/localizers/
+    # obstacles): an airway-only tile (mid-Pacific Guam-Hawaii) would
+    # otherwise mint nav+terrain tiles across an ocean. The whole
+    # airway entry rides in each crossed tile, so a 3x3 block that
+    # touches any crossed point tile still draws it.
+    for awy in nav.get("airways", []):
+        pts = list(zip(awy["p"][0::2], awy["p"][1::2]))
+        tiles = set()
+        for p, q in zip(pts, pts[1:]):
+            tiles.update(segment_tiles(p, q))
+        for t in sorted(tiles):
+            if t in by_tile:
+                by_tile[t]["airways"].append(awy)
+    # Map geo/airspace: clipped to each emitted tile (+PAD), never
+    # duplicated whole. Polygon layers (land/lakes/urban) and
+    # airspace rings clip as rings; line layers (rivers/states/roads)
+    # clip per segment and stitch contiguous pieces per tile.
+    emitted = set(by_tile)
     map_tiles = defaultdict(lambda: {"geo": defaultdict(list), "airspace": []})
+    def box_of(t):
+        return [t[0] - PAD, t[1] - PAD, t[0] + TILE + PAD, t[1] + TILE + PAD]
+    def candidates(bbox):
+        if not bbox:
+            return []
+        return [t for t in tiles_touching(
+            [bbox[0] - PAD, bbox[1] - PAD, bbox[2] + PAD, bbox[3] + PAD])
+            if t in emitted]
     if map_data:
         for layer, items in map_data.get("geo", {}).items():
             for item in items:
                 if layer == "cities":
-                    tiles = [tile_of(item["lat"], item["lon"])]
-                else:
+                    t = tile_of(item["lat"], item["lon"])
+                    if t in emitted:
+                        map_tiles[t]["geo"][layer].append(item)
+                elif layer in ("land", "lakes", "urban"):
                     ring = item["p"] if isinstance(item, dict) else item
-                    tiles = tiles_touching(ring_bbox(ring))
-                for t in tiles:
-                    map_tiles[t]["geo"][layer].append(item)
+                    for t in candidates(ring_bbox(ring)):
+                        cut = clip_ring(ring, box_of(t))
+                        if cut:
+                            map_tiles[t]["geo"][layer].append(
+                                {**item, "p": cut} if isinstance(item, dict)
+                                else cut)
+                else:  # lines
+                    line = item["p"] if isinstance(item, dict) else item
+                    pts = list(zip(line[0::2], line[1::2]))
+                    pieces = defaultdict(list)  # tile -> [flat piece, ...]
+                    for p, q in zip(pts, pts[1:]):
+                        for t in segment_tiles(p, q):
+                            if t not in emitted:
+                                continue
+                            seg = clip_segment(p, q, box_of(t))
+                            if not seg:
+                                continue
+                            a, b = seg
+                            cur = pieces[t][-1] if pieces[t] else None
+                            if cur and cur[-2:] == list(a):
+                                cur.extend(b)
+                            else:
+                                pieces[t].append([*a, *b])
+                    for t in sorted(pieces):
+                        for piece in pieces[t]:
+                            if len(piece) >= 4:
+                                map_tiles[t]["geo"][layer].append(
+                                    {**item, "p": piece}
+                                    if isinstance(item, dict) else piece)
         for area in map_data.get("airspace", []):
-            tiles = set()
+            per_tile = defaultdict(list)
             for a in area.get("areas", []):
-                tiles.update(tiles_touching(ring_bbox(a["r"])))
-            for t in tiles:
-                map_tiles[t]["airspace"].append(area)
+                for t in candidates(ring_bbox(a["r"])):
+                    cut = clip_ring(a["r"], box_of(t))
+                    if cut:
+                        per_tile[t].append({**a, "r": cut})
+            for t in sorted(per_tile):
+                map_tiles[t]["airspace"].append(
+                    {**area, "areas": per_tile[t]})
     mora = nav.get("mora")
     for (west, south), tile in sorted(by_tile.items()):
         obs = sorted(tile["obstacles"], key=lambda o: o[3])  # lowest top first

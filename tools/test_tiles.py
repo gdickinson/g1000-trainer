@@ -76,4 +76,27 @@ with tempfile.TemporaryDirectory() as td:
         raise SystemExit("duplicate ids not refused")
     except SystemExit as e:
         assert "duplicate" in str(e)
+# Clipping: a continent-sized ring and a diagonal airway must not be
+# duplicated whole into every tile in their bbox (first live build:
+# 3988 nav tiles, 660 MB before terrain).
+nav2 = {"points": [{"id": "P1", "lat": 39.5, "lon": -104.8, "kind": "FIX"},
+                   {"id": "P2", "lat": 41.5, "lon": -102.8, "kind": "FIX"}],
+        "procedures": {},
+        "airways": [{"id": "V9", "p": [-104.8, 39.5, -102.8, 41.5]}]}
+map2 = {"geo": {"land": [[-120, 30, -90, 30, -90, 50, -120, 50]],
+                "rivers": [{"n": "R", "r": 1,
+                            "p": [-120, 39.5, -90, 39.5]}]},
+        "airspace": []}
+with tempfile.TemporaryDirectory() as td:
+    out = os.path.join(td, "out")
+    m = bt.build(nav2, map2, None, None, None, out, "2026-12-24")
+    # airway crosses only the diagonal tiles, not the bbox corners
+    assert m["counts"]["navTiles"] == 2, m["counts"]
+    tile = read_gz(os.path.join(out, "nav/-106_38.json.gz"))
+    ring = tile["map"]["geo"]["land"][0]
+    xs, ys = ring[0::2], ring[1::2]
+    assert min(xs) >= -106.06 and max(xs) <= -103.94, (min(xs), max(xs))
+    assert min(ys) >= 37.94 and max(ys) <= 40.06, (min(ys), max(ys))
+    river = tile["map"]["geo"]["rivers"][0]["p"]
+    assert min(river[0::2]) >= -106.06 and max(river[0::2]) <= -103.94
 print("ALL PASS (tiles)")

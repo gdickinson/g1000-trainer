@@ -19,7 +19,8 @@ water. Runways: [id, lat, lon, ft, id, lat, lon, ft, width ft], both ends.
 Usage: python3 tools/fetch_terrain.py --cifp FAACIFP18 [--cache /tmp/faa]
 Downloads are cached; the generated subset is committed.
 """
-import argparse, array, base64, json, math, os, re, struct, urllib.request, zlib
+import argparse, array, base64, json, math, os, re, struct, time, urllib.error, urllib.request, zlib
+from concurrent.futures import ThreadPoolExecutor
 
 CENTRE, RADIUS_NM = (40.87522472, -74.28135027), 100  # KCDW
 NORTH, WEST, STEP, COLS, ROWS, UNIT = 42.55, -76.5, 0.0025, 1780, 1340, 5
@@ -35,11 +36,28 @@ def fetch(url, path):
     if os.path.exists(path) and os.path.getsize(path) > 1000:
         print("cache", path)
         return path
-    print("fetch", url)
-    req = urllib.request.Request(url, headers={"User-Agent": "g1000-trainer-data/1.0"})
-    with urllib.request.urlopen(req, timeout=180) as r, open(path, "wb") as f:
-        f.write(r.read())
-    return path
+    # USGS answers 502/504 for some boxes (antimeridian edge, ocean)
+    # and is slow for others: retry with backoff, write atomically so
+    # a partial download never poisons the cache.
+    last = None
+    for attempt in range(4):
+        try:
+            print("fetch", url)
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "g1000-trainer-data/1.0"})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                data = r.read()
+            tmp = f"{path}.tmp{os.getpid()}-{attempt}"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+            return path
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last = e
+            print(f"fetch failed ({e}), attempt {attempt + 1}/4: {url}")
+            if attempt < 3:
+                time.sleep(5 * (attempt + 1))
+    raise last
 
 
 def tiff(path):
@@ -356,20 +374,33 @@ def terrain_tile(cache, cifp, west, south, out_dir):
     print(stem, "wet", sum(wet), "runways", sum(map(len, rwy.values())))
 
 
-def runways(path, box=None):
-    """Both ends of each runway [ARINC 424-18 4.1.10], paired by their numbers."""
-    ends, out = {}, {}
+_RUNWAY_ENDS = {}
+def runway_ends(path):
+    if path not in _RUNWAY_ENDS:
+        _RUNWAY_ENDS[path] = _parse_runway_ends(path)
+    return _RUNWAY_ENDS[path]
+
+def _parse_runway_ends(path):
+    ends = {}
     for x in open(path, encoding="latin-1"):
         if x[:6] == "SUSAP " and x[12] == "G" and x[21] in "01" and x[15:17].isdigit() and latlon(x[32:51]):
             at = latlon(x[32:51])
-            if (box and box[0] <= at[1] < box[2] and box[1] <= at[0] < box[3]) or (not box and near(*at)):
-                ends.setdefault(x[6:10].strip(), {})[x[15:18].strip()] = (*at, int(x[66:71]), int(x[77:80]))
-    for apt, r in sorted(ends.items()):
+            ends.setdefault(x[6:10].strip(), {})[x[15:18].strip()] = (*at, int(x[66:71]), int(x[77:80]))
+    return ends
+
+def runways(path, box=None):
+    """Both ends of each runway [ARINC 424-18 4.1.10], paired by their numbers."""
+    out = {}
+    for apt, r in sorted(runway_ends(path).items()):
         for a in sorted(r):
             n = int(a[:2])
             b = f"{(n + 17) % 36 + 1:02}" + {"L": "R", "R": "L"}.get(a[2:], a[2:])
             if n <= 18 and b in r:
                 p, q = r[a], r[b]
+                if box and not (box[0] <= p[1] < box[2] and box[1] <= p[0] < box[3]):
+                    continue
+                if not box and not near(p[0], p[1]):
+                    continue
                 out.setdefault(apt, []).append([a, round(p[0], 6), round(p[1], 6), p[2], b, round(q[0], 6), round(q[1], 6), q[2], p[3]])
     return out
 
@@ -384,12 +415,32 @@ if __name__ == "__main__":
     os.makedirs(a.cache, exist_ok=True)
     if a.tiles:
         if not a.out_dir: raise SystemExit("--tiles needs --out-dir")
+        todo = []
         for line in open(a.tiles):
             if not line.strip(): continue
             west, south = (int(v) for v in line.split())
-            if os.path.exists(os.path.join(a.out_dir, f"{west}_{south}.bin")):
-                print("have", west, south); continue
-            terrain_tile(a.cache, a.cifp, west, south, a.out_dir)
+            west = (west + 180) % 360 - 180  # neighbour of -180 is 178
+            if (west, south) not in todo:
+                todo.append((west, south))
+        todo = [t for t in todo if not os.path.exists(
+            os.path.join(a.out_dir, f"{t[0]}_{t[1]}.bin"))]
+        print(f"terrain tiles to fetch: {len(todo)}")
+        # water() reads the module grid size; every tile is 800x800.
+        COLS = ROWS = int(2 / STEP)
+        skipped = []
+        def one(t):
+            try:
+                terrain_tile(a.cache, a.cifp, t[0], t[1], a.out_dir)
+            except Exception as e:  # USGS edge/ocean boxes 502/504
+                print(f"::warning::terrain tile {t[0]}_{t[1]} skipped: {e}")
+                skipped.append(t)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(one, todo))
+        print(f"terrain tiles skipped: {len(skipped)}/{len(todo)} {skipped[:20]}")
+        if todo and len(skipped) > max(20, len(todo) // 10):
+            raise SystemExit(
+                f"too many terrain tiles skipped ({len(skipped)}/{len(todo)}); "
+                "refusing to publish a terrain tree with holes that big")
         raise SystemExit(0)
     if not a.cifp: raise SystemExit("--cifp required for the bundled grid")
     g = elevations(a.cache)

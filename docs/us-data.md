@@ -130,7 +130,13 @@ lists it.
 - Terrain tiles carry no shore rings; the map tiles draw the coast.
 - Magnetic variation in the shell comes from the nearest airport /
   VOR in the loaded block, not a variation grid.
-- The US dataset build has not yet run end-to-end against live FAA
-  downloads; first run is the `tiles` dispatch with `dry_run`
-  (builds, publishes nothing) and its counts/unresolved-leg
-  warnings want a human look before the first real publish.
+- First live runs (2026-12-29): bundled-data gates passed for cycle
+  2026-12-24, but the bot push to protected main was rejected and
+  Actions could not open a PR (both fixed; docs/data-updates.md);
+  the tile tree came to 660 MB before terrain because whole map
+  rings/airways were duplicated into every tile in their bbox
+  (3988 nav tiles) — geometry is now clipped per tile and airways
+  go to segment-crossed tiles only; USGS 502/504s on antimeridian/
+  ocean terrain boxes, so terrain fetch wraps longitude, retries,
+  runs 6-wide, and skips (with a warning and a >10% refusal) tiles
+  USGS will not serve.

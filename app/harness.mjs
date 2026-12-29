@@ -1895,6 +1895,10 @@ console.log("ALL PASS (NRST/TMR)");
   A(!S.alerts.some(m=>m.startsWith("HOLD EXPIRED")),"EFC ahead: no HOLD EXPIRED");
   S.hold.efc=hhmm(new Date(Date.now()-5*60000));chk();
   A(S.alerts.includes("HOLD EXPIRED - Holding EFC time expired."),"EFC passed: "+S.alerts.join("|"));
+  A(api.holdExpired({efc:"0004"},new Date(Date.UTC(2026,0,1,23,9)))===false&&
+    api.holdExpired({efc:"2355"},new Date(Date.UTC(2026,0,2,0,10)))===true&&
+    api.holdExpired({efc:"0010"},new Date(Date.UTC(2026,0,2,0,10)))===true,
+    "EFC across midnight: future 0004 at 2309, past 2355 at 0010");
   S.alerts=[];S.windSpd=0;}
  // In place of a procedure turn, once [KCDW RNAV 04 by SAX]
  plan("KMMU","KCDW");{const P=api.procList("KCDW","APR"),i=P.findIndex(p=>p.cifp==="R04");api.procApply("APR","KCDW",P[i],"SAX",true);

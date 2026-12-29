@@ -1561,7 +1561,7 @@ function holdEntry(h,hdg){ const inb=holdInbound(h);
 // is meant [U across midnight, and for an EFC over 12 h out].
 function holdExpired(h,now=new Date()){ if(!h||h.published||!/^\d{4}$/.test(h.efc||""))return false;
  const H=+h.efc.slice(0,2),M=+h.efc.slice(2); if(H>23||M>59)return false;
- const diff=((H*60+M-(now.getUTCHours()*60+now.getUTCMinutes())+720)%1440)-720;
+ const diff=(((H*60+M-(now.getUTCHours()*60+now.getUTCMinutes())+720)%1440)+1440)%1440-720;
  return diff<=0; }
 // FPL display rows: enroute, approach header, approach legs, missed header,
 // missed legs [guide header line]. idx = S.fpl index or null for headers.

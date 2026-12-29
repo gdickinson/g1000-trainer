@@ -262,7 +262,7 @@ jobs:
               w, s = (int(v) for v in name.split("_"))
               for dw in (-2, 0, 2):
                   for ds in (-2, 0, 2):
-                      tiles.add((w + dw, s + ds))
+                      tiles.add(((w + dw + 180) % 360 - 180, s + ds))
           for w, s in sorted(tiles):
               print(w, s)
           PY

@@ -1132,6 +1132,11 @@ console.log("ALL PASS");
  // Holding: the knob sets the next altitude only; FLC/VS/PIT then capture it
  api.setAltBug(4500); step(2400);
  A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===3500&&Math.abs(S.alt-3500)<60,"ALT knob does not move the reference alt="+Math.round(S.alt));
+ // Same with the autopilot off: the demo pilot flies the ALT reference,
+ // not the Selected Altitude, so the knob alone starts no climb [guide p. 356]
+ S.afcs.ap=false; S.throttle=0.8; api.setAltBug(5500); step(2400);
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===3500&&Math.abs(S.alt-3500)<60,"FD-only ALT: knob does not climb the demo alt="+Math.round(S.alt));
+ S.afcs.ap=true; api.setAltBug(4500); step(240);
  S.throttle=0.95; api.afcsPress("FLC");
  A(S.afcs.pitchCoupled==="FLC"&&S.afcs.pitchArmed==="ALTS","FLC arms ALTS by itself"); step(16000);
  A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===4500&&Math.abs(S.alt-4500)<60,"FLC captures the next altitude alt="+Math.round(S.alt));
@@ -1243,7 +1248,9 @@ console.log("ALL PASS");
  step(3600); A(S.alt>2750,"demo TRK FPL+V climbs to bug alt="+Math.round(S.alt));
  A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===3000,"demo TRK FPL+V captures");
  api.setAltBug(2500); step(3600);
- A(Math.abs(S.alt-2500)<100&&S.afcs.altRef===3000,"AP off: demo follows the knob, ALT reference stays alt="+Math.round(S.alt));
+ A(Math.abs(S.alt-3000)<100&&S.afcs.altRef===3000,"AP off in ALT: knob alone starts no descent alt="+Math.round(S.alt));
+ api.afcsPress("VS"); for(let i=0;i<5;i++)api.afcsPress("DN"); step(7200);
+ A(S.afcs.pitchCoupled==="ALT"&&S.afcs.altRef===2500&&Math.abs(S.alt-2500)<100,"VS then descends and captures it alt="+Math.round(S.alt)+" mode="+S.afcs.pitchCoupled+" vsRef="+S.afcs.vsRef+" armed="+S.afcs.pitchArmed);
 
  // Tapes live + MP/RPM stable at fixed throttle (Guy bug: frozen tapes,
  // MP/RPM wandering). ALT bug drives demo altitude; pitch bleeds IAS.
@@ -4439,7 +4446,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   Object.assign(S,{lat:40.895,lon:-74.3,hdg:360,trk:360,alt,altTrue:alt,altBug:alt,
    demoAlt:alt,demoHdg:360,pitch:0,roll:0,throttle:thr,mixture:1,mixEff:1,egtMix:1,
    cowlFlaps:0,flaps:deg,flapPos:deg,paused:false,ail:0,ele:0,windSpd:0,baro:29.92,oat:10});
-  S.prop=api.AIRCRAFT[ac].propDefault??1;S.afcs.ap=false;S.mfd.page="NAVMAP";S.pfd.fplWindow=false;S.dtoWin=null;api.buildQuadrant();};
+  S.prop=api.AIRCRAFT[ac].propDefault??1;S.afcs.ap=false;Object.assign(S.afcs,{pitchCoupled:"PIT",pitchArmed:"ALTS",altRef:alt});S.mfd.page="NAVMAP";S.pfd.fplWindow=false;S.dtoWin=null;api.buildQuadrant();};
  const want={"172S":[[0,"UP",null,48],[10,"10°",110,44],[20,"20°",85,42],[30,"FULL",85,40]],
   "182T":[[0,"UP",null,51],[10,"10°",140,46],[20,"20°",120,43],[30,"FULL",100,41]],
   "DA40":[[0,"UP",null,52],[20,"T/O",108,51],[42,"LDG",91,49]]};
@@ -4664,7 +4671,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  {const dl=S.declutterLevel;S.paused=true;const over=(w)=>{const f=api.mapFrame(),[x,y]=api.projLL(w.lon,w.lat,0,0,api.mapScale(),api.rotForOrient(),0,0);m.ptr=[x+m.panX,y+m.panY];};
   Object.assign(S,{lat:40.9,lon:-74.3,gs:0});S.fpl=[];S.directTo=null;S.declutterLevel=0;api.setMfdPage("NAVMAP");m.cursorOn=false;api.ptrToggle();m.rangeIdx=api.RANGE_STEPS.indexOf(20);const n07=api.wpt("N07");over(n07);A((api.ptrSpot().on||{}).id==="N07","20 NM: on N07");m.rangeIdx=api.RANGE_STEPS.indexOf(150);over(n07);A((api.ptrSpot().on||{}).id!=="N07","150 NM: it is not drawn, so not on it");
   const ny=api.mapData.geo.cities.find(c=>c.n==="Philadelphia");over(ny);A((api.ptrSpot().on||{}).id==="PHILADELPHIA","on a city [guide p. 145]");A(api.ptrWpt()==="MAPWPT","a direct-to there: a map waypoint");api.ptrToggle();
-  for(const p of["NRSTVOR","WPTVOR","WPTAPT"]){m.orient="TRK-UP";api.setMfdPage(p);see();api.ptrToggle();A(m.pagePtr,p+": the Joystick brings the pointer");A(see().includes("MAP POINTER")||see().includes("ELEV"),"its box");const at=api.ptrSpot().at;m.ptr=[m.ptr[0]+40,m.ptr[1]];A(api.distNm(at,api.ptrSpot().at)>.05,"it moves over the map");const g=api.ptrSpot().at;S.paused=false;S.gs=120;for(let i=0;i<400;i++)api.stepSim(1/40);S.paused=true;S.gs=0;see();A(api.distNm(g,api.ptrSpot().at)<.02,"and the map stands still under it: "+api.distNm(g,api.ptrSpot().at).toFixed(3)+" NM");api.rightKey("CLR");A(!m.pagePtr&&m.page===p,"CLR: away, on the same page");}
+  for(const p of["NRSTVOR","WPTVOR","WPTAPT"]){m.orient="TRK-UP";api.setMfdPage(p);see();api.ptrToggle();A(m.pagePtr,p+": the Joystick brings the pointer");A(see().includes("MAP POINTER")||see().includes("ELEV"),"its box");const at=api.ptrSpot().at;m.ptr=[m.ptr[0]+40,m.ptr[1]];A(api.distNm(at,api.ptrSpot().at)>.05,"it moves over the map");const g=api.ptrSpot().at;S.paused=false;S.gs=120;for(let i=0;i<400;i++)api.stepSim(1/40);S.paused=true;S.gs=0;see();m.terPop=false; // a terrain popup would eat the CLR below; not what this block tests
+   A(api.distNm(g,api.ptrSpot().at)<.02,"and the map stands still under it: "+api.distNm(g,api.ptrSpot().at).toFixed(3)+" NM");api.rightKey("CLR");A(!m.pagePtr&&m.page===p,"CLR: away, on the same page p="+p+" page="+m.page+" ptr="+m.pagePtr+" alt="+Math.round(S.alt)+" gnd="+S.onGround);}
   api.setMfdPage("NRSTVOR");see();api.ptrToggle();const sax=api.wpt("SAX");over(sax);A((api.ptrSpot().on||{}).id==="SAX","on SAX");api.rightKey("ENT");A(m.page==="WPTVOR"&&see().includes("SAX"),"ENT: its page");api.rightKey("CLR");see();A(m.page==="NRSTVOR"&&m.pagePtr,"CLR: back, the pointer there");api.ptrToggle();S.declutterLevel=dl;m.orient="N-UP";}
  m.rangeIdx=keep.k;m.orient=keep.orient;api.setMfdPage("NAVMAP");m.page=keep.page;S.pfd.nrstWindow=keep.win;S.nav=keep.nav;for(const k of["lat","lon","trk","hdg","gs","cdiSource"])S[k]=keep[k];console.log("ALL PASS (maps)");}
 // --- Vectors to final on the map: every leg from the FAF on, a step-down fix or not ---
@@ -5158,14 +5166,14 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
 {S.magvar=-11; // as SAX is aligned
  const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,windDir:S.windDir,cdiSource:S.cdiSource,crs:S.crs,hdgBug:S.hdgBug,iasBug:S.iasBug,nav:S.nav,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,mixture:S.mixture,aircraft:S.aircraft}));
  const fly=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);},turn=(d,n)=>{for(let i=0;i<n;i++)api.hdgBugBy?api.hdgBugBy(d):S.hdgBug=(S.hdgBug+d+359)%360+1;},r1=x=>Math.round(x*10)/10;
- const at=(o={},m={})=>{api.clearPlan();S.time=Math.ceil(S.time);Object.assign(S,{lat:41.2,lon:-74.6,hdg:360,trk:360,alt:5000,altTrue:5000,vs:0,pitch:0,roll:0,tas:120,ias:108,gs:120,throttle:.55,mixture:1,windSpd:0,baro:29.92,cdiSource:"GPS",paused:false,ail:0,ele:0},o);S.altTrue=S.alt;S.demoAlt=S.alt;S.hdgBug=S.demoHdg=Math.round(S.hdg)||360;Object.assign(a,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"HDG",rollArmed:"",pitchCoupled:"ALT",altRef:S.alt,pitchArmed:"",pitchArmedV:"",pitchArmed2:"",rollLost:"",pitchLost:""},m);fly(1);};
+ const at=(o={},m={})=>{api.clearPlan();S.time=Math.ceil(S.time);Object.assign(S,{lat:41.2,lon:-74.6,hdg:360,trk:360,alt:5000,altTrue:5000,vs:0,pitch:0,roll:0,tas:120,ias:108,gs:120,throttle:.55,mixture:1,windSpd:0,baro:29.92,cdiSource:"GPS",paused:false,ail:0,ele:0,flaps:0,flapPos:0,onGround:false,cowlFlaps:0,mixEff:1,egtMix:1,oat:10},o);S.altTrue=S.alt;S.demoAlt=S.alt;S.prop=api.AIRCRAFT[S.aircraft].propDefault??1;S.hdgBug=S.demoHdg=Math.round(S.hdg)||360;Object.assign(a,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"HDG",rollArmed:"",pitchCoupled:"ALT",altRef:S.alt,pitchArmed:"",pitchArmedV:"",pitchArmed2:"",rollLost:"",pitchLost:""},m);fly(1);};
  for(const t of ["172S","182T"]){api.setAircraft?.(t);
   // FLC: the reference is acquired and held, up and down
   {const out=[],bad=[];for(const[thr,bug,alt,sel]of[[.95,86,3000,9000],[.95,100,3000,9000],[.3,110,9000,2000],[.15,90,9000,2000]]){at({throttle:thr,alt});api.setAltBug(sel);api.afcsPress("FLC");S.iasBug=bug;fly(60);let lo=999,hi=0;for(let i=0;i<30;i++){fly(1);lo=Math.min(lo,S.ias);hi=Math.max(hi,S.ias);}out.push(bug+": "+Math.round(lo)+"-"+Math.round(hi));if(a.pitchCoupled!=="FLC"||lo<bug-3||hi>bug+3||Math.sign(sel-alt)!==Math.sign(S.alt-alt))bad.push(bug);}
    A(!bad.length,t+" FLC holds its speed "+out.join(", "));}
   // level until the power or the reference changes, and never away from the Selected Altitude
   // (the lever is further forward than it was: power lapses at 5,000 ft, and FLC sinks holding its speed without it)
-  {at({throttle:.65});fly(60);const h0=S.alt;api.setAltBug(3000);api.afcsPress("FLC");fly(60);const still=S.alt;S.throttle=.95;let top=0;for(let i=0;i<60;i++){fly(1);top=Math.max(top,S.alt);}S.throttle=.3;fly(60);A(Math.abs(still-h0)<60&&top<still+40&&S.alt<still-300,t+" FLC, lower altitude selected: "+Math.round(still-h0)+" ft with the power untouched, "+Math.round(top-still)+" up with more, then down "+Math.round(still-S.alt));}
+  {at({throttle:.68});fly(60);const h0=S.alt;api.setAltBug(3000);api.afcsPress("FLC");fly(60);const still=S.alt;S.throttle=.95;let top=0;for(let i=0;i<60;i++){fly(1);top=Math.max(top,S.alt);}S.throttle=.3;fly(60);A(Math.abs(still-h0)<60&&top<still+40&&S.alt<still-300,t+" FLC, lower altitude selected: "+Math.round(still-h0)+" ft with the power untouched, "+Math.round(top-still)+" up with more, then down "+Math.round(still-S.alt)+" iasBug="+S.iasBug+" h0="+Math.round(h0));}
   {at({throttle:.6});api.setAltBug(8000);api.afcsPress("FLC");S.throttle=.25;let low=9e9;for(let i=0;i<40;i++){fly(1);low=Math.min(low,S.alt);}A(low>4950,t+" FLC, higher altitude selected and little power: lowest "+Math.round(low));}}
  // HDG: the way the bug went, past 180 too; more than 340 reverses
  {const out=[],go=(n,s)=>{at();for(let i=0;i<Math.abs(n)/10;i++){turn(Math.sign(n),10);fly(.1);}fly(s);return S.roll;};

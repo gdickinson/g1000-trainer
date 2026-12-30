@@ -280,7 +280,12 @@ const baroOffset=()=>(S.baro-29.92)*1000;
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
  _baroSeen=v; _altIndSeen=S.alt; S.baroStd=S.baroAlert=false; return S.baro; }
 function stdBaro(){setBaro(29.92);S.baroStd=true;} // the box reads STD BARO until it is set again [guide Fig 2-9]
-function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
+function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000);
+ // In Altitude Hold the knob changes the Selected Altitude only, not
+ // the Altitude Reference, and does not cancel the mode [guide p. 356]:
+ // the demo pilot holds demoAlt, so it must not chase the bug in ALT.
+ // VS/FLC/VNV (ALTS/ALTV armed under them) move to the new altitude.
+ if(S.afcs.pitchCoupled!=="ALT")S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
  if(S.afcs.pitchCoupled==="ALTS"){S.afcs.pitchCoupled="PIT";S.afcs.pitchAuto="";armAlts();} // back to PIT, ALTS armed [guide p446]
  // Adjusting the Selected Altitude within 5 min of the descent path
  // acknowledges the VPTH descent from Altitude Hold [guide 7.3 VPTH].
@@ -876,7 +881,7 @@ function afcsCapture(){ const a=S.afcs;
  if(armAlts()&&Math.abs(off)<near&&off*S.vs>0&&!a.altLeft
     &&a.pitchCoupled!=="VPTH"){autoPitch("ALTS");a.altRef=S.altBug;a.altFrom=Math.sign(off);a.altRate=Math.max(Math.abs(S.vs),100);
     if(a.pitchArmed==="VPTH")vnvArm();}
- if(a.pitchCoupled==="ALTS"&&(a.altRef-S.alt)*a.altFrom<=50)autoPitch("ALT");
+ if(a.pitchCoupled==="ALTS"&&(a.altRef-S.alt)*a.altFrom<=50){autoPitch("ALT");S.demoAlt=a.altRef;} // demo pilot holds the captured reference, not the bug
  armAlts();
  a.wasAlt=["ALT","ALTS"].includes(a.pitchCoupled);
 }
@@ -923,10 +928,14 @@ function demoCommands(fd){ const d=demoTrack(fd);
  if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
  return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
 function demoTrack(fd){ const a=S.afcs;
+ // In ALT/ALTS/ALTV the demo pilot flies the FD pitch command: the
+ // Altitude Reference, not the Selected Altitude [guide p. 356].
+ if(["ALT","ALTS","ALTV"].includes(a.pitchCoupled))
+  return{pitchCmd:fd.pitchCmd,rollCmd:S.demoMode==="MANUAL"?clamp(angDiff(S.demoHdg,S.hdg)*0.55,-20,20):clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
   if(["VS","FLC","VPTH","ALTV","GS","GP"].includes(a.pitchCoupled))pitchCmd=fd.pitchCmd;
-  else if(a.pitchArmed==="ALTS")pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5);
+  else if(a.pitchArmed==="ALTS"&&S.demoAlt<=S.altBug+100)pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5); // demoAlt raised at liftoff: climb out first
   else pitchCmd=altHoldPitch(S.demoAlt);
   return{pitchCmd,rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4}; }
  return{pitchCmd:altHoldPitch(S.demoAlt), // MANUAL
@@ -1238,6 +1247,7 @@ function slewTo(o){ if(!o||!isFinite(o.lat)||!isFinite(o.lon))return null;
   altBug:Math.round(alt/100)*100,demoAlt:alt,pitch:ias>40?2:0,roll:0,vs:0,ail:0,ele:0,rud:0,brake:0,
   onGround:!!o.ground,groundElev:o.ground?alt-baroOffset():null,slip:0});
  _altIndSeen=S.alt;
+ if(o.ground){S.afcs.pitchCoupled="PIT";S.afcs.pitchArmed="ALTS";S.afcs.pitRef=0;S.altBug=Math.round((alt+1000)/100)*100;_altBugSeen=S.altBug;} // parked: no altitude hold carried onto the ramp; bug 1000 ft up for the climb-out
  const sigma=Math.max(densityRatio(),0.2);S.tas=ias/Math.sqrt(sigma);S.ias=ias;S.gs=o.ground?0:S.tas;
  if(o.throttle!=null)S.throttle=clamp(o.throttle,0,1);
  else if(o.ias!=null)S.throttle=slewThrottleFor(S.tas);
@@ -1449,7 +1459,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   if(S.baro!==_baroSeen){S.alt+=(S.baro-_baroSeen)*1000;_baroSeen=S.baro;_altIndSeen=S.alt;}
   if(S.alt!==_altIndSeen)S.altTrue=S.alt-baroOffset();
   if(S.hdgBug!==_hdgBugSeen){S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
-  if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
+  if(S.altBug!==_altBugSeen){if(S.afcs.pitchCoupled!=="ALT")S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, except in ALT hold [guide p. 356]
   if(S.paused)continue; S.time+=h; markerCheck();
   hdgWayStep(); fdRefs(); const fd=fdCommands(); const a=S.afcs;
   mixLagStep(h);

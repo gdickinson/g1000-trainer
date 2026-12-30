@@ -2,6 +2,14 @@
 
 ## Next
 
+Changing the Selected Altitude while Altitude Hold is captured no
+longer starts a climb or descent with the autopilot off: the demo
+pilot was chasing the altitude bug, where the Pilot's Guide (p. 356)
+has the ALT knob change the Selected Altitude only, leaving the
+flight director's Altitude Reference — and the mode — untouched.
+VS, FLC or VNV still move to the new altitude, and ALTS capture
+under them is unchanged.
+
 The R in a restricted (private) airport's map symbol is centred in
 the disc and sized to fit inside it, on the legacy and Perspective+
 maps. It was drawn below centre at a size that spilled out of the

@@ -20,7 +20,7 @@ const { S } = T, a = S.afcs;
 let bad = 0, n = 0;
 const A = (ok, msg) => { n++; if (!ok) bad++; console.log((ok ? "ok - " : "FAIL ") + msg); };
 const locFor = (apt, p) => T.FAA_LOCS.find(l => l.apt === apt && l.rwy === p.rwy && l.freq.toFixed(2) === p.freq);
-const place = (at, trk, alt) => Object.assign(S, at, { hdg: trk, trk, hdgBug: trk, demoHdg: trk, alt, altTrue: alt, altBug: alt, demoAlt: alt });
+const place = (at, trk, alt) => Object.assign(S, at, { hdg: trk, trk, hdgBug: trk, alt, altTrue: alt, altBug: alt });
 const load = (apt, p) => { T.clearPlan(); S.fpl = ["KCDW", apt]; S.fplActive = 0;
   Object.assign(S, { obs: false, cdiSource: "GPS", paused: false, windSpd: 0, ias: 110, tas: 115, gs: 115, pitch: 0, roll: 0, vs: 0, time: S.time + 30 });
   Object.assign(a, { ap: true, fd: true, apr: false, rollCoupled: "HDG", pitchCoupled: "ALT", rollArmed: "", pitchArmed: "", pitchArmed2: "", rollLost: "", pitchLost: "" });

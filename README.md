@@ -52,8 +52,8 @@ nominatively.
 - **Flaps** — each type's own selector in the quadrant (Cessna
   UP/10/20/FULL lever with scale pointer, DA40 UP/T/O/LDG switch
   with position lights), handbook detents/Vfe/stall speeds, transit
-  time, and drag/lift/pitch/balloon the AP, demo pilot and hand
-  flying all feel; overspeed flagged on the selector (the G1000
+  time, and drag/lift/pitch/balloon the AP and hand
+  flying both feel; overspeed flagged on the selector (the G1000
   has no flap annunciation).
 - **Failure modes** — AHRS, magnetometer (HSI Track Mode), ADC, OAT,
   GIA/COM/NAV/GS/GPS/XPDR, AFCS pitch/roll, GEA and per-sensor /
@@ -181,7 +181,10 @@ gets them from the FAA, each as the PDF it is published in.
 ## Run / build the trainer
     node app/harness.mjs
     node tools/build-demo.mjs /tmp/index.html --variant=public
-Open the built file, click to start. No install, no server required.
+Open the built file, click to start. It opens with the autopilot
+engaged, direct to APART (the IAF) for the RNAV (GPS) RWY 22 at
+Caldwell, approach armed; power, flaps and bugs are the pilot's.
+No install, no server required.
 ![Cirrus Perspective+ PFD and MFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/perspective-plus.png)
 
 Perspective+ builds to `/perspective/` in the hosted demo; see

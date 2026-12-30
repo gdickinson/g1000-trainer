@@ -511,6 +511,19 @@ a.knob("BARO", -2); A(Math.abs(a.state.baro - 29.90) < 1e-9, "knob BARO steps 0.
 a.afcs("FD"); a.step(1 / 40);
 A(true, "softkey/key/afcs/step do not throw");
 
+// No demo pilot in step(): a fresh instance is plain (AP off, no
+// approach loaded), and hand-flown the bugs steer nothing.
+{
+  const g = createG1000(), s = g.state;
+  A(!s.afcs.ap && !s.directTo && s.demoMode === undefined, "fresh instance: AP off, no demo mode");
+  g.setState({ hdgBug: 90, altBug: 4000, throttle: 0.55, trimIas: 105 });
+  const h0 = s.hdg;
+  for (let i = 0; i < 40 * 30; i++) g.step(1 / 40);
+  A(Math.abs(((s.hdg - h0 + 540) % 360) - 180) < 3 && s.alt < 2900,
+    "step() hand-flown: bugs steer nothing, hdg " + s.hdg.toFixed(0) + " alt " + Math.round(s.alt));
+  g.destroy();
+}
+
 // One Frequency Transfer Arrow per side, on the row of the tuning box [guide p101].
 {
   const drawn = [];

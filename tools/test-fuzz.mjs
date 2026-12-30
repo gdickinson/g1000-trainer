@@ -164,11 +164,11 @@ function endurance(hours) {
   // Fresh cruise state regardless of what ran before.
   api.setAircraft("182T");
   Object.assign(S, { lat: 40.895, lon: -74.30, hdg: 90, trk: 90, hdgBug: 90,
-    alt: 5500, altTrue: 5500, altBug: 5500, demoAlt: 5500, demoHdg: 90,
+    alt: 5500, altTrue: 5500, altBug: 5500,
     throttle: 0.62, paused: false, ail: 0, ele: 0, pitch: 2, roll: 0,
     directTo: null, obs: false });
-  S.baro = 29.92; api.setDemoMode("MANUAL");
-  S.afcs.ap = false; S.afcs.fd = true;
+  S.baro = 29.92;
+  Object.assign(S.afcs, { ap: true, fd: true, rollCoupled: "HDG", pitchCoupled: "ALT", altRef: 5500 });
   S.engine.fuelL = S.engine.fuelR = 30; S.engine.galRem = 60; S.engine.fuelUsed = 0;
   S.timer = { running: true, elapsed: 0, mode: "UP", preset: 0 };
   S.mfd.trip.tripTime = 0; S.mfd.trip.tripOdo = 0; S.mfd.util.timer = 0;

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 — 2026-12-31
 
 The map opens track-up, with the 60-second track vector and the
 Selected Altitude arc (the "banana") on. All three remain Map

@@ -391,7 +391,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.strokeStyle, t.fillStyle, ...args]); }) });
   const m = createG1000(), S = m.state, cos = Math.cos(41 * Math.PI / 180);
   m.setFlightPlan([{ id: "SOUTH", lat: 40.95, lon: -74 }, { id: "NORTH", lat: 41.05, lon: -74 }, { id: "EAST", lat: 41.05, lon: -74 + 0.05 / cos }]);
-  m.setState({ lat: 41, lon: -74, hdg: 90, trk: 90 });
+  m.setState({ lat: 41, lon: -74, hdg: 90, trk: 90 }); S.mfd.orient = "N-UP"; // the geometry below, then track up
   const leg = (col, last) => { drawn.length = 0; m.drawPFD(ctx);
     const i = drawn[last ? "findLastIndex" : "findIndex"](([k, stroke, , x, y], n) => k === "moveTo" && stroke === col && x < 235 && y > 430 && drawn[n + 1][0] === "lineTo" && drawn[n + 2][0] === "stroke" && x > 11);
     return i < 0 ? "none" : [...drawn[i].slice(3), ...drawn[i + 1].slice(3)].map(Math.round).join(); };

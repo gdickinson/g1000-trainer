@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.17.0 — 2026-12-31
 
 The trainer opens on the autopilot: direct to APART, the IAF for
 the RNAV (GPS) RWY 22 at Caldwell, approach loaded and activated,

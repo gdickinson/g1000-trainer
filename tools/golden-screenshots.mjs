@@ -54,6 +54,9 @@ const legacyBase = `
     pitch: 2, roll: 0, slip: 0, hdgBug: 360, altBug: 3000, crs: 360,
     baro: 29.92, throttle: 0.62, mixture: 1, mixEff: 1, egtMix: 1,
     time: 0, alerts: [] });
+  G.clearPlan(); S.fpl = ["KCDW", "DOWDY", "KTEB"]; S.fplActive = 0;
+  Object.assign(S.afcs, { ap: false, fd: true, rollCoupled: "ROL",
+    rollArmed: "", rollRef: 0, pitchCoupled: "PIT", pitRef: 2, pitchArmed: "ALTS", pitchArmed2: "" });
   S.mfd.page = "NAVMAP"; S.mfd.eis = null; S.mfd.rangeIdx = 16;
   S.mfd.range = 20; S.mfd.orient = "N-UP"; S.declutterLevel = 1;
   S.pfd.svt.terr = false;`;

@@ -197,8 +197,12 @@ its `width`/`height` before mounting, to a whole multiple of
   `gia1`, with `gps2` or `gia2`): LOI, NO GPS POSITION on the maps and
   dashes, or enroute dead reckoning, DR in yellow, for 20 minutes.
   A failure is not an annunciation: those come from the readings, below.
-- `step(dtSeconds)` — advance the built-in flight model (demo/AP
-  servo) instead of feeding external data.
+- `step(dtSeconds)` — advance the built-in flight model instead of
+  feeding external data. With the autopilot engaged it flies the
+  coupled modes; with it off the airplane is trimmed and wings-level
+  at its trim speed (`trimIas`, set by `setState` or captured when
+  the AP disconnects), so the throttle climbs and descends it and
+  neither bug nor flight plan steers it. There is no demo pilot.
 - `start({sim})` / `stop()` — optional `requestAnimationFrame` loop.
   By default it also steps the built-in flight model; pass
   `start({ sim: false })` for a render-only loop while you feed
@@ -228,8 +232,9 @@ What it sets to `null` is left out, rather than shown with a made-up
 value: `hdgBug`, `altBug`, `iasBug`, `xpdr`, `afcs.vsRef`, any `engine`
 field, and the frequencies in `nav` and `com` (`{a, s}`, active and
 standby). `softkeys: false` leaves out the softkeys and the page icons.
-This is for hosts that feed the state themselves: `step()` flies to the
-bugs, so it needs them.
+This is for hosts that feed the state themselves. A host using
+`step()` with the autopilot engaged needs the bugs the coupled
+modes fly to; hand-flown, `step()` needs none of them.
 
 CDI/vertical deviation are computed from the active leg geometry and
 your position, like the real unit. A host that replays a flight and

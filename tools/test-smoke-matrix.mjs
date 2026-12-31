@@ -94,7 +94,6 @@ if (!api) throw new Error("no __G1000");
 const S = api.S;
 api.startSim();
 S.paused = true; // freeze state: the frame must draw what was set up
-api.setDemoMode("MANUAL");
 
 const fail = msg => { throw new Error("ASSERT " + msg); };
 const assert = (cond, msg) => { if (!cond) fail(msg); };

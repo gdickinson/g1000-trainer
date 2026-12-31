@@ -151,7 +151,7 @@ const S={ // flaps = selector detent (deg), flapPos = where the surfaces are (de
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,held:null,ack:false,coupled:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // coupled = a descent has been flown on the path: the next ones are not asked about; active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
  altAlert:{bug:null,phase:"",at:-9},alerts:[],timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:0,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
- demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoTurn:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
+ trimIas:105,seqSuspended:false,dtoFrom:null,dtoTurn:null,dtoIndex:null,dtoCourse:null, // trimIas: hand-flown trim speed, AP off
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
  // selected (0 = PA, 1/2 = COM1/COM2); comRx/navRx = receiver audio
@@ -275,12 +275,12 @@ function setAlerts(msgs,read){
 // tape, ALT bug capture and scoreboard use); altTrue only integrates VS and
 // feeds density/GS geometry. Direct S.baro/S.alt assignment is re-synced in
 // stepSim so harness/scenario pokes behave like knob turns.
-let _baroSeen=29.92,_altIndSeen=2500,_hdgBugSeen=360,_altBugSeen=3000;
+let _baroSeen=29.92,_altIndSeen=2500;
 const baroOffset=()=>(S.baro-29.92)*1000,airGiven=()=>{_baroSeen=S.baro;_altIndSeen=NaN;}; // the altitude and the setting it is shown with were given, even if one is as it was
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
  _baroSeen=v; _altIndSeen=S.alt; S.baroStd=S.baroAlert=false; return S.baro; }
 function stdBaro(){setBaro(29.92);S.baroStd=true;} // the box reads STD BARO until it is set again [guide Fig 2-9]
-function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
+function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.afcs.altLeft=S.afcs.wasAlt=false;
  if(S.afcs.pitchCoupled==="ALTS"){S.afcs.pitchCoupled="PIT";S.afcs.pitchAuto="";armAlts();} // back to PIT, ALTS armed [guide p446]
  // Adjusting the Selected Altitude within 5 min of the descent path
  // acknowledges the VPTH descent from Altitude Hold [guide 7.3 VPTH].
@@ -297,11 +297,6 @@ function altKnob(d,outer){ const ft=metersOn()?1/0.3048:1,step=metersOn()?50:100
  const m=!outer&&S.refs.minsMode!=="OFF"?minsAlt():null;
  return setAltBug(m!=null&&(m-S.altBug)*d>0.5&&(to-m)*d>0.5?m:to); }
 if(typeof globalThis!=="undefined")globalThis.altMeters=altMeters;globalThis.altKnob=altKnob;
-const DEMO_MODES=["MANUAL","TRK FPL","TRK FPL+V"];
-function setDemoMode(m){ if(!DEMO_MODES.includes(m))return false;
- S.demoMode=m; S.demoAlt=S.altBug; S.demoHdg=S.hdgBug; return true; } // capture current alt/bug on switch [I]
-function cycleDemoMode(){ const i=DEMO_MODES.indexOf(S.demoMode);
- return setDemoMode(DEMO_MODES[(i+1)%DEMO_MODES.length])?S.demoMode:false; }
 function aprLoaded(){ return S.proc.loaded.APR; }
 function fafIdx(){ const L=aprLoaded(); return L?S.fpl.lastIndexOf(L.faf,L.mapIdx):-1; }
 function legRole(k){ const L=aprLoaded(); if(!L||k<L.start)return ""; // [guide Fig 5-102]
@@ -613,7 +608,7 @@ function afcsKey(k){ const a=S.afcs;
   if(a.pitchCoupled==="VPTH"){a.pitchArmed="VPTH";S.vnv.ack=false;S.vnv.immediate=false;
    S.vnv.nonPathAt=S.time;const vc=vnvCalc();S.vnv.nonPathDev=vc?Math.abs(vc.vdev):0;}
   if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
-   else {a.pitchCoupled="ALT"; a.altRef=S.demoAlt=Math.round(S.alt/10)*10;} } // holds the present altitude, nearest 10 ft [guide p447]
+   else {a.pitchCoupled="ALT"; a.altRef=Math.round(S.alt/10)*10;} } // holds the present altitude, nearest 10 ft [guide p447]
   else if(k==="VS"){ if(a.pitchCoupled==="VS")a.pitchCoupled="PIT";
    else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);} } // ALT/VPTH stays armed for capture
   else { if(a.pitchCoupled==="FLC")a.pitchCoupled="PIT";
@@ -649,7 +644,7 @@ function pathAlone(){ const a=S.afcs,on=k=>k==="GS"?/^LOC/:/^GPS/;
 // altLeft: just left the Selected Altitude, no recapture until 50 ft away.
 function vnvCaptureArmed(){
  if(!S.vnv.active||!vnvConstraint())return "";
- return S.altBug>S.vnv.alt&&S.altBug<S.alt?"ALTS":"ALTV"; }
+ return S.altBug>S.vnv.alt&&S.altBug<S.alt-25?"ALTS":"ALTV"; } // 25 ft of hysteresis: turbulence must not flicker the annunciation
 function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC","GA"].includes(a.pitchCoupled)&&!failOn("adc");
  if(failOn("adc")){ // no air data: no ALTS/ALTV capture to arm [AFMS]
   if(["ALTS","ALTV"].includes(a.pitchArmed))a.pitchArmed="";
@@ -676,11 +671,11 @@ function noseAdjust(d){ const a=S.afcs;
 // AP DISC switch (pilot control wheel). Not GDU bezel keys.
 function gaPress(){ const a=S.afcs,wasAp=a.ap;
  if(wasAp)apOff(false); // [guide p481]
+ S.trimIas=Math.min(S.trimIas??99,acft().speeds.vy); // trimmed for the climb, not the descent speed it ballooned to
  a.fd=true; a.cws=false;
  a.rollCoupled="GA"; a.pitchCoupled="GA"; // wings level, 7-degree pitch-up, both fields annunciate GA
- S.throttle=Math.max(S.throttle,0.85); // no autothrottle on the real unit: the demo pilot adds climb power, else GA at approach power descends [trainer]
- {const pos=flapPositions(),ga=pos[Math.max(0,pos.length-2)]; // balked-landing checklist: flaps to 20 deg (Cessna) / T/O (DA40), the demo pilot's hand like the throttle
-  if(ga&&S.flaps>ga.deg)setFlaps(ga.deg);}
+ // No autothrottle, and no invisible pilot: climb power and the flap
+ // retraction are the pilot's, as on the real unit.
  a.rollArmed=""; a.pitchArmed2=""; a.apr=false; // armed modes cancelled; ALTS re-arms below
  a.rollLost=""; a.pitchLost=""; a.rollAuto=""; a.pitchAuto="";
  const L=aprLoaded(),lab=cdiLabel();
@@ -701,7 +696,8 @@ function apDiscPress(){ const a=S.afcs;
 // The autopilot goes off, by hand or by itself: AP flashes yellow for 5 seconds,
 // or red until AP DISC is pressed [guide p. 468; AFMS 190-00492-10 p. 7-5]. The
 // flight director is left as it is.
-function apOff(auto){ const a=S.afcs; a.ap=a.cws=false; a.apAuto=auto; a.apDiscUntil=S.time+5; }
+function apOff(auto){ const a=S.afcs; a.ap=a.cws=false; a.apAuto=auto; a.apDiscUntil=S.time+5;
+ if(S.ias>40)S.trimIas=S.ias; } // trimmed at the speed it was flying
 const apAlert=()=>{const a=S.afcs;return a.ap?"":a.apAuto?"auto":a.apDiscUntil&&S.time<a.apDiscUntil?"manual":"";};
 // CWS is momentary: hold to hand-fly with the AP still engaged
 // (servos released, white CWS replaces AP), release to re-engage.
@@ -714,7 +710,7 @@ function cwsPress(held){ const a=S.afcs;
  if(a.pitchCoupled==="GA"){ a.pitchCoupled="PIT"; a.pitRef=S.pitch;
   if(a.rollCoupled==="GA")a.rollCoupled="ROL"; } // modifying GA attitude reverts to Pitch/Roll Hold
  else if(a.pitchCoupled==="PIT")a.pitRef=clamp(S.pitch,-15,20);
- else if(a.pitchCoupled==="ALT")a.altRef=S.demoAlt=Math.round(S.alt/10)*10;
+ else if(a.pitchCoupled==="ALT")a.altRef=Math.round(S.alt/10)*10;
  else if(a.pitchCoupled==="VS")a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(Math.round(S.ias),80,200);
  fdRefs(); armAlts(); return true; }
@@ -867,7 +863,7 @@ function afcsCapture(){ const a=S.afcs;
   // Also in a descent off the path, ahead of it [guide p. 453, 454, 474]
   else if(["VS","FLC","PIT"].includes(a.pitchCoupled)&&a.pitchArmed==="VPTH"&&vc&&!vc.lost&&vnvArmable()&&altvNear())altvCapture();
   if(a.pitchCoupled==="ALTV"&&Math.abs(S.alt-a.altRef)<=50){
-   autoPitch("ALT");S.demoAlt=a.altRef;vnvAdvance(); } } // ALT at 50 ft [guide]
+   autoPitch("ALT");vnvAdvance(); } } // ALT at 50 ft [guide]
  // Selected Altitude, INDICATED: ALTS as it comes near, ALT at 50 ft [guide
  // p446, Fig 7-6]. How near is not in the guide: here a fifth of the
  // vertical speed, 100 ft at least [U].
@@ -881,13 +877,17 @@ function afcsCapture(){ const a=S.afcs;
  armAlts();
  a.wasAlt=["ALT","ALTS"].includes(a.pitchCoupled);
 }
-// Demo flight drivers (afd-demo-logic §3 / gains §6): priority AP servo >
-// manual axes > demo. MANUAL holds demo heading (HDG bug polled into it)
-// + demo altitude; TRK FPL steers the active leg/DTO, altitude hold;
-// TRK FPL+V same lateral, pitch follows FD vertical mode / armed ALT,
-// altitude-hold fallback. No AFCS annunciation is changed by demo steering.
-function altHoldPitch(target){ const vsCmd=clamp(2.0*(target-S.alt)-0.2*S.vs,-3000,3000); // PD + maxVS fallback [E form, gains adapted: extracted 0.3/-0.1 tail is minutes-long]
- return clamp(Math.atan2(vsCmd/101.27,Math.max(S.tas,30))*180/Math.PI-flapPitchOffset(),-15,15); }
+// Hand flight, AP off: a trimmed airplane, not a pilot. Wings level
+// and the pitch that holds the trim speed at this power, so the
+// throttle climbs and descends it and the bugs and the flight plan
+// steer nothing until a mode is coupled and the AP engaged. The
+// trim speed is the speed it was trimmed at: set by a slew, by
+// disconnecting, and by letting go of the elevator.
+function handCommands(){
+ const trimTas=(S.trimIas??105)/Math.sqrt(Math.max(densityRatio(),0.2));
+ const pitchCmd=clamp(Math.asin(clamp((engineState().tas-trimTas)/climbCost(),-0.2,0.5))*180/Math.PI
+  +(S.ias-(S.trimIas??105))*0.4-flapPitchOffset(),-15,15);
+ return{pitchCmd,rollCmd:0,pitchLag:0.8,rollLag:1.4}; }
 // Toward the course at 45 degrees at most [guide p. 462], and onto it as quickly as this speed can without weaving:
 // three times slower than the airplane takes up a new track [I]
 const onCourse=()=>clamp(1.05e6/Math.max(S.gs,60)**2,40,120); // degrees a mile
@@ -915,23 +915,6 @@ function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&planPt(i+1),L=aprLo
  const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.abs(turn)>150||flyOver(i)?0:Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2); // back the way it came: over the waypoint first [I], as the map has it
  const dis=distNm(own,a),left=(A&&dis>2?legLeft():dis*Math.cos(angDiff(brgTo(own,a),inb)*Math.PI/180))-lead;
  return{next:b,arc,crs,turn,left,secs:S.gs>20?left/S.gs*3600:Infinity}; }
-function legSteerRoll(){ return gpsSteerRoll(); }
-// The demo pilot climbs no slower than Vy: the pitch that holds the speed at
-// this power, and more only while there is speed to trade.
-function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy/Math.sqrt(Math.max(densityRatio(),0.2));
- return Math.asin(clamp((engineState().tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4-flapPitchOffset(); }
-function demoCommands(fd){ const d=demoTrack(fd);
- if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
- return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
-function demoTrack(fd){ const a=S.afcs;
- if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
- if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
-  if(["VS","FLC","VPTH","ALTV","GS","GP"].includes(a.pitchCoupled))pitchCmd=fd.pitchCmd;
-  else if(a.pitchArmed==="ALTS")pitchCmd=clamp(altHoldPitch(S.altBug),-11.5,12.5);
-  else pitchCmd=altHoldPitch(S.demoAlt);
-  return{pitchCmd,rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4}; }
- return{pitchCmd:altHoldPitch(S.demoAlt), // MANUAL
-  rollCmd:clamp(angDiff(S.demoHdg,S.hdg)*0.55,-20,20),pitchLag:0.8,rollLag:1.4}; }
 // Waypoint sequencing: on to the next leg as the airplane crosses the bisector
 // of the turn, however far beside the waypoint [guide p. 629]. A direct-to
 // outside the plan stays until it is replaced or cancelled [p. 189], and so
@@ -1024,7 +1007,7 @@ function flapState(){ const cfg=flapCfg(),deg=clamp(S.flapPos??0,0,flapFullDeg()
   dragSin:cfg?cfg.drag*Math.pow(frac,1.6)*Math.pow(clamp(S.tas??0,0,170)/100,2):0,
   liftFpm:cfg?cfg.liftFpm*Math.pow(frac,0.8)*Math.pow(clamp(S.ias??0,0,110)/65,2):0}; }
 // Degrees of pitch attitude the flap lift is worth at this speed:
-// flight-path modes (ALT/VS/GS/FLC, the demo pilot) pitch this much
+// flight-path modes (ALT/VS/GS/FLC) pitch this much
 // lower dirty to fly the same path, which is the nose-down attitude
 // of a flap approach. Attitude modes (PIT, GA) do not: they hold the
 // attitude and the airplane balloons/sinks, as it should.
@@ -1184,7 +1167,7 @@ function engineState(){ const mix=mixModel(),c=engModel(),
  power=clamp(base*propPowerFactor()*mix.power,0,1),
  tasCorr=sigma<sigmaRef?Math.pow(sigmaRef/sigma,0.28):1,
  // Wing-flap drag, as a level-speed cost at this speed: FLC, the
- // demo climb cap and the speed slew all see the same drag, and
+ // hand climb and the speed slew all see the same drag, and
  // holding an approach speed dirty takes visibly more throttle.
  tas=Math.max(0,levelFlight(power).tas*tasCorr*
   (acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1)
@@ -1236,10 +1219,14 @@ function slewTo(o){ if(!o||!isFinite(o.lat)||!isFinite(o.lon))return null;
  const alt=o.alt!=null?clamp(o.alt,-1000,20000):S.alt,
   hdg=o.hdg!=null?wrap360(o.hdg)||360:S.hdg,ias=o.ias!=null?clamp(o.ias,0,200):S.ias;
  Object.assign(S,{lat:clamp(o.lat,-89,89),lon:((o.lon+540)%360)-180,
-  alt,altTrue:alt-baroOffset(),hdg,trk:hdg,hdgBug:hdg,demoHdg:hdg,
-  altBug:Math.round(alt/100)*100,demoAlt:alt,pitch:ias>40?2:0,roll:0,vs:0,ail:0,ele:0,rud:0,brake:0,
+  alt,altTrue:alt-baroOffset(),hdg,trk:hdg,hdgBug:hdg,
+  altBug:Math.round((alt+(o.ground?1000:0))/100)*100,pitch:ias>40?2:0,roll:0,vs:0,ail:0,ele:0,rud:0,brake:0,
   onGround:!!o.ground,groundElev:o.ground?alt-baroOffset():null,slip:0});
  _altIndSeen=S.alt;
+ if(ias>40)S.trimIas=ias;
+ if(o.ground){ const a=S.afcs; a.ap=a.cws=false; a.fd=true; // no autopilot on the ground
+  Object.assign(a,{rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",apr:false}); }
+ else if(["ALT","ALTS"].includes(S.afcs.pitchCoupled))S.afcs.altRef=alt; // slewed there: hold there
  const sigma=Math.max(densityRatio(),0.2);S.tas=ias/Math.sqrt(sigma);S.ias=ias;S.gs=o.ground?0:S.tas;
  if(o.throttle!=null)S.throttle=clamp(o.throttle,0,1);
  else if(o.ias!=null)S.throttle=slewThrottleFor(S.tas);
@@ -1430,7 +1417,7 @@ function groundStep(h,eng,lvl){
  const vr=acft().speeds.vr;
  if(S.ias>=vr&&(S.ele>0||S.ias>=vr+15)){ // rotation, or flown off
   S.onGround=false;S.groundElev=null;S.pitch=Math.max(S.pitch,S.ele>0?5:3);
-  S.demoHdg=S.hdg;S.demoAlt=Math.max(S.demoAlt,S.alt+500);
+  S.trimIas=Math.max(S.ias,acft().speeds.vy); // trimmed for the climb
   S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27; } }
 // A descent onto a field: within a few feet of a nearby airport's
 // elevation, slow and going down, the airplane is on the ground
@@ -1443,15 +1430,14 @@ function touchdownCheck(){
  const apt=_tdApt.apt;
  if(!apt||apt.elev==null||S.alt>apt.elev+10||S.alt<apt.elev-30||distNm(S,apt)>3)return;
  S.onGround=true;S.groundElev=S.altTrue;S.pitch=0;S.roll=0;S.vs=0;
- S.gs*=Math.max(0,Math.cos(angDiff(S.trk,S.hdg)*Math.PI/180));S.trk=S.hdg; }
+ S.gs*=Math.max(0,Math.cos(angDiff(S.trk,S.hdg)*Math.PI/180));S.trk=S.hdg;
+ if(S.afcs.ap)apOff(true); } // touchdown disconnects it
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
   // re-sync external pokes even while paused (baro knob moves the tape)
   if(S.baro!==_baroSeen){if(S.alt===_altIndSeen)_altIndSeen=S.alt+=(S.baro-_baroSeen)*1000;_baroSeen=S.baro;} // an altitude given with it is the one to show
   if(S.alt!==_altIndSeen){S.altTrue=S.alt-baroOffset();_altIndSeen=S.alt;}
-  if(S.hdgBug!==_hdgBugSeen){S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
-  if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
   if(S.paused)continue; S.time+=h; markerCheck();
   hdgWayStep(); fdRefs(); const fd=fdCommands(); const a=S.afcs;
   mixLagStep(h);
@@ -1485,9 +1471,9 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
     else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
      S.roll=clamp(S.roll+S.ail*30*h,-60,60); S.pitch=clamp(S.pitch+S.ele*30*h,-25,25);
-     S.demoAlt=S.alt; S.demoHdg=S.hdg; } // release: demo holds alt/heading where left [I]
-    else if(a.cws){ S.demoAlt=S.alt; S.demoHdg=S.hdg; } // CWS held, no input: hand-flown attitude stays, demo does not steer back
-    else { const dc=demoCommands(fd);
+     if(S.ele&&S.ias>40)S.trimIas=S.ias; } // let go trimmed at the speed reached
+    else if(a.cws){} // CWS held, no input: the attitude stays where it was left
+    else { const dc=handCommands();
      S.pitch+=(clamp(dc.pitchCmd,-40,40)-S.pitch)*Math.min(1,dc.pitchLag*h);
      S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
    // TAS/VS/altitude: computed above (flap balloon included)
@@ -2033,6 +2019,29 @@ function suspPress(){ // OBS softkey reads SUSP: exit hold / resume to missed [g
  if(S.hold&&S.hold.active)return exitHold();
  if(manLeg()){const i=legTo(),d=activeDest(); if(i>=S.fpl.length-1)return false; d.lat=S.lat;d.lon=S.lon; nextLeg(i); return true; } // on to the next leg, from here [U]
  if(!S.proc.susp)return false; return procMissed(); }
+// The trainer's opening scene: on the way to Caldwell, the RNAV (GPS)
+// RWY 22 loaded by the APART transition and activated, so the
+// airplane is direct to the IAF with the autopilot engaged in GPS
+// and ALT and the approach armed. The pilot owns power, flaps and
+// the bugs from there. (The package does not do this: a host gets
+// the plain state and sets its own scene.)
+function startTrainerApproach(){
+ const p=procList("KCDW","APR").find(q=>q.cifp==="R22"),iaf=wpt("APART");
+ if(!p||!iaf)return false;
+ clearPlan(); S.fpl=["KTEB","KCDW"]; S.fplActive=0; S.procAirport="KCDW";
+ Object.assign(S,destPt(iaf,315,8),{alt:3000,altTrue:3000,hdg:135,trk:135,
+  hdgBug:135,altBug:3000,ias:105,tas:108,gs:108,vs:0,pitch:0,roll:0,
+  throttle:0.62,prop:acft().propDefault??1,mixture:1,cowlFlaps:0,
+  flaps:0,flapPos:0,trimIas:105,onGround:false,groundElev:null,paused:false,
+  obs:false,hold:null,holds:[],cdiSource:"GPS",ail:0,ele:0,rud:0,brake:0});
+ Object.assign(S.afcs,{ap:false,fd:true,cws:false,apr:false,rollCoupled:"ROL",
+  rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",
+  rollLost:"",pitchLost:"",rollAuto:"",pitchAuto:""});
+ _altIndSeen=S.alt;
+ if(!procApply("APR","KCDW",p,"APART",true))return false;
+ afcsPress("AP"); afcsPress("ALT"); afcsPress("NAV"); afcsCapture();
+ afcsPress("APR"); // armed for the final approach course and path
+ return S.directTo==="APART"&&S.afcs.ap; }
 // Hold entry sector from arrival heading vs inbound course [AIM]:
 // direct / teardrop / parallel, mirrored for left turns.
 function holdEntry(h,hdg){ const inb=holdInbound(h);

@@ -45,10 +45,10 @@ const points0 = T.WPTS.slice();
 function put(at, hdg, alt, { ias = 95, throttle = .6, wind = [260, 20], pitch = "ALT", roll = "GPS", bug = alt } = {}) {
   T.clearPlan(); S.time = Math.ceil(S.time) + 60;
   Object.assign(S, { lat: at.lat, lon: at.lon }); hdg = norm(hdg); const tas = ias * (1 + alt / 1000 * .017);
-  Object.assign(S, { hdg, trk: hdg, alt, altTrue: alt, baro: 29.92, vs: 0, pitch: 0, roll: 0, ias, tas, gs: tas, throttle, mixture: 1, windDir: wind[0], windSpd: wind[1], cdiSource: "GPS", obs: false, obsLeg: null, directTo: null, hold: null, holds: [], paused: false, terInh: true, demoMode: "MANUAL", ail: 0, ele: 0, onGround: false });
+  Object.assign(S, { hdg, trk: hdg, alt, altTrue: alt, baro: 29.92, vs: 0, pitch: 0, roll: 0, ias, tas, gs: tas, throttle, mixture: 1, windDir: wind[0], windSpd: wind[1], cdiSource: "GPS", obs: false, obsLeg: null, directTo: null, hold: null, holds: [], paused: false, terInh: true, ail: 0, ele: 0, onGround: false });
   S.engine.fuelL = S.engine.fuelR = 30; S.engine.galRem = 60; S.magvar = null; S.proc.onLoc = false; S.mfd.legAlt = {};
   Object.assign(a, { ap: true, fd: true, cws: false, apr: false, rollCoupled: roll, rollArmed: "", pitchCoupled: pitch, pitchArmed: "", pitchArmedV: "", pitchArmed2: "", altRef: alt, rollLost: "", pitchLost: "", wasAlt: false, altLeft: false });
-  S.hdgBug = Math.round(hdg); S.iasBug = ias; T.setAltBug(bug); S.demoAlt = alt;
+  S.hdgBug = Math.round(hdg); S.iasBug = ias; T.setAltBug(bug);
 }
 let came = []; // the legs the plan came to, each step looked at: one can last a moment
 const run = (sec, until) => { for (let i = 0; i < sec * 40; i++) { T.stepSim(1 / 40); const at = T.legTo(); if (at !== came.at(-1)) came.push(at); if (until && i % 10 === 9 && until(i / 40)) return i / 40; } return until ? null : sec; };

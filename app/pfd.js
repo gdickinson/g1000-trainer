@@ -1131,18 +1131,6 @@ function drawPFD(c){
  // Lower-right window, one at a time
  {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold,FPLWIN:drawPfdFplWin,AWY:drawPfdAirway}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
- if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
-  rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);
-  txt(c,"DEMO MODE",x+w/2,y+28,17,C.cyn,"c");
-  const rows=[["GROUP","POS / VEL / SETUP"],["TRK MODE",S.demoMode],
-   ["HEADING",Math.round(S.hdg)+"  TRACK "+Math.round(S.trk)],
-   ["AIRSPEED",Math.round(S.ias)+"KT  GRND SPD "+Math.round(S.gs)+"KT"],
-   ["POSITION",S.lat.toFixed(4)+" "+S.lon.toFixed(4)],
-   ["WAYPOINT",(activeDest()||{}).id||"----"],
-   ["ALT",Math.round(S.alt)+"FT  VERT SPD "+Math.round(S.vs)+"FPM"],
-   ["WIND",S.windDir+"/"+S.windSpd]];
-  rows.forEach((r,i)=>{txt(c,r[0],x+14,y+62+i*30,14,C.w);
-   txt(c,r[1],x+w-14,y+62+i*30,14,C.cyn,"r");});}
  if(S.pfd.setup)drawSetup(c);
  if(S.pfdMenu)drawPageMenu(c,728,0,S.pfdMenu.items,S.pfdMenu.idx,S.pfdMenu.disabled);
  c.restore();

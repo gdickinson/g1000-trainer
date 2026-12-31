@@ -1,5 +1,24 @@
 # Changelog
 
+## Next
+
+The trainer opens on the autopilot: direct to APART, the IAF for
+the RNAV (GPS) RWY 22 at Caldwell, approach loaded and activated,
+GPS and ALT coupled and the glidepath armed. The demo pilot is
+gone — no demo mode, `D` key or overlay, and nothing invisible
+flies the plan, chases the bugs, adds go-around power or retracts
+the flaps. With the AP off the airplane is trimmed and
+wings-level: the throttle climbs and descends it at its trim
+speed, the bugs and flight plan steer nothing until a mode is
+coupled and the AP engaged, and turning the ALT knob in Altitude
+Hold changes the Selected Altitude only, as the guide has it
+(190-00498-04 Rev. A p. 356). A ground slew disconnects the AP
+(ROL/PIT, bug 1,000 ft above the field) and touchdown disconnects
+it too. The package is unchanged at load — a fresh instance still
+starts plain near KCDW — but `step()` hand-flown no longer flies
+to the bugs or the plan; engage the AP through `afcs` for that.
+Instructor Reset returns to the opening scene.
+
 ## 0.16.0 — 2026-12-31
 
 ### Flying

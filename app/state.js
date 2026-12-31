@@ -142,7 +142,7 @@ const S={ // flaps = selector detent (deg), flapPos = where the surfaces are (de
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollRef:0,rollWas:"",pitWas:"",hdgWay:null,hdgSeen:360,rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,apAuto:false,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0,svt:{terr:false,path:false,hrzn:true,signs:true}},
- mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
+ mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"TRK-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
@@ -161,7 +161,7 @@ const S={ // flaps = selector detent (deg), flapPos = where the surfaces are (de
   playBlock:0,pilotIso:false,copltIso:false,knobMode:"VOL",
   icsVol:{pilot:5,pass:5},icsSq:{pilot:5,pass:5}},
  displayBackup:false, // red DISPLAY BACKUP button: manual reversionary
- fail:{},gps:{lost:false,dr:false,at:0,okAt:-9,lat:0,lon:0},cas:{id:"",on:{}},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,peaks:[],peakOrder:[],leanMax:[],leanMaxMix:[],fuelUsed:0,galRem:60,co:32,fuelPres:25,essVolts:28.0,sbyAmps:0.0}, // synthetic values
+ fail:{},gps:{lost:false,dr:false,at:0,okAt:-9,lat:0,lon:0,rot:347},cas:{id:"",on:{}},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,peaks:[],peakOrder:[],leanMax:[],leanMaxMix:[],fuelUsed:0,galRem:60,co:32,fuelPres:25,essVolts:28.0,sbyAmps:0.0}, // synthetic values
 };
 // Each display has its own cursor in the flight plan: S.fplCursor, fplHead and fplAlt are those of the one in use, S.fmsUnit
 for(const k of ["fplCursor","fplHead","fplAlt"])Object.defineProperty(S,k,{get:()=>S.fplCur[S.fmsUnit][k],set:v=>{S.fplCur[S.fmsUnit][k]=v;}});
@@ -208,7 +208,7 @@ const drOn=()=>gpsLost()&&S.gps.dr,noPos=()=>gpsLost()&&!S.gps.dr;
 const gpsNav=()=>!gpsLost()||S.gps.dr&&S.time-S.gps.at<DR_CDI;
 const integOk=()=>!gpsLost()&&S.time>=S.gps.okAt&&S.time-S.gps.okAt<5; // [guide Table 2-3]
 function gpsStep(){ {const L=aprLoaded();if(L&&!L.down&&!sbasUp()&&onApproach()&&legTo()>fafIdx())L.down=true;}
- const g=S.gps,lost=gpsLost(),here=()=>{g.lat=S.lat;g.lon=S.lon;};
+ const g=S.gps,lost=gpsLost(),here=()=>{g.lat=S.lat;g.lon=S.lon;g.rot=S.trk+S.magvar;};
  const can=()=>flightPhase(aprLoaded())==="ENR"&&!(failOn("adc")&&(failOn("ahrs")||failOn("magnetometer")));
  if(lost&&!g.lost){Object.assign(g,{lost:true,at:S.time,dr:can()});here();}
  else if(lost&&g.dr&&!can()){g.dr=false;here();}
@@ -2418,8 +2418,8 @@ const TRK_VECTOR=[30,60,120,300,600,1200]; // seconds [guide p. 160]
 function mapCfgDefaults(){ const item=([,k,rng,,text])=>[k,{text:text||"MED",rng}];
  return{group:"MAP",cursor:0,pick:null,
   autoZoom:"OFF",maxLookFwd:30,minLookFwd:5,timeOut:0, // 0 = 2000 NM / 1.5 NM / never [guide p. 142-143]
-  landData:true,trkVector:{on:false,sec:60},windVector:false,navRing:false,topoData:true,topoRng:1500,topoScale:false,
-  terrainRng:2000,obstacle:{on:false,rng:20},fuelRng:{on:false,rsv:45},fov:false,altArc:false,
+  landData:true,trkVector:{on:true,sec:60},windVector:false,navRing:false,topoData:true,topoRng:1500,topoScale:false,
+  terrainRng:2000,obstacle:{on:false,rng:20},fuelRng:{on:false,rsv:45},fov:false,altArc:true,
   strmRng:300,nexradRng:500,xmRng:2000,trafficShow:"ALL",trafficRng:150,trafficLbl:50,
   airways:{low:200,high:300},profPath:{on:true,rng:150},profWinds:true,
   aviation:Object.fromEntries(MAP_AVIATION_ITEMS.map(item)),

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+The map opens track-up, with the 60-second track vector and the
+Selected Altitude arc (the "banana") on. All three remain Map
+Setup choices; these are the trainer's sensible defaults, not a
+claim about a factory-fresh G1000.
+
 ## 0.17.0 — 2026-12-31
 
 The trainer opens on the autopilot: direct to APART, the IAF for

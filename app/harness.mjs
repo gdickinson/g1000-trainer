@@ -43,6 +43,7 @@ A(api.S.alt===3000&&api.S.altBug===3000&&api.S.afcs.altRef===3000,"start: 3000 f
 A(api.S.afcs.rollArmed===""&&api.S.afcs.pitchArmed2==="GP",
  "start: approach armed "+api.S.afcs.rollArmed+"/"+api.S.afcs.pitchArmed2);
 A(api.setDemoMode===undefined&&api.S.demoMode===undefined,"no demo mode");
+A(api.S.mfd.orient==="TRK-UP"&&api.mapCfg().trkVector.on&&api.mapCfg().trkVector.sec===60&&api.mapCfg().altArc,"map defaults: track up, 60-second track vector and SEL ALT ARC on");
 {const d0=api.distNm(api.S,api.wpt("APART"));
  for(let i=0;i<2400;i++)api.stepSim(1/40); // a minute on the AP
  A(api.distNm(api.S,api.wpt("APART"))<d0-1&&Math.abs(api.S.alt-3000)<60&&api.S.afcs.rollCoupled==="GPS",

@@ -390,9 +390,9 @@ function proj(p,cx,cy,scale,rotDeg){
  const dx=(p.lon-S.lon)*lonNm(),dy=(p.lat-S.lat)*60;
  let x=dx,y=-dy;if(rotDeg){const a=-rotDeg*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
  const pan=mapPan||S.mfd;return[cx+x*scale+pan.panX,cy+y*scale+pan.panY];}
-// The map's angle over true north
+// The map's angle over true north. Track up with no position: the last track, so the map stands still where it was lost
 function rotForOrient(){if(S.mfd.page==="WPTAPT"&&!mapPan)return 0; // its map never turns [guide p. 167]
- const k=S.mfd.ptrRot;if(k&&!mapPan&&k.o===S.mfd.orient&&ptrOn())return k.r;return S.mfd.orient==="N-UP"?0:(S.mfd.orient==="TRK-UP"?S.trk:S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg)+S.magvar;} // NORTH/TRACK/DTK/HDG UP
+ const k=S.mfd.ptrRot;if(k&&!mapPan&&k.o===S.mfd.orient&&ptrOn())return k.r;if(S.mfd.orient==="TRK-UP"&&noPos())return S.gps.rot;return S.mfd.orient==="N-UP"?0:(S.mfd.orient==="TRK-UP"?S.trk:S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg)+S.magvar;} // NORTH/TRACK/DTK/HDG UP
 // Real geography + airspace (app/data-map.js, tools/fetch_map_data.py):
 // Natural Earth 10m land/lakes/rivers/urban/roads/states/cities and FAA
 // CIFP UC/UR airspace polygons. Depiction per Pilot's Guide 190-00498-04

@@ -46,14 +46,15 @@ import { createG1000 } from "/dist/index.js";
 // Role from the path the bridge served: /pfd, /mfd, /both (side by
 // side) or /swipe (one iPad: one unit fullscreen, swipe left/right
 // on the display to switch PFD <-> MFD).
-// ?aircraft=172S|182T|DA40 picks the type (default 182T).
+// ?aircraft=172S|182T|DA40 picks the type (default 172S, the
+// X-Plane G1000 default).
 const q = new URLSearchParams(location.search);
 const role = location.pathname.includes("swipe") ? "SWIPE"
   : location.pathname.includes("mfd") ? "MFD"
   : location.pathname.includes("both") ? "BOTH" : "PFD";
 const units = (role === "BOTH" || role === "SWIPE") ? ["PFD", "MFD"] : [role];
 
-const aircraft = q.get("aircraft") || "182T";
+const aircraft = q.get("aircraft") || "172S";
 const g = createG1000({ aircraft });
 // The sim's per-cylinder temperature arrays populate all 12 slots
 // even on a 4-cylinder engine; trim to the type being displayed.

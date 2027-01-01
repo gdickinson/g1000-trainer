@@ -20,7 +20,9 @@ status datarefs. `mountUnit` gained `onControlEvent(unit, event)`
 reporting each bezel interaction semantically. `--demo` flies a
 synthetic circuit so it can be tried with no sim. `/swipe` puts
 one fullscreen unit on a single iPad, swipe left/right on the
-display to switch PFD ↔ MFD.
+display to switch PFD ↔ MFD. Verified live on the maintainer's
+install (2027-01-01, photo in `docs/xplane-ipad.md`): mirror,
+drive and swipe all confirmed against the Laminar 172.
 Parked or taxiing slowly, track is pinned to heading below 5 kt
 groundspeed instead of following the sim's jittering ground-track
 angle, which swung the track-up map and HSI track pointer.

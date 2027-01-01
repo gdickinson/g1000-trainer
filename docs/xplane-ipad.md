@@ -5,6 +5,15 @@ not for navigation, not affiliated with Garmin or Laminar.
 
 ![Both displays, demo flight](xplane-ipad/ipad-both-demo.png)
 
+![iPad MFD driving X-Plane live, sim on the laptop behind](xplane-ipad/ipad-drive-live.jpg)
+
+*Verified live on the maintainer's install, 2027-01-01: one iPad
+in `/swipe` mode showing the full-bezel MFD in drive mode
+(status line: "X-Plane live · DRIVE"), commanding the Laminar
+172 running in X-Plane on the laptop behind it. Mirror, drive
+and swipe all confirmed working end to end; the photo is the
+maintainer's own, EXIF stripped.*
+
 ## Verdict
 
 Yes, and no native code. The iPads run the ordinary package
@@ -168,8 +177,13 @@ unit, CDI dots-to-full-scale.
 
 ## Not yet / next steps, in order
 
-1. **Verify on the maintainer's install** — dataref names/units
-   above, real latency/feel on iPads, macOS firewall prompt.
+1. ~~**Verify on the maintainer's install**~~ — done
+   2027-01-01 (photo above): mirror, drive and `/swipe`
+   confirmed live against the Laminar 172; the parked-track and
+   engine-unit fixes in "Data mapping" came out of that session.
+   Remaining `[U]` items above (wind/OBS datarefs, fuel-flow
+   unit, CDI scaling, RANGE direction) still want a check
+   against other aircraft.
 2. **Flight-plan mirror:** external hosts cannot read the sim's
    FMS plan, so the iPad map/FPL page cannot yet show the route
    being flown (options: our own FPL entry mirrored locally, a

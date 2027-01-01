@@ -5,6 +5,11 @@ zero-dependency Node bridge. Architecture, rationale and limits:
 [`docs/xplane-ipad.md`](../../docs/xplane-ipad.md). Unofficial
 training aid — not for navigation.
 
+![iPad MFD driving X-Plane live](../../docs/xplane-ipad/ipad-drive-live.jpg)
+
+*Verified live 2027-01-01: a single iPad in `/swipe` drive mode
+commanding the Laminar 172 in X-Plane on the laptop behind it.*
+
 ```sh
 npm run build                                   # once, repo root
 node examples/xplane-ipad/bridge.mjs --demo     # synthetic flight, no sim

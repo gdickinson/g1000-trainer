@@ -22,7 +22,10 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true })
   .flatMap(e => e.name === ".git" ? [] :
     e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 for (const f of walk(process.argv[2] || ".")) {
-  if (/\.(jpg|exe|dll|rgba|tga|dds|bmp|pvr)$/i.test(f) ||
+  if ((/\.(jpg|exe|dll|rgba|tga|dds|bmp|pvr)$/i.test(f) &&
+       // docs/**/*.jpg are maintainer photos of the public build in
+       // use (EXIF stripped), same provenance as docs screenshots
+       !/^docs\/([a-z0-9-]+\/)?[a-z0-9-]+\.jpg$/.test(f)) ||
       // embed-example.png + docs/*.png + tests/golden/*.png are screenshots
       // of the public clean-room build (goldens: tools/golden-screenshots.mjs)
       (/\.png$/i.test(f) && !/(og|favicon|embed-example)\.png$/.test(f) && !/^docs\/([a-z0-9-]+\/)?[a-z0-9-]+\.png$/.test(f) && !/^tests\/golden\/[a-z0-9-]+\.png$/.test(f))) {

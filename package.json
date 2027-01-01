@@ -29,13 +29,19 @@
       "types": "./index.d.ts"
     },
     "./global": "./dist/index.global.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./audio": {
+      "default": "./dist/audio.js",
+      "import": "./dist/audio.js",
+      "types": "./audio.d.ts"
+    }
   },
   "files": [
     "dist",
     "index.d.ts",
     "charts.d.ts",
     "terrain.d.ts",
+    "audio.d.ts",
     "examples",
     "docs/embedding.md",
     "licenses",

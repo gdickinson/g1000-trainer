@@ -24,11 +24,11 @@ const strip = s => s
 
 const readApp = f => strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
 
-const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "aircraft.js", "state.js",
+const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "aircraft.js","audio-synth.js", "state.js",
   "wx.js", "pfd.js", "eis.js", "mfd.js", "wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js", "bezel.js"];
 const DATA = ["data-faa.js", "data-map.js", "data-obstacles.js", "data-airports.js"];
 // Source order matches app/index.html (data before wx/pfd/mfd).
-const withData = [...CORE.slice(0, 5), ...DATA, ...CORE.slice(5)];
+const withData = [...CORE.slice(0, 6), ...DATA, ...CORE.slice(6)]; // state.js defines WPTS, data fills it
 
 function bundle(files) {
   const sources = files.map(f => `// ---- app/${f} ----\n` + readApp(f)).join("\n;\n");
@@ -66,6 +66,12 @@ const terrain = `// g1000-trainer/terrain ${pkg.version} — USGS 3DEP elevation
   `// 100 NM around KCDW. Opt-in, for synthetic vision: import and pass to registerTerrain().\n` +
   readApp("data-terrain.js") + `\nexport { TERRAIN };\nexport default { TERRAIN };\n`;
 
+const audio = `// g1000-trainer/audio ${pkg.version} — voice-alert clips generated\n` +
+  `// with Kokoro-82M (Apache-2.0; see NOTICE). Opt-in: import and pass\n` +
+  `// to registerVoiceClips().\n` +
+  readApp("voice-clips.js") +
+  `\nexport { VOICE_CLIPS };\nexport default { VOICE_CLIPS };\n`;
+
 const dist = new URL("dist/", root);
 fs.mkdirSync(dist, { recursive: true });
 const index = bundle(withData);
@@ -74,6 +80,7 @@ const outputs = {
   "core.js": bundle(CORE),
   "charts.js": charts,
   "terrain.js": terrain,
+  "audio.js": audio,
   "index.global.js": globalBundle(index),
 };
 for (const [name, text] of Object.entries(outputs)) {

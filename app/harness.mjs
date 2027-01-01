@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","voice-clips.js","audio-synth.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -5455,3 +5455,107 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(api.vertDev()?.kind==="GS"&&Math.abs(api.vertDev().dev)<0.02,"and its glide slope to the threshold "+api.vertDev()?.dev);
  api.setNavData({localizers:[]});A(api.locOf("LOC1")===null,"[] is none at all, the bundled region's neither");S.cdiSource="GPS";
  console.log("ALL PASS (nav data of a host)");}
+
+// --- Audible annunciations: synthesized, fired by the core [guide
+// App.A p.474-478, sec.2/4/6/7]. Events queue; channels are continuous.
+{ const keep={aircraft:S.aircraft,alt:S.alt,altTrue:S.altTrue,ias:S.ias,gs:S.gs,vs:S.vs,
+   onGround:S.onGround,traffic:S.traffic,trafficTa:S.trafficTa,tawsB:S.tawsB,
+   terAlert:S.terAlert,marker:S.marker,nav0:S.nav[0].a,svtState:api.svt.state,svtDb:api.svt.db};
+  const ev=()=>api.drainAudioEvents(),ids=()=>ev().map(e=>e.id);
+  api.setAircraft("182T"); Object.assign(S,{onGround:false,ias:110,gs:110,vs:0,paused:false});
+  // Voice clips: every catalogue phrase, both voices, real MP3 bytes
+  const voiceIds=api.audioCatalogue().filter(a=>a.kind==="voice").map(a=>a.id);
+  for(const g of ["FEMALE","MALE"]){
+    A(voiceIds.every(id=>api.voiceClipIds(g).includes(id)),
+      "every voice alert has a "+g.toLowerCase()+" clip");
+    A(voiceIds.every(id=>{const c=api.voiceClip(id,g);
+      return c&&c.mime==="audio/mpeg"&&c.bytes.length>3000&&c.bytes.length<40000&&
+        c.bytes[0]===0x49&&c.bytes[1]===0x44&&c.bytes[2]===0x33;}), // "ID3"
+      g.toLowerCase()+" clips are sane MP3s"); }
+  A(api.voiceClip("minimums","FEMALE").bytes.some((v,i)=>
+      v!==api.voiceClip("minimums","MALE").bytes[i]),
+    "male and female voices differ [App.A p.478]");
+  A(api.voiceClip("no-such-alert","FEMALE")===null,"unknown alert has no clip");
+  A(api.audioCatalogue().length>=25,"catalogue covers the guide's audible annunciations");
+  A(Math.abs(api.renderTone("ap-disconnect").length/22050-1.98)<.05,
+    "manual AP disconnect alert is two seconds [p.378]");
+  A(api.morsePcm("SAX").length>22050,"NAV ident Morse renders");
+  // CAS caution: single tone once; warning: continuous until acked
+  ev(); S.engine.vac=2; api.stepSim(.1);
+  A(ids().includes("cas-caution"),"a new caution sounds once [App.A]");
+  api.stepSim(.1); A(!ids().includes("cas-caution"),"and not again while it stays");
+  S.engine.vac=5; S.engine.co=100; api.stepSim(.1); ev();
+  A(api.audioChannels().casWarning==="continuous","a warning sounds continuously [App.A]");
+  api.onSoftkey("PFD",11); // WARNING softkey acknowledges
+  A(api.audioChannels().casWarning===null,"acknowledging stops the warning tone");
+  S.engine.co=32;
+  // LOW VOLTS tone inhibited on the ground [App.A footnote]
+  S.engine.volts=20; S.onGround=true; S.ias=S.gs=0; api.stepSim(.1); ev();
+  A(api.audioChannels().casWarning===null,"LOW VOLTS is silent on the ground");
+  S.onGround=false; S.ias=S.gs=110; A(api.audioChannels().casWarning==="continuous","and sounds in the air");
+  S.engine.volts=28.2; api.stepSim(.1); ev();
+  // DA40 warning is a chime every two seconds [AFMS]
+  api.setAircraft("DA40"); S.engine.oilP=5; ev(); // no step: engine model would restore it
+  A(api.audioChannels().casWarning==="chime","DA40 warning chimes [AFMS]");
+  S.engine.oilP=75; api.setAircraft("182T"); api.stepSim(.1); ev();
+  // AP disconnect: manual tone queued, automatic is a channel
+  Object.assign(S.afcs,{ap:true,fd:true}); api.apDiscPress();
+  A(ids().includes("ap-disconnect"),"manual AP disconnect sounds [p.378]");
+  Object.assign(S.afcs,{ap:true}); api.setFail("ahrs",true);
+  A(api.audioChannels().apDisconnect==="auto","automatic disconnect sounds until acked");
+  api.apDiscPress(); api.setFail("ahrs",false);
+  A(api.audioChannels().apDisconnect===null,"AP DISC acknowledges it"); ev();
+  // Altitude alert tone passing 1000 ft to go [p.76]
+  S.altBug=5000; S.alt=S.altTrue=3500; api.stepSim(.1); ev();
+  S.alt=S.altTrue=4050; api.stepSim(.1);
+  A(ids().includes("alt-alert"),"altitude tone at 1000 ft to go");
+  // Minimums voice at MDA/DH [p.76]
+  Object.assign(S.refs,{minsMode:"BARO",mins:1000}); S.alt=S.altTrue=1300;
+  api.stepSim(.1); ev(); S.alt=S.altTrue=990; api.stepSim(.1);
+  A(ev().some(e=>e.text==="Minimums, minimums"),"minimums voice at the bug");
+  Object.assign(S.refs,{minsMode:"OFF",mins:0});
+  // Traffic voice on a new TA [p.70/340]
+  S.traffic=[{lat:S.lat+.005,lon:S.lon,alt:S.altTrue,trk:180,gs:100,vs:0}];
+  S.trafficTa=0; S.mfd.trafficMode="OPERATE"; S.throttle=1;
+  for(let i=0;i<8;i++){S.ias=S.gs=110;api.stepSim(.25);} S.throttle=.62;
+  A(ev().some(e=>e.id==="traffic"),"traffic voice on a new TA");
+  S.traffic=keep.traffic;
+  // Terrain-SVS and TAWS phrases [Tables 6-6/6-11]
+  S.tawsB=false; S.terAlert={level:"WARNING",kind:"TERRAIN",at:{lat:S.lat,lon:S.lon},nm:2};
+  api.stepSim(.1);
+  A(ev().some(e=>e.text==="Warning; Terrain, Terrain"),"Terrain-SVS warning phrase");
+  S.tawsB=true; S.terAlert={level:"WARNING",kind:"TERRAIN",at:{lat:S.lat,lon:S.lon},nm:2,below:true};
+  api.stepSim(.1);
+  A(ev().some(e=>/Terrain ahead, pull up/.test(e.text||"")),"TAWS pull-up phrase");
+  S.terAlert=null; api.stepSim(.1); ev();
+  // Five-hundred [p.324]
+  api.svt.state="ready"; api.svt.db={west:S.lon-1,north:S.lat+1,step:1,cols:2,rows:2,
+    h:new Int16Array(4),wet:new Uint8Array(4)};
+  S.alt=S.altTrue=900; S.pitch=-10; S.throttle=0; S.ias=S.gs=S.tas=110; api.stepSim(.1); ev();
+  S.alt=S.altTrue=480; S.ias=S.gs=S.tas=110; api.stepSim(.1); S.pitch=0; S.throttle=.62;
+  A(ev().some(e=>e.text==="Five hundred"),"five-hundred callout descending through 500 AGL");
+  api.svt.state=keep.svtState; api.svt.db=keep.svtDb; S.tawsB=keep.tawsB; S.vs=0;
+  // Marker and NAV ident channels [sec.4]
+  S.audio.mkr=true; S.marker="M"; S.audio.mkrMuted=false;
+  A(api.audioChannels().marker==="M","marker tone while in the beam");
+  S.audio.mkrMuted=true;
+  A(api.audioChannels().marker===null,"MKR/MUTE silences this marker");
+  const vor=api.WPTS.find(w=>w.kind==="VOR"&&api.distNm(S,w)<60);
+  S.nav[0].a=vor.freq; S.audio.navRx[0]=true; S.navId[0]=true;
+  A(api.audioChannels().morse&&api.audioChannels().morse.ident===vor.id.replace(/[\u2060].*/,""),
+    "NAV Morse ident when selected: "+vor.id);
+  S.navId[0]=false;
+  // Stall horn near the stall, silent at speed
+  S.ias=api.flapStall()+2;
+  A(api.audioChannels().stall>0,"stall horn sounds approaching the stall");
+  S.ias=110; A(api.audioChannels().stall===0,"and is silent at speed");
+  // GIA #1 carries the voice alerts [App.A note]
+  api.setFail("gia1",true); S.terAlert={level:"CAUTION",kind:"OBSTACLE",at:{lat:S.lat,lon:S.lon},nm:3};
+  S.tawsB=false; api.stepSim(.1);
+  A(!ev().some(e=>e.kind==="voice"),"no voice alerts with GIA #1 failed");
+  api.setFail("gia1",false); S.terAlert=null;
+  Object.assign(S,{aircraft:keep.aircraft,alt:keep.alt,altTrue:keep.altTrue,ias:keep.ias,
+    gs:keep.gs,vs:keep.vs,onGround:keep.onGround,trafficTa:keep.trafficTa,
+    tawsB:keep.tawsB,terAlert:keep.terAlert,marker:keep.marker});
+  S.nav[0].a=keep.nav0; ev();
+  console.log("ALL PASS (audible annunciations)"); }

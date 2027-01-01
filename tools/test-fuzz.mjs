@@ -69,7 +69,7 @@ global.requestAnimationFrame = cb => { rafCb = cb; };
 global.G1000_VARIANT = "public";
 const stripVariant = s => s.replace(/\/\*@full-only\*\/[\s\S]*?\/\*@\/full-only\*\//g, "");
 const readApp = f => fs.readFileSync(new URL("../app/" + f, import.meta.url), "utf8");
-eval(["font-public.js", "textures-public.js", "aircraft.js", "state.js", "data-faa.js",
+eval(["font-public.js", "textures-public.js", "aircraft.js","voice-clips.js","audio-synth.js", "state.js", "data-faa.js",
   "data-map.js", "data-obstacles.js","data-airports.js", "wx.js", "charts-data.js", "pfd.js", "eis.js",
   "mfd.js", "wpt.js", "aux-pages.js", "nrst.js", "svt.js", "topo.js", "navmap.js",
   "wxmap.js", "bezel.js", "main.js", "mobile.js"].map(f => stripVariant(readApp(f))).join("\n"));

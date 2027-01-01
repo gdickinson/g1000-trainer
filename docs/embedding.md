@@ -166,6 +166,24 @@ its `width`/`height` before mounting, to a whole multiple of
   fitted but not used in Cessna Nav III aircraft — `"COM3 MIC"`,
   `COM3`, `"COM 1/2"`, `TEL`, `AUX` — and for `PA` on other
   airplanes; throws on an unknown label.
+- Audible annunciations: voice alerts are pre-rendered human-like
+  clips (Kokoro-82M, Apache-2.0 — see `docs/audible.md`), tones are
+  synthesized, and the host owns playback: `audioEvents()` drains queued one-shot voice
+  alerts and tones (`{id, kind, text, prio, at}` — "Minimums,
+  minimums", "Vertical track", "Traffic", terrain/TAWS phrases,
+  CAS caution, altitude-alert and AP-disconnect tones, ANN TEST),
+  `audioChannels()` says what should be sounding continuously (CAS
+  warning tone — a 2 s chime on the DA40 — automatic AP disconnect,
+  marker beacon, NAV Morse ident, stall horn), and
+  `registerVoiceClips(await import("g1000-trainer/audio"))` opts in
+  to the clips (they stay out of the core bundle); then
+  `voiceClip(ev)` returns a voice alert as MP3 bytes
+  (`{id, gender, mime, bytes}`) for `decodeAudioData`, and
+  `renderAudio(ev)` / `renderAudioLoop(kind)` synthesize tones to
+  mono PCM at 22050 Hz for WebAudio (`renderAudio` throws on voice
+  events). Voice gender follows the AUX
+  setup MALE/FEMALE choice; losing GIA #1 silences voice alerts, as
+  in the guide. Nothing sounds until the host plays it.
 - `ga()` / `cws(held)` / `apDisc()` — the yoke/throttle AFCS
   switches. GA selects flight-director go-around (wings level, 7°
   pitch-up, ALTS armed), disconnects the autopilot, and activates

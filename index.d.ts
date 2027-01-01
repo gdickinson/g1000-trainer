@@ -541,6 +541,25 @@ export interface TerrainData extends TerrainGrid {
   region?: string;
 }
 
+/** A queued audible annunciation. */
+export interface AudioEvent {
+  id: string;
+  kind: "voice" | "tone";
+  /** Spoken phrase for voice events, in the guide's wording. */
+  text?: string;
+  /** 3 = warning voice (preempt), 2 = caution, 1 = advisory/tone. */
+  prio: number;
+  /** Sim time it fired. */
+  at?: number;
+}
+export interface AudioChannels {
+  casWarning: "continuous" | "chime" | null;
+  apDisconnect: "auto" | null;
+  marker: "O" | "M" | "I" | null;
+  morse: { ident: string; vol: number } | null;
+  /** Stall horn level 0..1 (aircraft horn, not a G1000 sound). */
+  stall: number;
+}
 export interface G1000Instance {
   readonly version: string;
   /**
@@ -597,6 +616,28 @@ export interface G1000Instance {
    * COM3, "COM 1/2", TEL, AUX) and PA on other airplanes.
    */
   audio(key: string): boolean;
+  /** One-shot audible annunciations queued since the last call
+   *  (voice alerts and tones; drained). Play voice alerts with
+   *  voiceClip(), tones with renderAudio(). */
+  audioEvents(): AudioEvent[];
+  /** A voice alert as a pre-rendered MP3 clip (human-like Kokoro-82M
+   *  voice, Apache-2.0) for decodeAudioData, or null if the id has no
+   *  clip. Gender follows the AUX MALE/FEMALE setup unless overridden. */
+  /** Opt in to the voice clips: pass the g1000-trainer/audio module.
+   *  Until then voiceClip() returns null (clips stay out of core). */
+  registerVoiceClips(audioModule: unknown): number;
+  voiceClip(ev: AudioEvent | string, opts?: { gender?: string }):
+    { id: string; gender: "female" | "male"; mime: "audio/mpeg"; bytes: Uint8Array } | null;
+  /** Continuous sounds that should be sounding now (CAS warning tone,
+   *  automatic AP disconnect, marker, NAV Morse ident, stall horn). */
+  audioChannels(): AudioChannels;
+  /** Synthesize a tone event to mono PCM (22050 Hz unless sampleRate).
+   *  Throws on voice events — those are clips, see voiceClip(). */
+  renderAudio(ev: AudioEvent, opts?: { sampleRate?: number }): Float32Array;
+  /** Synthesize a continuous-channel loop ("cas-warning",
+   *  "cas-warning-chime", "ap-disconnect-auto", "marker-O/M/I",
+   *  "morse:<ident>", "stall") to mono PCM. */
+  renderAudioLoop(kind: string, opts?: { sampleRate?: number }): Float32Array;
   /** GA go-around switch: FD wings-level 7° pitch-up, AP disconnects,
    *  missed approach activates when an approach is loaded. */
   ga(): boolean;

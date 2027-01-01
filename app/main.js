@@ -450,7 +450,7 @@ function instanceClaim(){ if(!simStarted){ startSim(); return; }
  try{ if(instBC)instBC.postMessage(m); }catch(_){}
  try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000-demo-instance",JSON.stringify(m)); }catch(_){}
  renderDirty=true; startFrame(); }
-function startSim(){ const first=!simStarted; simStarted=true;
+function startSim(){ const first=!simStarted; simStarted=true; audioUnlock();
  instanceClaim();
  if(first&&typeof wxStartLive==="function")wxStartLive(); }
 instOverlay.onclick=()=>startSim();
@@ -474,6 +474,72 @@ if(document.addEventListener){ document.addEventListener("visibilitychange",()=>
 function instancePaused(){ return !!(!simStarted||instSuperseded||document.hidden||
  (instBlurredAt&&Date.now()-instBlurredAt>60000)); }
 function statusText(){ return `IAS ${Math.round(S.ias)} ALT ${Math.round(S.alt)} HDG ${Math.round(S.hdg)} TRK ${Math.round(S.trk)}${S.onGround?" GND "+Math.round(S.gs)+"kt":""} AP ${S.afcs.ap?S.afcs.rollCoupled+"/"+S.afcs.pitchCoupled:"off"} THR ${Math.round(S.throttle*100)}%${hasLever("prop")?" PROP "+Math.round(propRpmSel()):""} FLAPS ${Math.round(S.flapPos??0)}°${flapState().overspeed?" VFE!":""} MIX ${Math.round((S.mixture??1)*100)}% XPDR ${S.xpdr.mode} ${String(S.xpdr.code).padStart(4,"0")}${simRate>1?" RATE "+simRate+"x":""}`; }
+
+// --- Audible annunciations player. Core queues one-shot voice/tone
+// events and reports continuous channels (state.js audioChannels);
+// voice clips are voice-clips.js, tones audio-synth.js. Browsers need a gesture: the click/key
+// that starts the sim creates the context. A warning voice preempts
+// whatever is playing; lesser sounds queue behind it, stale ones drop.
+let audioCtx=null,audioMaster=null,audioMuted=false,audioPlaying=null;
+const audioLoops={},audioCache=new Map();
+function audioUnlock(){ if(audioCtx){ if(audioCtx.resume)audioCtx.resume(); return; }
+ const AC=typeof AudioContext!=="undefined"?AudioContext:
+   typeof webkitAudioContext!=="undefined"?webkitAudioContext:null;
+ if(!AC)return;
+ audioCtx=new AC(); audioMaster=audioCtx.createGain();
+ audioMaster.gain.value=audioMuted?0:.9; audioMaster.connect(audioCtx.destination); }
+function audioBuffer(pcm,sr){ const b=audioCtx.createBuffer(1,pcm.length,sr);
+ b.getChannelData(0).set(pcm); return b; }
+function audioPlayPcm(pcm,sr,gain=1){ const src=audioCtx.createBufferSource();
+ src.buffer=audioBuffer(pcm,sr); const g=audioCtx.createGain(); g.gain.value=gain;
+ src.connect(g); g.connect(audioMaster); src.start(); return src; }
+function audioEventBuffer(ev){ const key=ev.kind+"|"+ev.id+"|"+S.setup.voice;
+ if(!audioCache.has(key)){
+   if(ev.kind==="voice"){ const clip=voiceClip(ev.id,S.setup.voice);
+     // decodeAudioData detaches its input: hand it a copy.
+     audioCache.set(key,clip?audioCtx.decodeAudioData(clip.bytes.slice().buffer)
+       .catch(()=>null):Promise.resolve(null)); }
+   else audioCache.set(key,Promise.resolve(audioBuffer(
+     renderAudioEvent(ev,{sampleRate:22050}),22050))); }
+ return audioCache.get(key); }
+function audioPlayEvent(ev,gain){ const token={}; audioPlaying=token;
+ audioEventBuffer(ev).then(buf=>{ if(audioPlaying!==token||!buf||audioMuted)return;
+   const src=audioCtx.createBufferSource(); src.buffer=buf;
+   const g=audioCtx.createGain(); g.gain.value=gain;
+   src.connect(g); g.connect(audioMaster); src.start(); audioPlaying=src;
+   src.onended=()=>{ if(audioPlaying===src)audioPlaying=null; }; }); }
+function audioPlayerStep(){ if(!audioCtx||audioMuted){ drainAudioEvents(); }
+ else { for(const ev of drainAudioEvents()){
+   if(audioPlaying&&ev.prio<3){ (audioPlayerStep.q??=[]).push(ev); continue; }
+   if(audioPlaying&&ev.prio>=3){ try{audioPlaying.stop&&audioPlaying.stop();}catch(_){} audioPlaying=null;
+     audioPlayerStep.q=[]; }
+   audioPlayEvent(ev,ev.kind==="voice"?.95:.7); }
+  if(!audioPlaying&&audioPlayerStep.q&&audioPlayerStep.q.length){
+   const ev=audioPlayerStep.q.shift();
+   if(S.time-(ev.at??S.time)<20){ const src=audioPlayPcm(audioEventPcm(ev),22050,.8);
+     audioPlaying=src; src.onended=()=>{ if(audioPlaying===src)audioPlaying=null; }; } } }
+ // Continuous channels: start/stop loops to match the airplane.
+ const ch=audioCtx&&!audioMuted?audioChannels():{};
+ const want={};
+ if(ch.casWarning)want[ch.casWarning==="chime"?"cas-warning-chime":"cas-warning"]=.55;
+ if(ch.apDisconnect)want["ap-disconnect-auto"]=.6;
+ if(ch.marker)want["marker-"+ch.marker]=.5;
+ if(ch.morse)want["morse:"+ch.morse.ident]=.12+.05*ch.morse.vol;
+ if(ch.stall)want.stall=.25+.55*ch.stall;
+ for(const k in audioLoops)if(!(k in want)){ try{audioLoops[k].src.stop();}catch(_){}
+   delete audioLoops[k]; }
+ if(audioCtx)for(const k in want){ if(audioLoops[k]){ audioLoops[k].gain.gain.value=want[k]; continue; }
+   const pcm=k.startsWith("morse:")?morsePcm(k.slice(6)):renderChannelLoop(k);
+   const src=audioCtx.createBufferSource(); src.buffer=audioBuffer(pcm,22050);
+   src.loop=true; const g=audioCtx.createGain(); g.gain.value=want[k];
+   src.connect(g); g.connect(audioMaster); src.start();
+   audioLoops[k]={src,gain:g}; } }
+const btnSound=document.getElementById("btnSound");
+if(btnSound)btnSound.onclick=()=>{ audioMuted=!audioMuted;
+ btnSound.textContent=audioMuted?"Sound off":"Sound on";
+ btnSound.setAttribute("aria-pressed",String(!audioMuted));
+ if(audioMaster)audioMaster.gain.value=audioMuted?0:.9;
+ if(!audioMuted)audioUnlock(); };
 let last=null;
 function frame(now){ rafRunning=false;
  if(instancePaused()){ last=null; return; } // chain stops; resume via claim/focus/visibility
@@ -481,7 +547,7 @@ function frame(now){ rafRunning=false;
  // startFrame) with rAF time can go negative when rAF lags (headless /
  // throttled panels) and the sim then never steps.
  const dt=last==null?0:Math.min(0.1,Math.max(0,(now-last)/1000)); last=now;
- stepSimRate(dt); syncQuadrant(); // rate-scaled; 40 Hz sim substeps inside
+ stepSimRate(dt); syncQuadrant(); audioPlayerStep(); // rate-scaled; 40 Hz sim substeps inside
  // Idle-render reduction: cap redraws at ~30 fps while running; while
  // paused (state static) redraw only on interaction or 1 s clock tick.
  const due=S.paused?(renderDirty||now-lastDrawAt>=1000):(renderDirty||now-lastDrawAt>=33);
@@ -552,4 +618,4 @@ if(document.addEventListener)document.addEventListener("fullscreenchange",()=>{
    document.body.classList.add("fs-active"); fsLayout(); }
  else fsRestore(); });
 if(window.addEventListener)window.addEventListener("resize",()=>{ if(fsActive())fsLayout(); });
-window.__G1000={magVariation,vorBrg,centerCrs,legLeft,legPts,legArc,invertPlan,tawsCheck,terStatus,terSays,terSys,terShown,edrCheck,lineAt,PDA_LIMIT:PDA,acft,wptPush,wptWxRead,wptSt,wxInfoLines,dbRows,dbDates,metarFor,ptrMetar,proj,ptrWpt,rotForOrient,mapScale,mapFrame,nrstFreqName,enterHold,catExport,fmsWinTurn,vnvFrom,fmsAnswer,gpsCrs,obsCourse,navParts,lowAlt,stepLowAlt,hdgBugBy,wxActiveProducts,windAloft,mapRangeText,navTest,joyMove,mfdSoftInit,mapData:typeof MAP_DATA==="undefined"?null:MAP_DATA,ringCenter,setNavData,NAVD,vorOn,topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,nrstRows,nrstFreqs,wptFreqs,nrstWx,chartHas,airspaceMessages,airspaceAlerts,setAlerts,auxField,auxStep,tripEte,raimText,sbasOk,posText,xmList,checkAlerts,stdBaro,svt,svtSet,svtLoad,svtWhy,svtGround,svtCam,svtAt,svtXY,svtBoxes,svtRoute,svtGl,fltaNeed,fltaCheck,fltaInhibited,svtStep,terPopKey,alertsTurn,drawRoadShield,svtProject,svtOn,chanEnt,facMatch,wpeBack,setMfdPage,compOn,planPt,ptkOn,ptkWhy,ptkPt,ptkStep,closestPoint,fplWinOpen,turnArc,aprShort,catUsed,catPut,fplXml,fplParse,catTake,planView,planEdit,planName,fplTitle,catTurn,catClear,catProc,nameOpen,atkAdd,atkOpen,atkRoom,idParts,ptrToggle,ptrMove,ptrSpot,ptrOn,loadWpt,fplSeg,catEdit,holdsAt,procTitle,vnvShown,alongPlan,vnvPrompt,vnvPath,vnvStep,vnvAlt,numOpen,numTurn,numType,numEnt,tempAlt,minsAlt,procNextField,procKind,procLegs,drawMapSymbols,procChoices,transOf,iafOf,procTrans,fplMenu,fplDo,catDo,planSave,planLoad,awyOpen,awyTurn,awyEnt,airwaysAt,airwayEntry,procRemove,routeLegs,wpeTabs,dtoTurn,holdTurn,wpeOpen,wpeTurn,wpeType,wpeMatch,fplClear,fmsWin,fplTurn,fplAt,legShown,turnPrompt,locOf,obsPress,obsLabel,turnAhead,flightPhase,legTo,angDiff,clearPlan,fafIdx,procService,procApply,loadHold,holdExpired,holdInbound,holdEntry,holdAtPresentPosition,removeHold,fplSplice,fplAddAirway,airwayFixes,pubAlt,legRole,legAltAt,txtW,EIS_DUAL,EIS_KINDS,drawEIS,drawEisFull,LEAN_DY,setFail,eisReadings,leanEgts,leanChts,leanReset,leanStep,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,setAircraft,vnvCalc,vnvAdjust,vnvCancel,U,dispAngle,nearestApt,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,nearestOfKind,chkToggle,checklistCats,checklistLines,checklistFieldSize,checklistTail,chkEmergIdx,chkIsDone,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,fdCommands,xtkNm,sequenceCheck,handCommands,startTrainerApproach,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,mapCfg,mapSetupFields,mapSetupOpen,mapSetupClose,mapSetupTurn,mapSetupEnt,mapSymbolItem,mapItemVisible,autoZoomStep,autoZoomRangeIdx,autoZoomEnabled,turnRange,MAP_GROUPS,MAP_AVIATION_ITEMS,MAP_LAND_ITEMS,vnvEnable,vnvConstraint,altTarget,vnvArmable,vnvIndications,vnvDirectTo,dtoEnt,dtoClr,instanceHeard,instanceClaim,instancePaused,startSim,SIM_RATES,setSimRate,stepSimRate,setInstructor,slewTo,slewNamed,slewMatches,slewPreset,slewRunway,parseLatLon,leverList,hasLever,setLever,stepLever,buildQuadrant,syncQuadrant,flapCfg,flapPositions,flapLimitBands,flapSnap,setFlaps,stepFlaps,flapState,flapStall,flapVfe,propRpmSel,mixModel,engineState,ambientPressure,manifoldPressure,densityRatio,powerAvailable,get instructorOpen(){return instrOpen;},get simRate(){return simRate;},get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
+window.__G1000={magVariation,vorBrg,centerCrs,legLeft,legPts,legArc,invertPlan,tawsCheck,terStatus,terSays,terSys,terShown,edrCheck,lineAt,PDA_LIMIT:PDA,acft,wptPush,wptWxRead,wptSt,wxInfoLines,dbRows,dbDates,metarFor,ptrMetar,proj,ptrWpt,rotForOrient,mapScale,mapFrame,nrstFreqName,enterHold,catExport,fmsWinTurn,vnvFrom,fmsAnswer,gpsCrs,obsCourse,navParts,lowAlt,stepLowAlt,hdgBugBy,wxActiveProducts,windAloft,mapRangeText,navTest,joyMove,mfdSoftInit,mapData:typeof MAP_DATA==="undefined"?null:MAP_DATA,ringCenter,setNavData,NAVD,vorOn,topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,nrstRows,nrstFreqs,wptFreqs,nrstWx,chartHas,airspaceMessages,airspaceAlerts,setAlerts,auxField,auxStep,tripEte,raimText,sbasOk,posText,xmList,checkAlerts,stdBaro,svt,svtSet,svtLoad,svtWhy,svtGround,svtCam,svtAt,svtXY,svtBoxes,svtRoute,svtGl,fltaNeed,fltaCheck,fltaInhibited,svtStep,terPopKey,alertsTurn,drawRoadShield,svtProject,svtOn,chanEnt,facMatch,wpeBack,setMfdPage,compOn,planPt,ptkOn,ptkWhy,ptkPt,ptkStep,closestPoint,fplWinOpen,turnArc,aprShort,catUsed,catPut,fplXml,fplParse,catTake,planView,planEdit,planName,fplTitle,catTurn,catClear,catProc,nameOpen,atkAdd,atkOpen,atkRoom,idParts,ptrToggle,ptrMove,ptrSpot,ptrOn,loadWpt,fplSeg,catEdit,holdsAt,procTitle,vnvShown,alongPlan,vnvPrompt,vnvPath,vnvStep,vnvAlt,numOpen,numTurn,numType,numEnt,tempAlt,minsAlt,procNextField,procKind,procLegs,drawMapSymbols,procChoices,transOf,iafOf,procTrans,fplMenu,fplDo,catDo,planSave,planLoad,awyOpen,awyTurn,awyEnt,airwaysAt,airwayEntry,procRemove,routeLegs,wpeTabs,dtoTurn,holdTurn,wpeOpen,wpeTurn,wpeType,wpeMatch,fplClear,fmsWin,fplTurn,fplAt,legShown,turnPrompt,locOf,obsPress,obsLabel,turnAhead,flightPhase,legTo,angDiff,clearPlan,fafIdx,procService,procApply,loadHold,holdExpired,holdInbound,holdEntry,holdAtPresentPosition,removeHold,fplSplice,fplAddAirway,airwayFixes,pubAlt,legRole,legAltAt,txtW,EIS_DUAL,EIS_KINDS,drawEIS,drawEisFull,LEAN_DY,setFail,eisReadings,leanEgts,leanChts,leanReset,leanStep,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,setAircraft,vnvCalc,vnvAdjust,vnvCancel,U,dispAngle,nearestApt,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,nearestOfKind,chkToggle,checklistCats,checklistLines,checklistFieldSize,checklistTail,chkEmergIdx,chkIsDone,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,fdCommands,xtkNm,sequenceCheck,handCommands,startTrainerApproach,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,mapCfg,mapSetupFields,mapSetupOpen,mapSetupClose,mapSetupTurn,mapSetupEnt,mapSymbolItem,mapItemVisible,autoZoomStep,autoZoomRangeIdx,autoZoomEnabled,turnRange,MAP_GROUPS,MAP_AVIATION_ITEMS,MAP_LAND_ITEMS,vnvEnable,vnvConstraint,altTarget,vnvArmable,vnvIndications,vnvDirectTo,dtoEnt,dtoClr,instanceHeard,instanceClaim,instancePaused,startSim,SIM_RATES,setSimRate,stepSimRate,setInstructor,slewTo,slewNamed,slewMatches,slewPreset,slewRunway,parseLatLon,leverList,hasLever,setLever,stepLever,buildQuadrant,syncQuadrant,flapCfg,flapPositions,flapLimitBands,flapSnap,setFlaps,stepFlaps,flapState,flapStall,flapVfe,propRpmSel,mixModel,engineState,ambientPressure,manifoldPressure,densityRatio,powerAvailable,audioChannels,drainAudioEvents,peekAudioEvents,voiceClip,voiceClipIds,renderTone,renderChannelLoop,morsePcm,audioCatalogue,get instructorOpen(){return instrOpen;},get simRate(){return simRate;},get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};

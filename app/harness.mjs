@@ -2796,6 +2796,15 @@ console.log("ALL PASS (NRST/TMR)");
  {const rec=[],cc=new Proxy({},{get:(t,k)=>k in t?t[k]:k==="measureText"?()=>({width:8}):()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;if(k==="strokeStyle")rec.push(String(v).toUpperCase());return true;}});
   api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF"),w=rec.lastIndexOf("#FFFFFF",m);
   A2(S.proc.vtf&&w>=0&&rec.indexOf("#8E9496")<rec.indexOf("#FFFFFF")&&rec[m+1]!=="#00FFFF"&&rec.lastIndexOf("#000000",m)>w,"white legs with gray edges, then the active one with black ones: "+rec.slice(0,m+1));}
+ // A leg already flown is thin, like one outside the segment being flown; the legs still to come in it are thick [guide Table 5-7]
+ {api.clearPlan();S.fpl=["KCDW","SAX","CMK","KPOU"];S.fplActive=1;S.directTo=null;const orient=S.mfd.orient;S.mfd.orient="N-UP";
+  const rec=[];let cur={},from=null,to=null;
+  const cc=new Proxy({},{get:(t,k)=>k in t?t[k]:k==="measureText"?()=>({width:8}):k==="moveTo"?(x,y)=>{from=[x,y];}:k==="lineTo"?(x,y)=>{to=[x,y];}:k==="stroke"?()=>{if(from&&to)rec.push({...cur,from,to});}:()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;cur[k]=v;return true;}});
+  api.drawMapSymbols(cc,400,400,10,[0,0,800,800]);S.mfd.orient=orient;
+  const widthAt=i=>{const a=api.proj(api.planPt(i),400,400,10,0),b=api.proj(api.planPt(i+1),400,400,10,0),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+   const hit=rec.filter(r=>String(r.strokeStyle).toUpperCase()==="#FFFFFF"&&Math.hypot((r.from[0]+r.to[0])/2-m[0],(r.from[1]+r.to[1])/2-m[1])<25);
+   return hit.length?Math.max(...hit.map(r=>r.lineWidth)):0;};
+  A2(widthAt(0)===1.5&&widthAt(2)===3,"flown leg thin, future leg in the segment thick: "+widthAt(0)+", "+widthAt(2));}
  // --- Procedures [guide p. 236-248] ---
  {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4,mf:0});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();if(S.fmsAsk)api.entPress();},
   key=(k,n=1)=>{for(;n--;)api.rightKey(k);},big=d=>api.fmsTurn(d,true),small=d=>api.fmsTurn(d,false);

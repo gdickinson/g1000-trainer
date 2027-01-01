@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+A flight-plan leg already flown is now drawn thin on the map,
+like a leg outside the segment being flown, instead of thick
+white like the legs still to come in the current segment. The
+active leg stays magenta and future legs in the current segment
+stay thick white.
+
 ## 0.19.0 — 2027-01-01
 
 Audible annunciations: "Minimums, minimums", "Vertical track",

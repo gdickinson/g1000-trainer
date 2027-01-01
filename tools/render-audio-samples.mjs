@@ -1,9 +1,12 @@
-// Render every audible annunciation to WAV files for listening checks.
-// Samples are generated, never committed (no binary sounds in the repo):
+// Write every audible annunciation to files for listening checks:
+// voice alerts as the shipped MP3 clips, tones as WAV.
 //   node tools/render-audio-samples.mjs [outdir] [FEMALE|MALE]
+// To re-render the voice clips themselves (or a listening reel), see
+// tools/render-voice-clips.py.
 import fs from "fs";
 import path from "path";
 const root = new URL("..", import.meta.url);
+eval(fs.readFileSync(new URL("app/voice-clips.js", root), "utf8"));
 eval(fs.readFileSync(new URL("app/audio-synth.js", root), "utf8"));
 const out = process.argv[2] || "audio-samples";
 const gender = (process.argv[3] || "FEMALE").toUpperCase();
@@ -20,11 +23,15 @@ function wav(pcm) {
   return b;
 }
 const gap = new Float32Array(SR * .35);
-const reel = [];
 for (const a of AUDIO_CATALOGUE) {
+  if (a.kind === "voice") {
+    const clip = voiceClip(a.id, gender);
+    fs.writeFileSync(path.join(out, a.id + ".mp3"), clip.bytes);
+    console.log(a.id, clip.bytes.length + " B mp3", a.text);
+    continue;
+  }
   let pcm;
-  if (a.kind === "voice") pcm = renderVoice(a.text, { gender, sampleRate: SR });
-  else if (a.id === "cas-warning") pcm = renderChannelLoop("cas-warning", SR);
+  if (a.id === "cas-warning") pcm = renderChannelLoop("cas-warning", SR);
   else if (a.id === "marker")
     pcm = Float32Array.from([...renderChannelLoop("marker-O", SR), ...gap,
       ...renderChannelLoop("marker-M", SR), ...gap,
@@ -33,10 +40,6 @@ for (const a of AUDIO_CATALOGUE) {
   else if (a.id === "stall") pcm = renderChannelLoop("stall", SR);
   else pcm = renderTone(a.id, SR);
   fs.writeFileSync(path.join(out, a.id + ".wav"), wav(pcm));
-  reel.push(pcm, gap);
   console.log(a.id, (pcm.length / SR).toFixed(2) + "s", a.text);
 }
-const all = new Float32Array(reel.reduce((n, p) => n + p.length, 0));
-let at = 0; for (const p of reel) { all.set(p, at); at += p.length; }
-fs.writeFileSync(path.join(out, "all-annunciations-" + gender.toLowerCase() + ".wav"), wav(all));
-console.log("reel", (all.length / SR).toFixed(1) + "s ->", out);
+console.log("samples ->", out);

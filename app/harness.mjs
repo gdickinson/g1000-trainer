@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","audio-synth.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","voice-clips.js","audio-synth.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -5463,13 +5463,19 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
    terAlert:S.terAlert,marker:S.marker,nav0:S.nav[0].a,svtState:api.svt.state,svtDb:api.svt.db};
   const ev=()=>api.drainAudioEvents(),ids=()=>ev().map(e=>e.id);
   api.setAircraft("182T"); Object.assign(S,{onGround:false,ias:110,gs:110,vs:0,paused:false});
-  // Synthesis itself: sane PCM, both voices, catalogue complete
-  const vf=api.renderVoice("Minimums, minimums",{gender:"FEMALE"}),
-        vm=api.renderVoice("Minimums, minimums",{gender:"MALE"});
-  const peak=p=>Math.max(...[...p].map(Math.abs));
-  A(vf.length/22050>1&&vf.length/22050<2.2&&peak(vf)>.5&&peak(vf)<=.83,
-    "voice renders to PCM: "+(vf.length/22050).toFixed(2)+" s, peak "+peak(vf).toFixed(2));
-  A(vf.some((v,i)=>Math.abs(v-vm[i])>.01),"male and female voices differ [App.A p.478]");
+  // Voice clips: every catalogue phrase, both voices, real MP3 bytes
+  const voiceIds=api.audioCatalogue().filter(a=>a.kind==="voice").map(a=>a.id);
+  for(const g of ["FEMALE","MALE"]){
+    A(voiceIds.every(id=>api.voiceClipIds(g).includes(id)),
+      "every voice alert has a "+g.toLowerCase()+" clip");
+    A(voiceIds.every(id=>{const c=api.voiceClip(id,g);
+      return c&&c.mime==="audio/mpeg"&&c.bytes.length>3000&&c.bytes.length<40000&&
+        c.bytes[0]===0x49&&c.bytes[1]===0x44&&c.bytes[2]===0x33;}), // "ID3"
+      g.toLowerCase()+" clips are sane MP3s"); }
+  A(api.voiceClip("minimums","FEMALE").bytes.some((v,i)=>
+      v!==api.voiceClip("minimums","MALE").bytes[i]),
+    "male and female voices differ [App.A p.478]");
+  A(api.voiceClip("no-such-alert","FEMALE")===null,"unknown alert has no clip");
   A(api.audioCatalogue().length>=25,"catalogue covers the guide's audible annunciations");
   A(Math.abs(api.renderTone("ap-disconnect").length/22050-1.98)<.05,
     "manual AP disconnect alert is two seconds [p.378]");

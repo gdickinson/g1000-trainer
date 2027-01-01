@@ -188,14 +188,17 @@ export function createG1000(options = {}) {
     // reversionary mode.
     audio: key => audioPress(key),
     // Audible annunciations: one-shot voice/tone events queued since
-    // the last call (drained), what should be sounding continuously,
-    // and PCM synthesis for either. The host owns playback; nothing
-    // sounds until it plays these. Voice gender follows the AUX
-    // setup MALE/FEMALE choice.
+    // the last call (drained) and what should be sounding continuously.
+    // Voice alerts are pre-rendered clips (voiceClip -> MP3 bytes for
+    // decodeAudioData); tones render to PCM (renderAudio). The host
+    // owns playback; nothing sounds until it plays these. Voice gender
+    // follows the AUX setup MALE/FEMALE choice unless overridden.
     audioEvents: () => drainAudioEvents(),
     audioChannels: () => audioChannels(),
-    renderAudio: (ev, opts = {}) => renderAudioEvent(ev,
-      { gender: S.setup.voice, ...opts }),
+    registerVoiceClips: data => registerVoiceClips(data),
+    voiceClip: (ev, opts = {}) => voiceClip(
+      typeof ev === "string" ? ev : ev && ev.id, opts.gender || S.setup.voice),
+    renderAudio: (ev, opts = {}) => renderAudioEvent(ev, opts),
     renderAudioLoop: (kind, opts = {}) => kind && kind.startsWith("morse:")
       ? morsePcm(kind.slice(6), opts.sampleRate) : renderChannelLoop(kind, opts.sampleRate),
     // Yoke/throttle AFCS switches: GA go-around, CWS hold/release,

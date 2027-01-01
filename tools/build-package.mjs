@@ -66,6 +66,12 @@ const terrain = `// g1000-trainer/terrain ${pkg.version} — USGS 3DEP elevation
   `// 100 NM around KCDW. Opt-in, for synthetic vision: import and pass to registerTerrain().\n` +
   readApp("data-terrain.js") + `\nexport { TERRAIN };\nexport default { TERRAIN };\n`;
 
+const audio = `// g1000-trainer/audio ${pkg.version} — voice-alert clips generated\n` +
+  `// with Kokoro-82M (Apache-2.0; see NOTICE). Opt-in: import and pass\n` +
+  `// to registerVoiceClips().\n` +
+  readApp("voice-clips.js") +
+  `\nexport { VOICE_CLIPS };\nexport default { VOICE_CLIPS };\n`;
+
 const dist = new URL("dist/", root);
 fs.mkdirSync(dist, { recursive: true });
 const index = bundle(withData);
@@ -74,6 +80,7 @@ const outputs = {
   "core.js": bundle(CORE),
   "charts.js": charts,
   "terrain.js": terrain,
+  "audio.js": audio,
   "index.global.js": globalBundle(index),
 };
 for (const [name, text] of Object.entries(outputs)) {

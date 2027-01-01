@@ -1,12 +1,11 @@
 "use strict";
-// Audible annunciations, synthesized from scratch: no recorded voice or
-// tone is shipped (CONTRIBUTING: no proprietary sounds). Voice alerts are
-// a small formant synthesizer over the alert vocabulary of the Pilot's
-// Guide (190-00498-04 Rev. A App. A p.478, sec.6 Tables 6-6/6-11, sec.2
-// altitude/minimums, sec.7 AP disconnect); tones are plain oscillators
-// with the guide's timing where it gives one and [U] where it does not.
-// Everything renders to PCM here, in plain JS, so the same code plays in
-// the browser shell, is handed to package hosts, and is testable in Node.
+// Audible annunciations. The real unit plays recordings of a human
+// voice, so voice alerts are pre-rendered human-like clips (Kokoro-82M,
+// Apache-2.0; app/voice-clips.js, tools/render-voice-clips.py) speaking
+// the Pilot's Guide wording (190-00498-04 Rev. A App. A p.478, sec.6
+// Tables 6-6/6-11, sec.2 altitude/minimums, sec.7 AP disconnect) -- no
+// Garmin audio. Tones are plain oscillators rendered to PCM here, with
+// the guide's timing where it gives one and [U] where it does not.
 //
 // What fires when is core logic (state.js/svt.js/bezel.js); this file is
 // only the catalogue, the queue they push to, and the synthesis.
@@ -67,120 +66,32 @@ function drainAudioEvents(){ const q=_audioQ; _audioQ=[]; return q; }
 function peekAudioEvents(){ return _audioQ.slice(); }
 function clearAudioEvents(){ _audioQ=[]; }
 
-// --- Formant voice -------------------------------------------------------
-// Phonemes: [F1,F2,F3] Hz (male), duration s, kind. Vowel formants are
-// the usual Peterson/Barney-style averages; consonants are approximations
-// [I] -- the guide gives words, not acoustics. Female voice: higher f0
-// and formants scaled up, as the guide's MALE/FEMALE setup choice
-// (App.A p.478) implies a different voice, not just a pitch shift.
-const PH={
- IY:{f:[270,2290,3010],d:.11,k:"v"},IH:{f:[390,1990,2550],d:.09,k:"v"},
- EH:{f:[530,1840,2480],d:.10,k:"v"},AE:{f:[660,1720,2410],d:.13,k:"v"},
- AA:{f:[730,1090,2440],d:.12,k:"v"},AO:{f:[570,840,2410],d:.13,k:"v"},
- UH:{f:[440,1020,2240],d:.09,k:"v"},UW:{f:[300,870,2240],d:.12,k:"v"},
- AH:{f:[640,1190,2390],d:.09,k:"v"},ER:{f:[490,1350,1690],d:.12,k:"v"},
- AY:{f:[730,1090,2440],g:[390,1990,2550],d:.17,k:"v"},
- AW:{f:[730,1090,2440],g:[440,1020,2240],d:.17,k:"v"},
- OY:{f:[570,840,2410],g:[390,1990,2550],d:.17,k:"v"},
- EY:{f:[530,1840,2480],g:[390,1990,2550],d:.15,k:"v"},
- OW:{f:[570,840,2410],g:[440,1020,2240],d:.15,k:"v"},
- M:{f:[250,1000,2200],d:.08,k:"n"},N:{f:[250,1400,2400],d:.07,k:"n"},
- NG:{f:[250,1200,2300],d:.09,k:"n"},
- L:{f:[360,1300,2600],d:.08,k:"l"},R:{f:[470,1200,1700],d:.09,k:"l"},
- W:{f:[300,700,2200],d:.08,k:"l"},Y:{f:[270,2100,2900],d:.07,k:"l"},
- S:{f:[0,6000,8000],d:.13,k:"f"},Z:{f:[0,5000,7500],d:.11,k:"fv"},
- SH:{f:[0,3500,6000],d:.14,k:"f"},ZH:{f:[0,3000,5500],d:.12,k:"fv"},
- F:{f:[0,5500,7500],d:.11,k:"f"},V:{f:[300,1200,2400],d:.09,k:"fv"},
- TH:{f:[0,6000,8000],d:.10,k:"f"},DH:{f:[300,1400,2400],d:.08,k:"fv"},
- HH:{f:[500,1500,2500],d:.07,k:"h"},
- P:{f:[0,1200,2400],d:.09,k:"s"},B:{f:[250,1000,2300],d:.08,k:"sv"},
- T:{f:[0,1800,2800],d:.09,k:"s"},D:{f:[250,1400,2500],d:.08,k:"sv"},
- K:{f:[0,1500,2500],d:.10,k:"s"},G:{f:[250,1300,2400],d:.09,k:"sv"},
- CH:{f:[0,3500,6000],d:.15,k:"f"},JH:{f:[300,2500,3500],d:.13,k:"fv"},
-};
-// The alert vocabulary, spelled phonetically. Anything outside it is
-// skipped word by word rather than guessed at.
-const WORDS={
- minimums:"M IH N AH M AH M Z",vertical:"V ER T IH K AH L",track:"T R AE K",
- traffic:"T R AE F IH K",not:"N AA T",available:"AH V EY L AH B AH L",
- warning:"W AO R N IH NG",caution:"K AO SH AH N",terrain:"T EH R EY N",
- obstacle:"AA B S T AH K AH L",pull:"P UH L",up:"AH P",ahead:"AH HH EH D",
- sink:"S IH NG K",rate:"R EY T","don't":"D OW N T",too:"T UW",low:"L OW",
- five:"F AY V",hundred:"HH AH N D R AH D",system:"S IH S T AH M",
- test:"T EH S T",ok:"OW K EY",failure:"F EY L Y ER",taws:"T AO Z",
- tas:"T AE S",advisory:"AE D V AY Z ER IY",passed:"P AE S T",failed:"F EY L D",tis:"T IH S",
- stall:"S T AO L",altitude:"AE L T AH T UW D",
-};
-function voicePhonemes(text){
- const out=[];
- for(const raw of String(text).toLowerCase().split(/[\s;]+/)){
-  const w=raw.replace(/[^a-z']/g,""); if(!w)continue;
-  if(w.endsWith(",")){}
-  const ph=WORDS[w]; if(!ph)continue;
-  ph.split(" ").forEach((p,i)=>out.push({p,wordStart:i===0}));
-  if(/[,;]$/.test(raw))out.push({p:"_",pause:.16});
- }
- return out;
+// --- Voice clips ---------------------------------------------------------
+// One MP3 per catalogue voice id per gender. The trainer page loads
+// app/voice-clips.js before this file; package hosts opt in with
+// registerVoiceClips(await import("g1000-trainer/audio")) so the
+// ~0.5 MB of clips stays out of the core bundle. Decoding is the
+// player's job (WebAudio decodeAudioData; hosts get the bytes).
+let _voiceClips=typeof VOICE_CLIPS!=="undefined"?VOICE_CLIPS:null;
+function registerVoiceClips(data){
+ const d=data&&data.default?data.default:data;
+ const clips=d&&d.VOICE_CLIPS?d.VOICE_CLIPS:d;
+ if(!clips||!clips.female||!clips.male)
+   throw new TypeError("registerVoiceClips: pass the g1000-trainer/audio module");
+ _voiceClips=clips; return Object.keys(clips.female).length; }
+function voiceClip(id,gender){
+ const g=/^m/i.test(gender||"")?"male":"female";
+ const b64=(_voiceClips&&_voiceClips[g]||{})[id];
+ if(!b64)return null;
+ let bytes;
+ if(typeof atob==="function"){ const bin=atob(b64); bytes=new Uint8Array(bin.length);
+   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i); }
+ else bytes=new Uint8Array(Buffer.from(b64,"base64"));
+ return {id,gender:g,mime:"audio/mpeg",bytes};
 }
-// Render one phrase to mono PCM. Deterministic (seeded noise), so tests
-// can assert on it and hosts can cache by text+gender.
-function renderVoice(text,opts={}){
- const sr=opts.sampleRate||22050,female=/^f/i.test(opts.gender||"FEMALE");
- const f0base=female?196:112,fscale=female?1.16:1;
- const seq=voicePhonemes(text);
- const total=seq.reduce((a,s)=>a+(s.pause||PH[s.p].d),0)+.08;
- const out=new Float32Array(Math.ceil(total*sr));
- // Klatt-style cascade of three two-pole resonators.
- const R=[.0,.0,.0],A=[0,0,0],B=[0,0,0],C=[0,0,0],y1=[0,0,0],y2=[0,0,0];
- const bw=[90,110,170];
- function setFormants(f){ for(let i=0;i<3;i++){ const fr=Math.min(f[i]*fscale,sr*.46);
-   R[i]=Math.exp(-Math.PI*bw[i]/sr);
-   B[i]=2*R[i]*Math.cos(2*Math.PI*fr/sr); C[i]=-R[i]*R[i];
-   A[i]=1-B[i]-C[i]; } }
- let seed=22222; const noise=()=>{ seed=(seed*1103515245+12345)&0x7fffffff;
-   return seed/0x40000000-1; };
- let phase=0,lp=0,prevF=null,idx=0,wordIdx=-1;
- const words=seq.filter(s=>s.wordStart).length||1;
- for(const s of seq){
-  if(s.p==="_"){ idx+=Math.round(s.pause*sr); prevF=null; continue; }
-  const ph=PH[s.p],n=Math.round(ph.d*sr);
-  if(s.wordStart)wordIdx++;
-  // Pitch: declination across the phrase, small accent on each word.
-  const decl=1-.12*(wordIdx/Math.max(words-1,1)||0);
-  for(let i=0;i<n&&idx<out.length;i++,idx++){
-   const t=i/n;
-   // Formants glide from the previous phoneme (or to a diphthong target).
-   const from=prevF||ph.f,to=ph.g&&t>.45?ph.g:ph.f,gt=ph.g?t:Math.min(t/.45,1);
-   const f=[0,1,2].map(j=>from[j]+(to[j]-from[j])*(ph.g?gt:gt*gt*(3-2*gt)));
-   if(i%16===0)setFormants(f.map(v=>Math.max(v,120)));
-   const accent=s.wordStart?1+.06*Math.sin(Math.PI*Math.min(t*1.4,1)):1;
-   const f0=f0base*decl*accent*(ph.k==="v"?1:.96);
-   phase+=f0/sr; if(phase>=1)phase-=1;
-   // Glottal-ish source: pulse train through a one-pole tilt filter.
-   const pulse=phase<f0/sr?1:0;
-   lp+=.32*((pulse?1:-.12)-lp);
-   let src=0,amp=1;
-   if(ph.k==="v"||ph.k==="n"||ph.k==="l"){ src=lp*2.4; amp=ph.k==="v"?1:ph.k==="n"?.55:.7; }
-   else if(ph.k==="fv"||ph.k==="sv"){ src=lp*1.1+noise()*.35; amp=.8; }
-   else if(ph.k==="f"){ src=noise()*.9; amp=.75; }
-   else if(ph.k==="h"){ src=noise()*.4+lp*.8; amp=.7; }
-   else if(ph.k==="s"){ // closure, then burst/aspiration
-     src=t<.55?0:noise()*(t<.7?1:.45); amp=.9; }
-   // Fricatives bypass the low formants: shape noise by a crude
-   // one-pole highpass whose corner follows F2 instead.
-   let x=src;
-   if(ph.k==="f"||ph.k==="h"){ x=src; }
-   else for(let j=0;j<3;j++){ const y=A[j]*x+B[j]*y1[j]+C[j]*y2[j];
-     y2[j]=y1[j]; y1[j]=y; x=y; }
-   const env=Math.min(i/(sr*.012),1)*Math.min((n-i)/(sr*.015),1);
-   out[idx]=x*amp*Math.max(env,0);
-  }
-  prevF=ph.g||ph.f;
- }
- // Normalize to a sane peak; leave headroom for the player's gain.
- let peak=0; for(const v of out)peak=Math.max(peak,Math.abs(v));
- if(peak>0){ const g=.82/peak; for(let i=0;i<out.length;i++)out[i]*=g; }
- return out;
+function voiceClipIds(gender){
+ const g=/^m/i.test(gender||"")?"male":"female";
+ return Object.keys((_voiceClips&&_voiceClips[g])||{});
 }
 
 // --- Tones ---------------------------------------------------------------
@@ -240,12 +151,14 @@ function morsePcm(ident,sr=22050){ // NAV ident tone, ~1020 Hz [U], dit 90 ms
  segs.push([0,1.2]); // pause before it repeats
  return patternPcm(1020,segs,sr);
 }
+// Tones render to PCM; voice events are clips (voiceClip), not PCM --
+// there is no synchronous MP3 decoder in browsers or Node, and faking
+// one with a formant synth is how we got unintelligible alerts.
 function renderAudioEvent(ev,opts={}){
- const sr=opts.sampleRate||22050;
- return ev.kind==="voice"?renderVoice(ev.text,{gender:opts.gender,sampleRate:sr})
-   :renderTone(ev.id,sr);
+ if(ev.kind==="voice")throw new Error("voice alert "+ev.id+" is a clip: use voiceClip()");
+ return renderTone(ev.id,opts.sampleRate||22050);
 }
 if(typeof globalThis!=="undefined")Object.assign(globalThis,
  {AUDIO_CATALOGUE,audioCatalogue,audioPush,audioSay,audioTone,
-  drainAudioEvents,peekAudioEvents,clearAudioEvents,renderVoice,
-  renderTone,renderChannelLoop,morsePcm,renderAudioEvent,voicePhonemes});
+  drainAudioEvents,peekAudioEvents,clearAudioEvents,voiceClip,voiceClipIds,registerVoiceClips,
+  renderTone,renderChannelLoop,morsePcm,renderAudioEvent});

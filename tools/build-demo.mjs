@@ -23,7 +23,7 @@ html=html.replace('<link rel="stylesheet" href="style.css">',"<style>\n"+strip(f
 const asset=f=> variant==="full"&&(f.startsWith("font-")||f.startsWith("textures-"))
   ? fs.readFileSync(path.join(overlay,f),"utf8")
   : fs.readFileSync(new URL("app/"+f,root),"utf8");
-for(const f of [`font-${variant}.js`,...(variant==="public"?["font-inconsolata.js"]:[]),`textures-${variant}.js`,"aircraft.js","audio-synth.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","data-terrain.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"]){
+for(const f of [`font-${variant}.js`,...(variant==="public"?["font-inconsolata.js"]:[]),`textures-${variant}.js`,"aircraft.js","voice-clips.js","audio-synth.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","data-terrain.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"]){
   let js=strip(asset(f));
   if(f==="wx.js"){
     const ltng=variant==="full"&&overlay&&fs.existsSync(path.join(overlay,"wx-ltng.js"))?fs.readFileSync(path.join(overlay,"wx-ltng.js"),"utf8"):"";

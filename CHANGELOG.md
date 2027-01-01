@@ -2,17 +2,19 @@
 
 ## Unreleased
 
-Audible annunciations, synthesized from scratch (no recorded voice
-or tone): "Minimums, minimums", "Vertical track", traffic and
-terrain/TAWS voice alerts in the guide's wording (male/female per
-AUX setup; silent with GIA #1 failed), CAS warning/caution tones
+Audible annunciations: "Minimums, minimums", "Vertical track",
+traffic and terrain/TAWS voice alerts in the guide's wording, as
+pre-rendered human-like clips (Kokoro-82M, Apache-2.0; male/female
+per AUX setup; silent with GIA #1 failed), CAS warning/caution tones
 (DA40 warning chimes every two seconds), altitude-alert and
 AP-disconnect tones, ANN TEST, marker beacon tones, NAV Morse
 ident, and the stall horn. Sound starts with the sim; the header
 Sound button mutes it. Package hosts drain `audioEvents()` /
-`audioChannels()` and synthesize PCM with `renderAudio()` /
-`renderAudioLoop()` — nothing sounds until the host plays it.
-Catalogue and sources: `docs/audible.md`.
+`audioChannels()`, opt in to the clips with `registerVoiceClips()`
+(`g1000-trainer/audio`), play them from `voiceClip()` (MP3 bytes)
+and tone PCM from `renderAudio()` / `renderAudioLoop()` — nothing
+sounds until the host plays it. Catalogue and sources:
+`docs/audible.md`.
 
 ## 0.18.0 — 2026-12-31
 

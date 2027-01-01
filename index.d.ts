@@ -617,13 +617,23 @@ export interface G1000Instance {
    */
   audio(key: string): boolean;
   /** One-shot audible annunciations queued since the last call
-   *  (voice alerts and tones; drained). Play them with renderAudio(). */
+   *  (voice alerts and tones; drained). Play voice alerts with
+   *  voiceClip(), tones with renderAudio(). */
   audioEvents(): AudioEvent[];
+  /** A voice alert as a pre-rendered MP3 clip (human-like Kokoro-82M
+   *  voice, Apache-2.0) for decodeAudioData, or null if the id has no
+   *  clip. Gender follows the AUX MALE/FEMALE setup unless overridden. */
+  /** Opt in to the voice clips: pass the g1000-trainer/audio module.
+   *  Until then voiceClip() returns null (clips stay out of core). */
+  registerVoiceClips(audioModule: unknown): number;
+  voiceClip(ev: AudioEvent | string, opts?: { gender?: string }):
+    { id: string; gender: "female" | "male"; mime: "audio/mpeg"; bytes: Uint8Array } | null;
   /** Continuous sounds that should be sounding now (CAS warning tone,
    *  automatic AP disconnect, marker, NAV Morse ident, stall horn). */
   audioChannels(): AudioChannels;
-  /** Synthesize an event to mono PCM (22050 Hz unless sampleRate). */
-  renderAudio(ev: AudioEvent, opts?: { sampleRate?: number; gender?: string }): Float32Array;
+  /** Synthesize a tone event to mono PCM (22050 Hz unless sampleRate).
+   *  Throws on voice events — those are clips, see voiceClip(). */
+  renderAudio(ev: AudioEvent, opts?: { sampleRate?: number }): Float32Array;
   /** Synthesize a continuous-channel loop ("cas-warning",
    *  "cas-warning-chime", "ap-disconnect-auto", "marker-O/M/I",
    *  "morse:<ident>", "stall") to mono PCM. */

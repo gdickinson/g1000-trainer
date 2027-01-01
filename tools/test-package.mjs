@@ -1007,7 +1007,7 @@ A(true, "global build instance renders");
   A(notches({ ...st, afcs: { pitchCoupled: "VS", vsRef: 500 } }).includes(812.5), "vertical speed bug with VS");
 }
 
-// Audible annunciations: queued for the host, synthesized to PCM
+// Audible annunciations: queued for the host; voice clips + tone PCM
 {
   const x = createG1000();
   x.setState({ engine: { vac: 2 } });
@@ -1015,8 +1015,19 @@ A(true, "global build instance renders");
   const evs = x.audioEvents();
   A(evs.some(e => e.id === "cas-caution"), "caution tone queued for the host");
   A(x.audioEvents().length === 0, "audioEvents drains");
-  const pcm = x.renderAudio({ id: "minimums", kind: "voice", text: "Minimums, minimums", prio: 2 });
-  A(pcm instanceof Float32Array && pcm.length > 22050, "voice synthesizes to PCM");
+  A(x.voiceClip("minimums") === null, "no voice clips until registered (opt-in entry)");
+  A(x.registerVoiceClips(await import("../dist/audio.js")) >= 25,
+    "g1000-trainer/audio registers the voice clips");
+  const clip = x.voiceClip({ id: "minimums", kind: "voice" });
+  A(clip && clip.mime === "audio/mpeg" && clip.bytes.length > 3000,
+    "voice alert is a pre-rendered MP3 clip for decodeAudioData");
+  A(x.voiceClip("minimums", { gender: "MALE" }).gender === "male",
+    "male voice on request [App.A p.478]");
+  let threw = false;
+  try { x.renderAudio({ id: "minimums", kind: "voice" }); } catch { threw = true; }
+  A(threw, "renderAudio refuses voice events (clips, not PCM)");
+  const pcm = x.renderAudio({ id: "cas-caution", kind: "tone" });
+  A(pcm instanceof Float32Array && pcm.length > 0, "tone synthesizes to PCM");
   A(x.renderAudioLoop("marker-M").length > 0 && x.renderAudioLoop("morse:SAX").length > 22050,
     "marker and Morse loops synthesize");
   x.setState({ engine: { co: 100 } }); x.step(0.1);

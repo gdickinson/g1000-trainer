@@ -12,6 +12,11 @@ Program (public domain; acknowledgement appreciated). Geography:
 Natural Earth (public domain). Magnetic variation: World Magnetic
 Model 2025, NOAA/NCEI and the British Geological Survey (public domain).
 Weather: IEM/Iowa State, NOAA/NWS/NHC, Open-Meteo (CC BY 4.0).
+Voice-alert clips: generated with Kokoro-82M v1.0 by hexgrad
+(Apache License 2.0, licenses/Apache-2.0.txt), voices af_heart and
+am_michael, speaking the Pilot's Guide alert wording. The clips are
+synthesized speech, not recordings of any person, and no Garmin audio
+is used.
 Only through a host's own weather server (examples/weather-server), and
 none of it in this repository: temporary flight restrictions, FAA
 (tfr.faa.gov); air reports, NOAA/NWS Aviation Weather Center; icing and

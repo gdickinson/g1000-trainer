@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>G1000 display — X-Plane iPad (unofficial, training only)</title>
+<style>
+ html,body{margin:0;height:100%;background:#000;color:#ddd;
+  font-family:system-ui,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ #wrap{display:flex;flex-direction:column;height:100dvh}
+ #panels{flex:1;display:flex;gap:6px;padding:6px;min-height:0}
+ .panel{flex:1;display:flex;flex-direction:column;min-width:0}
+ .screen{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+ .screen canvas{max-width:100%;max-height:100%;background:#000;border-radius:6px}
+ .softkeys{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;padding:4px 2px}
+ button{background:#1c1c1e;color:#eee;border:1px solid #444;border-radius:8px;
+  min-height:44px;font-size:13px;font-weight:600;touch-action:manipulation}
+ button:active{background:#333}
+ button:disabled{color:#555}
+ #bar{display:flex;gap:6px;align-items:center;padding:4px 8px;flex-wrap:wrap}
+ #bar button{min-height:40px;padding:0 12px}
+ #status{margin-left:auto;font-size:13px;color:#9c9}
+ #status.stale{color:#f66}
+ select{background:#1c1c1e;color:#eee;border:1px solid #444;border-radius:8px;
+  min-height:40px;font-size:14px;padding:0 6px}
+</style></head><body>
+<div id="wrap">
+ <div id="panels"></div>
+ <div id="bar">
+  <button data-key="FPL">FPL</button>
+  <button data-key="PROC">PROC</button>
+  <button data-key="D→">DTO</button>
+  <button data-key="MENU">MENU</button>
+  <button data-key="CLR">CLR</button>
+  <button data-key="ENT">ENT</button>
+  <select id="knobsel" aria-label="Knob">
+   <option>HDG</option><option>ALT</option><option>CRS</option>
+   <option>BARO</option><option>FMS</option><option>RANGE</option>
+  </select>
+  <button id="knobdn">−</button>
+  <button id="knobup">+</button>
+  <button id="full">Fullscreen</button>
+  <span id="status">connecting…</span>
+ </div>
+</div>
+<script type="module">
+import { createG1000 } from "/dist/index.js";
+
+// Role from the path the bridge served: /pfd, /mfd or /both.
+// ?aircraft=172S|182T|DA40 picks the type (default 182T).
+const q = new URLSearchParams(location.search);
+const role = location.pathname.includes("mfd") ? "MFD"
+  : location.pathname.includes("both") ? "BOTH" : "PFD";
+const units = role === "BOTH" ? ["PFD", "MFD"] : [role];
+
+const g = createG1000({ aircraft: q.get("aircraft") || "182T" });
+// Mirror mode: X-Plane owns the flight plan and autopilot, so start
+// with neither of the package's defaults showing. (Syncing the
+// sim's plan/AP modes in is the next step — docs/xplane-ipad.md.)
+g.setFlightPlan([]);
+if (g.state.afcs?.fd) g.afcs("FD");
+const panels = document.getElementById("panels");
+const labelRows = {};
+for (const unit of units) {
+  const panel = document.createElement("div"); panel.className = "panel";
+  const screen = document.createElement("div"); screen.className = "screen";
+  panel.appendChild(screen);
+  const row = document.createElement("div"); row.className = "softkeys";
+  for (let i = 0; i < 12; i++) {
+    const b = document.createElement("button");
+    b.onclick = () => control({ type: "softkey", unit, index: i });
+    row.appendChild(b);
+  }
+  panel.appendChild(row);
+  panels.appendChild(panel);
+  labelRows[unit] = [...row.children];
+  if (unit === "PFD") g.mountPFD(screen); else g.mountMFD(screen);
+}
+function refreshLabels() {
+  for (const unit of units) {
+    const labels = g.softkeyLabels(unit);
+    labelRows[unit].forEach((b, i) => {
+      b.textContent = labels[i] || "";
+      b.disabled = !labels[i];
+    });
+  }
+}
+
+// Touch controls apply here and are relayed by the bridge to the
+// other iPad, so both instances walk the same menus. Events carry
+// a sender id so we ignore our own echo.
+const me = Math.random().toString(36).slice(2);
+function applyControl(ev) {
+  if (ev.type === "softkey") g.softkey(ev.unit, ev.index);
+  else if (ev.type === "key") g.key(ev.label, ev.unit || units[0]);
+  else if (ev.type === "knob") g.knob(ev.name, ev.delta, { unit: ev.unit || units[0] });
+  refreshLabels();
+}
+function control(ev) {
+  applyControl(ev);
+  fetch("/control", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...ev, from: me }) }).catch(() => {});
+}
+document.querySelectorAll("[data-key]").forEach((b) =>
+  b.onclick = () => control({ type: "key", label: b.dataset.key, unit: units[0] }));
+const knob = (d) => control({ type: "knob",
+  name: document.getElementById("knobsel").value, delta: d, unit: units[0] });
+document.getElementById("knobup").onclick = () => knob(1);
+document.getElementById("knobdn").onclick = () => knob(-1);
+document.getElementById("full").onclick = () =>
+  document.documentElement.requestFullscreen?.().catch(() => {});
+// Keep the iPad awake while flying (Safari 16.4+; harmless elsewhere).
+navigator.wakeLock?.request("screen").catch(() => {});
+
+// State in over SSE; render on rAF with light attitude smoothing
+// between bridge pushes (20 Hz) so tapes don't step.
+const status = document.getElementById("status");
+let latest = null, shown = null;
+const es = new EventSource("/events");
+es.addEventListener("state", (e) => {
+  const { patch, meta } = JSON.parse(e.data);
+  latest = patch;
+  status.textContent = meta.demo ? "DEMO flight"
+    : meta.stale ? "NO X-PLANE DATA — check sim/bridge"
+    : `X-Plane live · ${meta.clients} display(s)`;
+  status.className = meta.stale && !meta.demo ? "stale" : "";
+});
+es.addEventListener("control", (e) => {
+  const ev = JSON.parse(e.data);
+  if (ev.from !== me) applyControl(ev);
+});
+es.onerror = () => { status.textContent = "bridge disconnected — retrying…";
+  status.className = "stale"; };
+
+const lerpAngle = (a, b, f) => a + (((b - a + 540) % 360) - 180) * f;
+function frame() {
+  if (latest) {
+    if (!shown) shown = { ...latest };
+    else {
+      const f = 0.35, prev = shown;
+      shown = { ...latest };
+      for (const k of ["pitch", "roll", "ias", "alt", "vs"])
+        if (typeof latest[k] === "number" && typeof prev[k] === "number")
+          shown[k] = prev[k] + (latest[k] - prev[k]) * f;
+      if (typeof latest.hdg === "number")
+        shown.hdg = lerpAngle(prev.hdg ?? latest.hdg, latest.hdg, f);
+    }
+    g.setState(shown);
+    g.render();
+    refreshLabels();
+  }
+  requestAnimationFrame(frame);
+}
+refreshLabels();
+requestAnimationFrame(frame);
+</script>
+</body></html>

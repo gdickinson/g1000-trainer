@@ -1,0 +1,134 @@
+// Tests for the X-Plane iPad bridge. No sim, no UDP sends: the
+// transport is injected and replies are fed in as datagrams.
+import assert from "node:assert";
+import { DATAREFS, mapState, rrefPacket, parseRref, demoValues, createBridge }
+  from "./bridge.mjs";
+
+// RREF packet layout.
+const pkt = rrefPacket(30, 7, "sim/flightmodel/position/phi");
+assert.equal(pkt.length, 413);
+assert.equal(pkt.toString("ascii", 0, 4), "RREF");
+assert.equal(pkt[4], 0);
+assert.equal(pkt.readInt32LE(5), 30);
+assert.equal(pkt.readInt32LE(9), 7);
+assert.equal(pkt.toString("ascii", 13, 13 + 28), "sim/flightmodel/position/phi");
+assert.equal(rrefPacket(0, 7, "x").readInt32LE(5), 0); // unsubscribe
+
+// RREF reply parsing, incl. junk.
+const reply = Buffer.alloc(5 + 16);
+reply.write("RREF", 0, "ascii");
+reply.writeInt32LE(3, 5); reply.writeFloatLE(-12.5, 9);
+reply.writeInt32LE(4, 13); reply.writeFloatLE(101.25, 17);
+assert.deepEqual(parseRref(reply), [[3, -12.5], [4, 101.25]]);
+assert.deepEqual(parseRref(Buffer.from("XXXXX....")), []);
+assert.deepEqual(parseRref(Buffer.alloc(3)), []);
+
+// Unit conversions and sign conventions.
+const p = mapState({
+  lat: 40.875, lon: -74.278, elevM: 1000, altFt: 3400,
+  pitch: 5, roll: -20, slip: 1, hdgMag: 359, trkTrue: 350, magvar: -13,
+  ias: 110, tasMs: 60, gsMs: 55, vsFpm: -500, baro: 29.85, oat: 4,
+  windDirTrue: 300, windKt: 12, hdgBug: 90, altBug: 4000, crs: 220,
+  hdefDots: 1, vdefDots: -2,
+  com1a: 118100000, com1s: 121900000, nav1a: 110150000, nav1s: 108400000,
+  rpm: 2400, man: 24, ffKgS: 0.01, oilT: 80, oilP: 70,
+  fuelKgL: 54.4, fuelKgR: 27.2, volts: 28,
+  throttle: 0.8, mixture: 0.9, prop: 1, timeSec: 123,
+  cht0: 200, cht1: 210, egt0: 730, egt1: 720,
+});
+assert.equal(p.alt, 3400);
+assert.ok(Math.abs(p.altTrue - 3280.84) < 0.1);
+assert.equal(p.hdg, 359);
+assert.equal(p.trk, 3); // 350 true, 13W variation -> 003 magnetic
+assert.equal(p.windDir, 313);
+assert.ok(Math.abs(p.gs - 106.9) < 0.2);
+assert.ok(Math.abs(p.tas - 116.6) < 0.2);
+assert.deepEqual(p.com[0], { a: 118.1, s: 121.9 });
+assert.deepEqual(p.nav[0], { a: 110.15, s: 108.4 });
+assert.equal(p.measured.cdi, 0.5);
+assert.deepEqual(p.measured.vertical, { kind: "GS", dev: -1 });
+assert.ok(Math.abs(p.engine.ff - 13.24) < 0.05); // 0.01 kg/s in gal/h
+assert.equal(p.engine.oilT, 176);
+assert.ok(Math.abs(p.engine.fuelL - 20) < 0.1);
+assert.deepEqual(p.engine.chts, [392, 410]);
+assert.equal(p.engine.cht, 410);
+
+// Missing datarefs stay missing (no zeroing), nonsense baro dropped.
+assert.deepEqual(mapState({}), {});
+assert.equal(mapState({ baro: 1013 }).baro, undefined); // hPa, not inHg
+assert.equal(mapState({ hdgTrue: 100, magvar: 11 }).hdg, 89);
+
+// Demo flight maps to a sane patch.
+const d = mapState(demoValues(42));
+assert.ok(d.lat > 40.8 && d.lat < 40.95 && d.ias === 105 && d.engine.rpm === 2400);
+
+// Bridge over HTTP with injected UDP: subscriptions go out, a fed
+// datagram lands in /health + SSE, control events relay.
+const sent = [];
+const bridge = createBridge({ udpSend: (b) => sent.push(b) });
+const addr = await bridge.listen(0, "127.0.0.1");
+const base = `http://127.0.0.1:${addr.port}`;
+try {
+  assert.equal(sent.length, DATAREFS.length);
+  assert.ok(sent.every((b) => b.toString("ascii", 0, 4) === "RREF"));
+
+  const page = await (await fetch(base + "/pfd")).text();
+  assert.ok(page.includes("createG1000"));
+
+  let health = await (await fetch(base + "/health")).json();
+  assert.equal(health.ok, true);
+  assert.equal(health.stale, true); // nothing from the sim yet
+
+  // Feed one reply: latitude (index 0) and roll (index 4).
+  const dg = Buffer.alloc(5 + 16);
+  dg.write("RREF", 0, "ascii");
+  dg.writeInt32LE(0, 5); dg.writeFloatLE(40.875, 9);
+  dg.writeInt32LE(4, 13); dg.writeFloatLE(-15, 17);
+  bridge.handleDatagram(dg);
+  health = await (await fetch(base + "/health")).json();
+  assert.equal(health.stale, false);
+  assert.equal(health.udpPackets, 1);
+  assert.equal(bridge.snapshot().patch.lat, 40.875);
+  assert.equal(bridge.snapshot().patch.roll, -15);
+
+  // SSE delivers state, then a relayed control event.
+  const ctrl = new AbortController();
+  const sse = await fetch(base + "/events", { signal: ctrl.signal });
+  const reader = sse.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  const readUntil = async (needle) => {
+    while (!buf.includes(needle)) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value);
+    }
+    assert.ok(buf.includes(needle), `SSE missing ${needle}: ${buf.slice(0, 200)}`);
+  };
+  await readUntil("event: state");
+  const post = await fetch(base + "/control", { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "softkey", unit: "MFD", index: 3, from: "a" }) });
+  assert.equal((await post.json()).ok, true);
+  await readUntil('"index":3');
+  const bad = await fetch(base + "/control", { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "eval", code: "x" }) });
+  assert.equal(bad.status, 400);
+  ctrl.abort();
+} finally {
+  await bridge.close();
+}
+
+// Demo mode needs no UDP at all.
+const demo = createBridge({ demo: true });
+const daddr = await demo.listen(0, "127.0.0.1");
+try {
+  const h = await (await fetch(`http://127.0.0.1:${daddr.port}/health`)).json();
+  assert.equal(h.demo, true);
+  assert.equal(h.stale, false);
+} finally {
+  await demo.close();
+}
+
+console.log("ALL PASS (xplane-ipad bridge)");

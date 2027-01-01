@@ -112,6 +112,12 @@ relay extends it off-machine. Shared work either way: dataref→
 `setState` schema + smoothing, radio/AP sync with loop
 prevention, FPL ownership rules.
 
+Update 2027-01-01: the tablet variant of the external display is
+prototyped in `examples/xplane-ipad/` — UDP RREF into a LAN
+bridge, SSE out to one or two iPads running the package displays
+with touch softkeys relayed between them, mirror mode. See
+`docs/xplane-ipad.md`.
+
 ## Risks / unknowns
 
 - CEF device API is weeks old; expect churn, test on the

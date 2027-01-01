@@ -17,6 +17,7 @@ const steps = [
   ["node", ["tools/build-package.mjs"]],
   ["node", ["tools/test-package.mjs"]],
   ["node", ["tools/test-release-notes.mjs"]], // a release's notes are its own changelog section
+  ["node", ["examples/xplane-ipad/test.mjs"]], // X-Plane iPad bridge: RREF codec, mapping, SSE relay
   ["python3", ["tools/test_tiles.py"]], // US tile tree: manifest hashes, wrap, duplicates
   ["npm", ["pack", "--dry-run"]],
   ["node", ["tools/check-screenshots.mjs"]],

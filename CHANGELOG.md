@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+X-Plane iPad displays prototype (`examples/xplane-ipad/`,
+`docs/xplane-ipad.md`): one iPad shows both displays or two show
+PFD and MFD, fed by a zero-dependency Node bridge that subscribes
+to X-Plane datarefs over UDP RREF and pushes state to Safari over
+SSE, with touch softkeys relayed between the pair. Mirror mode —
+the sim flies, the iPads display; nothing is written back yet.
+`--demo` flies a synthetic circuit so it can be tried with no sim.
+
 A flight-plan leg already flown is now drawn thin on the map,
 like a leg outside the segment being flown, instead of thick
 white like the legs still to come in the current segment. The

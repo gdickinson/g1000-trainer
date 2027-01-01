@@ -8,6 +8,13 @@ white like the legs still to come in the current segment. The
 active leg stays magenta and future legs in the current segment
 stay thick white.
 
+ForeFlight feasibility note (`docs/foreflight.md`) with a tested
+zero-dependency UDP bridge prototype
+(`examples/foreflight-bridge/`): a browser cannot send UDP, so a
+localhost host bridge takes trainer state over HTTP and emits
+ForeFlight XGPS/XATT/XTRAFFIC packets to port 49002. Not wired
+into the web shell yet.
+
 ## 0.19.0 — 2027-01-01
 
 Audible annunciations: "Minimums, minimums", "Vertical track",

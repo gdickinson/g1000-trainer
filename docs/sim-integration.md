@@ -3,7 +3,8 @@
 Note for a future contributor. The maintainer has X-Plane but not
 MSFS, and no motion sim to test against, so this is analysis,
 not a roadmap commitment. Researched 2026-12-28 against X-Plane
-12.4.4 / SDK 440.
+12.4.4 / SDK 440. For driving ForeFlight on an iPad from the
+trainer (the reverse direction), see `docs/foreflight.md`.
 
 ## Headline: X-Plane now hosts HTML avionics
 

@@ -9,6 +9,10 @@
 //   node bridge.mjs [httpPort]        (default 8788, localhost)
 //   FF_TARGET=192.168.1.42 node bridge.mjs   unicast to one iPad
 //                                            (default: broadcast)
+//   FF_HOST=0.0.0.0 node bridge.mjs   accept POSTs from the LAN
+//     (bridge on a Pi/other machine than the browser; anyone on
+//     the LAN can then inject a fake ownship — opt-in only)
+//   GET / or /state                   health: posts/sent counts
 //
 // Training only, not for navigation. Anyone who can POST to this
 // process can inject a fake ownship into ForeFlight on the LAN,
@@ -80,11 +84,18 @@ export function createBridge({ target = "255.255.255.255", udpPort = 49002, stal
     // CORS + Private Network Access preflight, so the hosted
     // HTTPS trainer may POST to this localhost bridge.
     res.setHeader("access-control-allow-origin", "*");
-    res.setHeader("access-control-allow-methods", "POST, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
     res.setHeader("access-control-allow-headers", "content-type");
     res.setHeader("access-control-allow-private-network", "true");
     if (req.method === "OPTIONS") return res.writeHead(204).end();
-    if (req.method !== "POST" || req.url !== "/state") return res.writeHead(404).end();
+    const path = String(req.url || "").split("?")[0];
+    // Health check: browsing to /state used to 404, which made a
+    // healthy bridge look dead (found on the Pi, 2027-01-01).
+    if (req.method === "GET" && (path === "/" || path === "/state"))
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(
+        { ok: true, service: "foreflight-bridge", posts, sent,
+          lastPostAgeMs: latest ? Date.now() - latestAt : null }));
+    if (req.method !== "POST" || path !== "/state") return res.writeHead(404).end();
     let body = "";
     req.on("data", c => { body += c; if (body.length > 65536) req.destroy(); });
     req.on("end", () => {
@@ -98,22 +109,41 @@ export function createBridge({ target = "255.255.255.255", udpPort = 49002, stal
   });
   return {
     server,
-    listen: (port, host = "127.0.0.1") => new Promise(r => server.listen(port, host, () => {
-      if (udp && target === "255.255.255.255") udp.setBroadcast(true);
-      r(server.address().port);
-    })),
-    close: () => { timers.forEach(clearInterval); server.close(); if (udp) udp.close(); },
+    listen: (port, host = "127.0.0.1") => new Promise((resolve, reject) => {
+      const onServerError = e => reject(e);
+      server.once("error", onServerError);
+      server.listen(port, host, () => {
+        server.removeListener("error", onServerError);
+        if (!udp || target !== "255.255.255.255") return resolve(server.address().port);
+        // Bind before setBroadcast: on an unbound socket it throws
+        // EBADF and kills the process (found on the Pi, 2027-01-01;
+        // the injected-transport test never exercised this path).
+        const onUdpError = e => reject(e);
+        udp.once("error", onUdpError);
+        udp.bind(0, () => {
+          udp.removeListener("error", onUdpError);
+          udp.setBroadcast(true);
+          resolve(server.address().port);
+        });
+      });
+    }),
+    close: () => { timers.forEach(clearInterval); server.close();
+      if (udp) try { udp.close(); } catch { /* never bound */ } },
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.argv[2]) || 8788;
+  const host = process.env.FF_HOST || "127.0.0.1";
   const target = process.env.FF_TARGET || "255.255.255.255";
   const bridge = createBridge({ target });
-  bridge.listen(port).then(p => {
-    console.log(`foreflight bridge: POST http://localhost:${p}/state -> UDP ${target}:49002 (XGPS/XATT/XTRAFFIC)`);
-    console.log("Now: start the trainer on this computer, Instructor -> ForeFlight -> tick Send to ForeFlight.");
+  bridge.listen(port, host).then(p => {
+    console.log(`foreflight bridge: POST http://${host}:${p}/state -> UDP ${target}:49002 (XGPS/XATT/XTRAFFIC)`);
+    if (host !== "127.0.0.1" && host !== "localhost")
+      console.log("WARNING: FF_HOST binds beyond localhost — anyone on the LAN can POST a fake ownship into ForeFlight. Stop it when not in use.");
+    console.log("Now: start the trainer, Instructor -> ForeFlight -> tick Send to ForeFlight (bridge URL must point at this bridge).");
     console.log("On the iPad (same Wi-Fi): ForeFlight -> More -> Devices -> enable the G1000Trainer simulator source.");
+    console.log(`Health check: open http://${host === "0.0.0.0" ? "localhost" : host}:${p}/state — posts/sent should climb while the sim runs.`);
     console.log("No ownship? Re-run with FF_TARGET=<iPad IP> to unicast instead of broadcast. Ctrl-C stops.");
-  });
+  }).catch(e => { console.error("foreflight bridge failed to start:", e.message); process.exit(1); });
 }

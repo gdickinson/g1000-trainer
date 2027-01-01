@@ -27,11 +27,26 @@ const port = await bridge.listen(0);
 const post = body => fetch(`http://127.0.0.1:${port}/state`, {
   method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
 });
+
+// Health endpoint: browsing to /state must not 404 (a healthy
+// bridge looked dead on the Pi, 2027-01-01).
+for (const p of ["/", "/state"]) {
+  const h = await fetch(`http://127.0.0.1:${port}${p}`);
+  assert.equal(h.status, 200, "health " + p);
+  const j = await h.json();
+  assert.equal(j.ok, true); assert.equal(j.service, "foreflight-bridge");
+  assert.equal(j.posts, 0); assert.equal(j.sent, 0); assert.equal(j.lastPostAgeMs, null);
+}
 let res = await post({ ...s, traffic: [{ lat: 40.9, lon: -74.2, altFt: 4100, vsFpm: 600, airborne: 1, hdgTrue: 280, velKt: 110, callsign: "N4450C" }] });
 assert.equal(res.status, 200);
 assert.equal(res.headers.get("access-control-allow-private-network"), "true");
 res = await post({ ...s, lat: 999 });
 assert.equal(res.status, 400);
+{
+  const j = await (await fetch(`http://127.0.0.1:${port}/state`)).json();
+  assert.equal(j.posts, 1, "health counts posts");
+  assert.equal(typeof j.lastPostAgeMs, "number");
+}
 
 await new Promise(r => setTimeout(r, 1300));
 assert.ok(heard.some(m => m === formatXgps(s)), "XGPS heard: " + heard.join(" | "));
@@ -45,4 +60,17 @@ await new Promise(r => setTimeout(r, 700));
 assert.equal(heard.length, before, "silent when stale");
 
 bridge.close();
+
+// Real dgram path regression: setBroadcast on an unbound socket
+// throws EBADF and crashed the bridge on the Pi (2027-01-01) —
+// the injected transport above never exercised it. No POST here,
+// so nothing is sent (the dev VM forbids UDP sends); bind +
+// setBroadcast + health + close is the path that crashed.
+{
+  const real = createBridge({});
+  const p = await real.listen(0);
+  const j = await (await fetch(`http://127.0.0.1:${p}/state`)).json();
+  assert.equal(j.ok, true, "real-socket bridge health");
+  real.close();
+}
 console.log("foreflight bridge: ALL PASS (" + heard.length + " packets emitted)");

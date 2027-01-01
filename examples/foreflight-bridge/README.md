@@ -9,8 +9,14 @@ an iPad running ForeFlight Mobile on the same LAN.
 ```sh
 node examples/foreflight-bridge/bridge.mjs          # broadcast
 FF_TARGET=192.168.1.42 node examples/foreflight-bridge/bridge.mjs  # one iPad
+FF_HOST=0.0.0.0 node examples/foreflight-bridge/bridge.mjs  # accept POSTs
+        # from the LAN (bridge on another machine than the browser;
+        # anyone on the LAN can then inject a fake ownship)
 node examples/foreflight-bridge/test.mjs            # HTTP->UDP self-test
 ```
+
+Health check: open `http://localhost:8788/state` — JSON with
+`posts`/`sent` counts that should climb while the sim runs.
 
 Then in the trainer: click to start, **Instructor → ForeFlight
 (UDP bridge) → tick Send to ForeFlight** (bridge URL defaults to

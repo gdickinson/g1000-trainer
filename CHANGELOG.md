@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 — 2027-01-01
 
 Audible annunciations: "Minimums, minimums", "Vertical track",
 traffic and terrain/TAWS voice alerts in the guide's wording, as

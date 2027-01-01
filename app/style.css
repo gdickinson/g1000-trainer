@@ -9,6 +9,7 @@ header button,header select,.hbtn{background:#2a2a2a;color:#eee;border:1px solid
 #stage,#units,#units *{-webkit-user-select:none;user-select:none;
  -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #units ::selection{background:transparent}
+/*@bezel-css-start*/
 /* Bezel measured from Guy's RealSimGear photo (Dec 20 2026), basically
    true to life: aperture 524x394 of 800x541 photo, scale 1.954 to
    1024x768 -> unit 1446x946, aperture (211,59), columns 211px.
@@ -71,6 +72,7 @@ header button,header select,.hbtn{background:#2a2a2a;color:#eee;border:1px solid
 .dot{position:absolute;border-radius:50%;background:radial-gradient(circle at 40% 35%,#d8b98a,#a98a5f);pointer-events:none}
 .tick{position:absolute;width:2px;height:16px;background:#ddd;pointer-events:none} /* y808-824 */
 
+/*@bezel-css-end*/
 /* Centre stack between the GDUs: GMA 1347 audio panel + yoke switches.
    Same height as a GDU unit so the three sit on one baseline. */
 .centre-unit{position:relative;width:264px;height:946px;flex:none;transform-origin:top left;

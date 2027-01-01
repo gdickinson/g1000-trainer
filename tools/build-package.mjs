@@ -72,6 +72,13 @@ const audio = `// g1000-trainer/audio ${pkg.version} — voice-alert clips gener
   readApp("voice-clips.js") +
   `\nexport { VOICE_CLIPS };\nexport default { VOICE_CLIPS };\n`;
 
+// The trainer's own bezel chrome, for mountUnit(): extracted from
+// app/style.css between markers so the CSS has one source, never a
+// redrawn copy. Hosts link g1000-trainer/bezel.css.
+const styleCss = fs.readFileSync(new URL("app/style.css", root), "utf8");
+const bezelCss = styleCss.match(/\/\*@bezel-css-start\*\/([\s\S]*?)\/\*@bezel-css-end\*\//);
+if (!bezelCss) throw new Error("app/style.css: bezel-css markers missing");
+
 const dist = new URL("dist/", root);
 fs.mkdirSync(dist, { recursive: true });
 const index = bundle(withData);
@@ -82,6 +89,8 @@ const outputs = {
   "terrain.js": terrain,
   "audio.js": audio,
   "index.global.js": globalBundle(index),
+  "bezel.css": "/* g1000-trainer bezel chrome (mountUnit) — extracted from app/style.css; unofficial, training only. */\n" +
+    "*{box-sizing:border-box}\n" + bezelCss[1].trim() + "\n",
 };
 for (const [name, text] of Object.entries(outputs)) {
   fs.writeFileSync(new URL(name, dist), text);

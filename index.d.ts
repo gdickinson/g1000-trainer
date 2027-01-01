@@ -571,6 +571,17 @@ export interface G1000Instance {
   /** Mount the PFD into an element (creates a canvas) or onto a canvas. Returns the canvas. */
   mountPFD(el: HTMLElement | HTMLCanvasElement): HTMLCanvasElement;
   mountMFD(el: HTMLElement | HTMLCanvasElement): HTMLCanvasElement;
+  /**
+   * Mount a full GDU with the trainer's real bezel chrome (knobs,
+   * AFCS/right keys, 12 softkeys) around the display — the same
+   * unit the web trainer builds. Native size 1446x946,
+   * transform-origin top left; scale the returned element to fit.
+   * The host must load `g1000-trainer/bezel.css`. One unit of each
+   * kind per page. `onControl` fires after a bezel interaction
+   * settles (for syncing several units). Returns the unit element.
+   */
+  mountUnit(el: HTMLElement, unit: "PFD" | "MFD",
+    opts?: { onControl?: (unit: "PFD" | "MFD") => void }): HTMLElement;
   /** Draw both mounted displays once. The host owns the clock. */
   render(): void;
   drawPFD(ctx: CanvasRenderingContext2D): void;

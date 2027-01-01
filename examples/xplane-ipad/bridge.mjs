@@ -261,14 +261,16 @@ export function createBridge(opts = {}) {
           "cache-control": "no-store" });
         return res.end(html);
       }
-      if (url.pathname === "/dist/index.js") {
+      if (url.pathname === "/dist/index.js" || url.pathname === "/dist/bezel.css") {
+        const file = url.pathname.slice(6); // index.js | bezel.css
         try {
-          const js = await readFile(path.join(repoRoot, "dist", "index.js"));
-          res.writeHead(200, { "content-type": "text/javascript",
+          const body = await readFile(path.join(repoRoot, "dist", file));
+          res.writeHead(200, { "content-type": file.endsWith(".css")
+              ? "text/css" : "text/javascript",
             "cache-control": "no-store" });
-          return res.end(js);
+          return res.end(body);
         } catch {
-          return json(503, { error: "dist/index.js missing — run `npm run build` in the repo root first" });
+          return json(503, { error: `dist/${file} missing — run \`npm run build\` in the repo root first` });
         }
       }
       if (url.pathname === "/health") {
@@ -287,10 +289,16 @@ export function createBridge(opts = {}) {
       }
       if (url.pathname === "/control" && req.method === "POST") {
         let body = "";
-        for await (const chunk of req) body += chunk;
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 65536) return json(413, { error: "control event too large" });
+        }
         const ev = JSON.parse(body || "{}");
-        // Only known UI event shapes are relayed between iPads.
-        if (!["softkey", "key", "knob"].includes(ev.type))
+        // Only the UI-state sync shape is relayed between iPads: a
+        // bezel touch on one sends its UI state (pages, menus, bugs)
+        // so the other walks the same menus. Flight fields in it are
+        // stripped by the receiving page; the sim patch wins.
+        if (ev.type !== "uisync" || !ev.ui || typeof ev.ui !== "object")
           return json(400, { error: "unknown control type" });
         posts++;
         broadcast("control", ev);

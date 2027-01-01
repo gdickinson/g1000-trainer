@@ -128,6 +128,17 @@ its `width`/`height` before mounting, to a whole multiple of
   1024×768; if you set a different backing size, rendering scales to
   fit. For small panels, keep the 1024×768 backing store and scale
   with CSS — the bitmap font is drawn at native pixel sizes.
+- `mountUnit(el, "PFD"|"MFD", {onControl})` — a full GDU with the
+  trainer's real bezel chrome (dual knobs, AFCS/right keys, 12
+  softkeys, labels) around the display: the same unit the web
+  trainer builds, not a redraw. Native size 1446×946,
+  `transform-origin: top left` — scale the returned element to fit
+  your panel. Load the bezel stylesheet once:
+  `import "g1000-trainer/bezel.css"` (or link the file; it is
+  extracted from the trainer's own CSS at build time).
+  `onControl(unit)` fires after a bezel interaction settles, for
+  hosts syncing several units. One unit of each kind per page.
+  `examples/xplane-ipad/` uses this for its iPad displays.
 - `render()` — draw both mounted displays once.
   `drawPFD(ctx)` / `drawMFD(ctx)` draw to a context you supply.
 - `setState(patch)` — documented fields: `lat, lon, alt` (indicated
@@ -148,7 +159,7 @@ its `width`/`height` before mounting, to a whole multiple of
   your own in place of the bundled region (below).
 - `setAircraft(idOrConfig)` changes airplane; `aircraft(id)` gives a copy
   of an airplane's config.
-- Controls, if your host builds its own bezel:
+- Controls, if your host builds its own bezel instead of `mountUnit`:
   `softkey("PFD"|"MFD", 0–11)`, `softkeyLabels(unit)` (12 labels,
   for rendering your own softkey row),
   `key("MENU"|"CLR"|"ENT"|"D→"|"FPL"|"PROC", unit?)`,

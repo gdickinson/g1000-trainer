@@ -6,7 +6,11 @@ X-Plane iPad displays prototype (`examples/xplane-ipad/`,
 `docs/xplane-ipad.md`): one iPad shows both displays or two show
 PFD and MFD, fed by a zero-dependency Node bridge that subscribes
 to X-Plane datarefs over UDP RREF and pushes state to Safari over
-SSE, with touch softkeys relayed between the pair. Mirror mode —
+SSE. The iPads show full bezel units — the trainer's own chrome
+(knobs, AFCS/right keys, softkeys) via the new package API
+`mountUnit(el, unit, {onControl})` + `g1000-trainer/bezel.css`
+(extracted from the trainer CSS at build time, one source) — and
+bezel touches relay UI state between the pair. Mirror mode —
 the sim flies, the iPads display; nothing is written back yet.
 `--demo` flies a synthetic circuit so it can be tried with no sim.
 

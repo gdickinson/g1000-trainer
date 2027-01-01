@@ -11,8 +11,14 @@ Yes, and no native code. The iPads run the ordinary package
 displays in Safari; a small zero-dependency Node bridge on the sim
 machine (or any LAN machine) feeds them. One iPad shows both
 displays (`/both`), two iPads show one each (`/pfd`, `/mfd`) and
-stay in sync: touch softkeys/keys/knobs on either are relayed to
-the other through the bridge.
+stay in sync. Each shows a **full bezel unit** — the trainer's own
+chrome (dual concentric knobs, AFCS and right-hand keys, the 12
+softkeys, labels and screws), mounted with the package's
+`mountUnit()` + `g1000-trainer/bezel.css`, the same `buildUnit()`
+and CSS the web trainer uses, scaled to the iPad screen. No
+redrawn softkey row: what you touch is the real bezel, and a touch
+on either iPad relays its UI state (pages, menus, bugs) through
+the bridge so the other walks the same menus.
 
 ## Why a bridge is unavoidable
 
@@ -43,9 +49,8 @@ X-Plane --UDP RREF 30 Hz--> bridge.mjs (sim machine, Node, no deps)
                               |  HTTP page + SSE state @ 20 Hz
                     +---------+---------+
                  iPad /pfd           iPad /mfd
-                 (package PFD,       (package MFD,
-                  touch softkeys)     touch softkeys)
-                    \__ POST /control relayed to the other __/
+                 (full bezel PFD)    (full bezel MFD)
+                    \__ POST /control (UI state) relayed __/
 ```
 
 - **Transport in:** RREF subscriptions, float32 values, attitude/
@@ -68,7 +73,8 @@ X-Plane --UDP RREF 30 Hz--> bridge.mjs (sim machine, Node, no deps)
   the iPads display its state (position, attitude, tapes, bugs,
   radios, engine, CDI/GS as measured readings). Touch controls
   drive the local display instance (pages, softkeys, map range)
-  and are relayed so both iPads agree, but they do not yet change
+  and their UI state is relayed so both iPads agree, but they do
+  not yet change
   anything in the sim. The page therefore starts with no flight
   plan and no FD annunciations of its own.
 
@@ -128,9 +134,9 @@ variation sign, CDI dots-to-full-scale.
    panel rather than a repeater, and it needs the LAN-write
    security question answered first (anyone on the LAN could
    retune the sim).
-4. Bezel-grade touch: larger softkey targets in landscape,
-   dual concentric knob gestures, audio panel keys; package the
-   bridge as a single executable so Node is not a prerequisite.
+4. Audio panel (centre stack) as a third mountable unit, and
+   package the bridge as a single executable so Node is not a
+   prerequisite. (Bezel-grade touch itself is done: full units.)
 5. Failures both ways (`sim/operation/failures/*` ↔ `fail()`),
    traffic, and US-wide tile data on the MFD (the page currently
    uses the package's bundled region).

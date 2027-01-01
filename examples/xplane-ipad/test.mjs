@@ -74,6 +74,8 @@ try {
 
   const page = await (await fetch(base + "/pfd")).text();
   assert.ok(page.includes("createG1000"));
+  assert.ok(page.includes("mountUnit") && page.includes("/dist/bezel.css"),
+    "page mounts the real bezel units, not redrawn softkeys");
 
   let health = await (await fetch(base + "/health")).json();
   assert.equal(health.ok, true);
@@ -108,9 +110,13 @@ try {
   await readUntil("event: state");
   const post = await fetch(base + "/control", { method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type: "softkey", unit: "MFD", index: 3, from: "a" }) });
+    body: JSON.stringify({ type: "uisync", ui: { mfdSoft: 3 }, from: "a" }) });
   assert.equal((await post.json()).ok, true);
-  await readUntil('"index":3');
+  await readUntil('"mfdSoft":3');
+  const big = await fetch(base + "/control", { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "uisync", ui: { pad: "x".repeat(70000) } }) });
+  assert.equal(big.status, 413);
   const bad = await fetch(base + "/control", { method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ type: "eval", code: "x" }) });

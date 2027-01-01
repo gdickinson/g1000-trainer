@@ -16,6 +16,14 @@ and tone PCM from `renderAudio()` / `renderAudioLoop()` — nothing
 sounds until the host plays it. Catalogue and sources:
 `docs/audible.md`.
 
+A teardrop or parallel hold entry now draws the course to be flown
+on the map, not just the racetrack: outbound 30 degrees into the
+holding side, or parallel on the non-holding side, for the leg time
+or distance, then the turn back to intercept the inbound course
+and the fix. It is drawn for the hold being flown and for the next
+hold on the leg into its fix. A direct entry draws nothing extra —
+the racetrack itself is the course.
+
 ## 0.18.0 — 2026-12-31
 
 The map opens track-up, with the 60-second track vector and the

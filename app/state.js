@@ -1794,7 +1794,7 @@ function holdFor(i){ const L=aprLoaded(); if(i<0)return null;
  if(L.hold&&S.proc.missedActive&&i===S.fpl.length-1&&S.fpl[i]===L.hold.fix)return makeHold(L.hold.fix,{...L.hold,dir:"INBOUND",published:true},i);
  return !L.reversed&&i===reversalIdx()?makeHold(L.reversal.fix,{...L.reversal,dir:"INBOUND",published:true,once:true},i):null; }
 function reversalIdx(){ const L=aprLoaded(); return L&&L.reversal&&L.legs===L.all?S.fpl.indexOf(L.reversal.fix,L.start):-1; }
-function enterHold(h){ S.holds=S.holds.filter(x=>x!==h); if(S.hold&&S.hold!==h&&S.hold.idx!==h.idx)S.holds.push(S.hold); S.hold=h; Object.assign(h,{active:true,part:"OUT",since:null,entry:holdEntry(h,S.trk),turning:true,out:null,in0:null});
+function enterHold(h){ S.holds=S.holds.filter(x=>x!==h); if(S.hold&&S.hold!==h&&S.hold.idx!==h.idx)S.holds.push(S.hold); S.hold=h; Object.assign(h,{active:true,part:"OUT",since:null,entry:holdEntry(h,S.trk),entryFrom:S.trk,turning:true,out:null,in0:null});
  if(h.once)aprLoaded().reversed=true;
  S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; if(h.idx>0)S.fplActive=h.idx-1;
  S.seqSuspended=true; gpsCrs(); }

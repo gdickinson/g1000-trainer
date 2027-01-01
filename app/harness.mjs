@@ -1883,6 +1883,38 @@ console.log("ALL PASS (NRST/TMR)");
    if(api.holdEntry({course:90,dir:"INBOUND",turn},hdg)!==want(rel))bad.push(turn+rel);
    if(api.holdEntry({course:90,dir:"INBOUND",turn},hdg+.04)!==want(rel))bad.push(turn+rel+"+");}
   A(!bad.length,"hold entry sectors swept every 5 degrees, left and right: "+bad.join(" "));}
+ // The entry course is drawn on the map, not just flown [AIM 5-3-8]:
+ // teardrop outbound into the holding side, parallel outbound on the
+ // non-holding side, each turning back to the fix; direct has none
+ {const gs=S.gs;S.gs=105;
+  for(const turn of["RIGHT","LEFT"])for(const[rel,want]of[[145,"TEARDROP"],[225,"PARALLEL"]]){
+   const h={course:90,dir:"INBOUND",mode:"TIME",len:1,turn},
+    arr=90+(turn==="LEFT"?-rel:rel),p=api.holdEntryPath(h,want,arr),
+    a=p.map(q=>q[0]),b=p.map(q=>q[1]);
+   A(p&&p.length>60&&Math.min(...a)<-1.2&&p.at(-1).join()==="0,0",
+    turn+" "+want.toLowerCase()+" entry course drawn out and back to the fix: "+
+    Math.min(...a).toFixed(2)+" NM out, "+p.length+" points");
+   A(want==="TEARDROP"?Math.max(...b)>.4&&Math.min(...b)>-.2:Math.min(...b)<-.1,
+    turn+" "+want.toLowerCase()+" on the "+(want==="TEARDROP"?"holding":"non-holding")+
+    " side: "+Math.min(...b).toFixed(2)+".."+Math.max(...b).toFixed(2)+" NM");}
+  A(api.holdEntryPath({course:90,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT"},"DIRECT",90)===null,
+   "direct entry: the racetrack is the course, nothing extra drawn");
+  // And on the map itself, in magenta, while the entry is being flown
+  plan("SAX","HUO","IGN");api.loadHold("HUO",{course:90,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT"});
+  const fix=api.wpt("HUO");Object.assign(S,fix,{hdg:235,trk:235,gs:105});api.enterHold(S.hold);
+  A(S.hold.entry==="TEARDROP"&&S.hold.entryFrom===235,"entry and its arrival track kept: "+S.hold.entry+" from "+S.hold.entryFrom);
+  const segs=[],cols=[];let cur=null;
+  const cc=new Proxy({},{get:(o,k)=>k in o?o[k]:k==="moveTo"?(x,y)=>{cur=[x,y];}:
+   k==="lineTo"?(x,y)=>{segs.push([...(cur||[x,y]),x,y]);cols.push(cc.strokeStyle);cur=[x,y];}:
+   k==="measureText"?()=>({width:10}):
+   k==="createLinearGradient"||k==="createRadialGradient"?()=>({addColorStop(){}}):()=>{},
+   set:(o,k,v)=>(o[k]=v,true)});
+  const orient=S.mfd.orient;S.mfd.orient="N-UP";S.mfd.panX=S.mfd.panY=0;
+  Object.assign(S,fix);api.drawMapSymbols(cc,400,400,40,[0,0,800,800],[]);
+  S.mfd.orient=orient;
+  const mag=segs.filter((s,i)=>cols[i]==="#FF00FF");
+  A(mag.length>200,"teardrop entry course segments on the map in magenta: "+mag.length);
+  S.gs=gs;}
  // Flown at the sim's max rate (0.25 s a call): each entry, left and right,
  // in a 30 kt crosswind, and distance legs. Inbound 090 at HUO, so a north
  // wind pushes a right-hand pattern wider and a left-hand one across the

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>G1000 display — X-Plane iPad (unofficial, training only)</title>
+<!-- The trainer's own bezel chrome, served verbatim from the package
+     build (dist/bezel.css, extracted from app/style.css). The units
+     below are mountUnit(): the same buildUnit() knobs/keys/softkeys
+     as the web trainer, not a redrawn approximation. -->
+<link rel="stylesheet" href="/dist/bezel.css">
+<style>
+ html,body{margin:0;height:100%;background:#000;color:#ddd;
+  font-family:system-ui,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ #wrap{display:flex;flex-direction:column;height:100dvh}
+ #panels{flex:1;display:flex;gap:6px;padding:6px;min-height:0;align-items:center;justify-content:center}
+ #panels.stack{flex-direction:column}
+ .panel{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;width:100%;height:100%}
+ .scaler{position:relative;flex:none}
+ .scaler .unit{position:absolute;left:0;top:0;touch-action:none}
+ #bar{display:flex;gap:6px;align-items:center;padding:2px 8px}
+ #bar button{background:#1c1c1e;color:#eee;border:1px solid #444;border-radius:8px;
+  min-height:36px;padding:0 12px;font-size:13px;font-weight:600;touch-action:manipulation}
+ #status{margin-left:auto;font-size:13px;color:#9c9}
+ #status.stale{color:#f66}
+ /* Swipe mode (one iPad): one unit fullscreen, the other parked
+    off-screen; swipe left/right on the display to switch. */
+ #panels.swipe{position:relative;overflow:hidden;padding:0}
+ #panels.swipe .panel{position:absolute;inset:0;transition:transform .25s ease}
+ #swap{display:none}
+ #swap.on{display:flex;gap:6px}
+ #swap button[aria-pressed="true"]{background:#2c4a2c}
+</style></head><body>
+<div id="wrap">
+ <div id="panels"></div>
+ <div id="bar">
+  <button id="full">Fullscreen</button>
+  <span id="swap"><button id="showPfd">PFD</button><button id="showMfd">MFD</button></span>
+  <span id="status">connecting…</span>
+ </div>
+</div>
+<script type="module">
+import { createG1000 } from "/dist/index.js";
+
+// Role from the path the bridge served: /pfd, /mfd, /both (side by
+// side) or /swipe (one iPad: one unit fullscreen, swipe left/right
+// on the display to switch PFD <-> MFD).
+// ?aircraft=172S|182T|DA40 picks the type (default 172S, the
+// X-Plane G1000 default).
+const q = new URLSearchParams(location.search);
+const role = location.pathname.includes("swipe") ? "SWIPE"
+  : location.pathname.includes("mfd") ? "MFD"
+  : location.pathname.includes("both") ? "BOTH" : "PFD";
+const units = (role === "BOTH" || role === "SWIPE") ? ["PFD", "MFD"] : [role];
+
+const aircraft = q.get("aircraft") || "172S";
+const g = createG1000({ aircraft });
+// The sim's per-cylinder temperature arrays populate all 12 slots
+// even on a 4-cylinder engine; trim to the type being displayed.
+const CYLINDERS = { "172S": 4, "182T": 6, "DA40": 4 }[aircraft] || 6;
+// Mirror mode: X-Plane owns the flight plan and autopilot, so start
+// with neither of the package's defaults showing. (Syncing the
+// sim's plan/AP modes in is the next step — docs/xplane-ipad.md.)
+g.setFlightPlan([]);
+if (g.state.afcs?.fd) g.afcs("FD");
+
+// Full bezel units (1446x946 native), scaled to fit each panel.
+const UNIT_W = 1446, UNIT_H = 946;
+const panels = document.getElementById("panels");
+const scalers = [];
+for (const unit of units) {
+  const panel = document.createElement("div"); panel.className = "panel";
+  const scaler = document.createElement("div"); scaler.className = "scaler";
+  panel.appendChild(scaler);
+  panels.appendChild(panel);
+  const host = g.mountUnit(scaler, unit, {
+    onControl: () => sendUi(),
+    // Drive mode: forward every bezel interaction to the bridge,
+    // which maps it to the sim's own G1000 commands (allowlist).
+    // Harmless in mirror mode: the bridge refuses with 403.
+    onControlEvent: (u, event) => {
+      fetch("/control", { method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "drive", unit: u, event,
+          token: q.get("token") || undefined }) }).catch(() => {});
+    },
+  });
+  scalers.push({ panel, scaler, host });
+}
+let swipeIdx = 0; // SWIPE: 0 = PFD, 1 = MFD
+function showUnit(i) {
+  swipeIdx = Math.max(0, Math.min(units.length - 1, i));
+  scalers.forEach(({ panel }, j) => {
+    panel.style.transform = role === "SWIPE"
+      ? `translateX(${(j - swipeIdx) * 100}%)` : "";
+  });
+  document.getElementById("showPfd").setAttribute("aria-pressed", swipeIdx === 0);
+  document.getElementById("showMfd").setAttribute("aria-pressed", swipeIdx === 1);
+}
+if (role === "SWIPE") {
+  panels.classList.add("swipe");
+  document.getElementById("swap").classList.add("on");
+  document.getElementById("showPfd").onclick = () => showUnit(0);
+  document.getElementById("showMfd").onclick = () => showUnit(1);
+  // Swipe on the display glass (canvas/panel), not on knobs/keys:
+  // left reveals the MFD (the right-hand unit), right the PFD.
+  let down = null;
+  panels.addEventListener("pointerdown", (e) => {
+    down = (e.target.tagName === "CANVAS" || e.target === panels ||
+      e.target.classList?.contains("panel") ||
+      e.target.classList?.contains("scaler") ||
+      e.target.classList?.contains("unit"))
+      ? { x: e.clientX, y: e.clientY } : null;
+  });
+  panels.addEventListener("pointerup", (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    down = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy))
+      showUnit(swipeIdx + (dx < 0 ? 1 : -1));
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") showUnit(swipeIdx + 1);
+    if (e.key === "ArrowRight") showUnit(swipeIdx - 1);
+  });
+}
+function fit() {
+  panels.classList.toggle("stack",
+    role === "BOTH" && innerHeight > innerWidth);
+  for (const { panel, scaler, host } of scalers) {
+    const s = Math.min(panel.clientWidth / UNIT_W, panel.clientHeight / UNIT_H);
+    scaler.style.width = UNIT_W * s + "px";
+    scaler.style.height = UNIT_H * s + "px";
+    host.style.transform = `scale(${s})`;
+  }
+}
+addEventListener("resize", fit);
+addEventListener("orientationchange", () => setTimeout(fit, 50));
+fit();
+if (role === "SWIPE") showUnit(0);
+
+// Bezel touches drive this instance directly (real knobs/keys). To
+// keep the other iPad in step, relay the UI state after each
+// interaction: the whole state minus the flight fields the bridge
+// patch owns (those arrive over SSE 20x/s and win on arrival).
+const me = Math.random().toString(36).slice(2);
+const FLIGHT = ["lat","lon","alt","altTrue","hdg","trk","pitch","roll",
+  "slip","ias","tas","gs","vs","magvar","windDir","windSpd","oat",
+  "throttle","prop","mixture","time","engine","com","nav","measured",
+  "afcs","hdgBug","altBug","crs","baro"];
+function sendUi() {
+  const ui = JSON.parse(JSON.stringify(g.state));
+  for (const k of FLIGHT) delete ui[k];
+  fetch("/control", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "uisync", ui, from: me }) }).catch(() => {});
+}
+function applyUi(ui) {
+  if (!ui || typeof ui !== "object") return;
+  for (const k of FLIGHT) delete ui[k];
+  Object.assign(g.state, ui);
+}
+document.getElementById("full").onclick = () =>
+  document.documentElement.requestFullscreen?.().catch(() => {});
+// Keep the iPad awake while flying (Safari 16.4+; harmless elsewhere).
+navigator.wakeLock?.request("screen").catch(() => {});
+
+// State in over SSE; render on rAF with light attitude smoothing
+// between bridge pushes (20 Hz) so tapes don't step.
+const status = document.getElementById("status");
+let latest = null, shown = null;
+const es = new EventSource("/events");
+es.addEventListener("state", (e) => {
+  const { patch, meta } = JSON.parse(e.data);
+  latest = patch;
+  status.textContent = meta.demo ? "DEMO flight"
+    : meta.stale ? "NO X-PLANE DATA — check sim/bridge"
+    : `X-Plane live${meta.drive ? " · DRIVE" : " · mirror"} · ${meta.clients} display(s)`;
+  status.className = meta.stale && !meta.demo ? "stale" : "";
+});
+es.addEventListener("control", (e) => {
+  const ev = JSON.parse(e.data);
+  if (ev.from !== me && ev.type === "uisync") applyUi(ev.ui);
+});
+es.onerror = () => { status.textContent = "bridge disconnected — retrying…";
+  status.className = "stale"; };
+
+const lerpAngle = (a, b, f) => a + (((b - a + 540) % 360) - 180) * f;
+function frame() {
+  if (latest) {
+    if (!shown) shown = { ...latest };
+    else {
+      const f = 0.35, prev = shown;
+      shown = { ...latest };
+      for (const k of ["pitch", "roll", "ias", "alt", "vs"])
+        if (typeof latest[k] === "number" && typeof prev[k] === "number")
+          shown[k] = prev[k] + (latest[k] - prev[k]) * f;
+      if (typeof latest.hdg === "number")
+        shown.hdg = lerpAngle(prev.hdg ?? latest.hdg, latest.hdg, f);
+    }
+    if (shown.engine?.chts || shown.engine?.egts)
+      shown = { ...shown, engine: { ...shown.engine,
+        chts: shown.engine.chts?.slice(0, CYLINDERS),
+        egts: shown.engine.egts?.slice(0, CYLINDERS) } };
+    if (shown.afcs) shown = { ...shown,
+      afcs: { ...g.state.afcs, ...shown.afcs } };
+    g.setState(shown);
+    g.render();
+  }
+  requestAnimationFrame(frame);
+}
+g.render();
+requestAnimationFrame(frame);
+</script>
+</body></html>

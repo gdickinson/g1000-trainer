@@ -12,9 +12,10 @@ function ctx2d() {
     { get(t, k) { if (k in t) return t[k]; return () => { drawCalls++; }; },
       set(t, k, v) { t[k] = v; return true; } });
 }
+const byId = new Map();
 class El {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.style = {}; this.dataset = {}; }
-  appendChild(c) { this.children.push(c); return c; }
+  appendChild(c) { this.children.push(c); if (c.id) byId.set(c.id, c); return c; }
   addEventListener() {}
   getContext() { return ctx2d(); }
   querySelectorAll() { return []; }
@@ -23,7 +24,7 @@ class El {
 }
 globalThis.document = {
   createElement: t => new El(t),
-  getElementById: () => new El("div"),
+  getElementById: id => byId.get(id) || new El("div"),
   body: new El("body"),
 };
 let fetches = 0;
@@ -264,6 +265,34 @@ A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] ==
   A(at(dashed("PFD", 700, 1010), 504), "blank waypoint window on the PFD: a line of dashes for the facility");
   const mfd = dashed("MFD", 20, 270);
   A(mfd.filter(([y]) => y > 90 && y < 145).length >= 2, "and on the MFD, for the facility and the city");
+}
+
+// mountUnit: the trainer's real bezel chrome (buildUnit), not a redraw.
+{
+  const g = createG1000(), host = new El("div");
+  const events = [];
+  const unit = g.mountUnit(host, "PFD",
+    { onControlEvent: (u, e) => events.push([u, e]) });
+  A(unit.className === "unit" && host.children[0] === unit,
+    "mountUnit builds the bezel unit in the host");
+  A(unit.children.some(c => c.tagName === "CANVAS"),
+    "bezel unit carries its display canvas");
+  A(unit.children.filter(c => String(c.className).includes("knob")).length >= 8 &&
+    unit.children.filter(c => String(c.className).includes("skey")).length === 12,
+    "bezel has its knobs and 12 softkeys");
+  let threw = false;
+  try { g.mountUnit(new El("div"), "XXX"); } catch { threw = true; }
+  A(threw, "mountUnit rejects an unknown unit");
+  const css = fs.readFileSync(new URL("../dist/bezel.css", import.meta.url), "utf8");
+  A(css.includes(".unit{") && css.includes(".knob{") && css.includes(".skey{"),
+    "dist/bezel.css carries the trainer bezel CSS");
+  // Semantic bezel events for hosts driving an external sim.
+  const fpl = unit.children.find(c => c.textContent === "FPL");
+  fpl.onclick();
+  A(events.length === 1 && events[0][0] === "PFD" &&
+    events[0][1].type === "key" && events[0][1].control === "FPL",
+    "onControlEvent reports a bezel key semantically");
+  g.render(); g.destroy();
 }
 
 const before = drawCalls;

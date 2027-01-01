@@ -29,6 +29,7 @@
       "types": "./index.d.ts"
     },
     "./global": "./dist/index.global.js",
+    "./bezel.css": "./dist/bezel.css",
     "./package.json": "./package.json",
     "./audio": {
       "default": "./dist/audio.js",

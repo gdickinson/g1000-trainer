@@ -55,12 +55,63 @@ export function createG1000(options = {}) {
     const slot = which === "PFD" ? pkgPfd : pkgMfd;
     if (!slot || pkgDestroyed) return;
     const { canvas, ctx } = slot;
-    if (slot.created) fitCanvas(ctx);
+    if (slot.created || slot.bezel) fitCanvas(ctx);
     ctx.save();
     if (canvas.width !== DISPLAY_WIDTH || canvas.height !== DISPLAY_HEIGHT)
       ctx.scale(canvas.width / DISPLAY_WIDTH, canvas.height / DISPLAY_HEIGHT);
     if (which === "PFD") drawPFD(ctx); else drawMFD(ctx);
     ctx.restore();
+  }
+
+  // The trainer's real bezel chrome around a display: the same
+  // buildUnit() the web trainer uses (knobs, AFCS/right keys, 12
+  // softkeys, labels, screws), not a redraw. Native size 1446x946,
+  // transform-origin top left — the host scales it to fit. The host
+  // must also load g1000-trainer/bezel.css. opts.onControl(unit) is
+  // called after any bezel interaction settles, for hosts syncing
+  // several units. opts.onControlEvent(unit, event) reports each
+  // interaction semantically as it happens — {type:"knob", control,
+  // ring:"inner"|"outer", dir} per detent, {type:"push"|"dblpush",
+  // control}, {type:"key", control}, {type:"softkey", index 1-12} —
+  // for hosts driving an external sim from the bezel. Control names
+  // are the bezel labels: "NAV VOL", "NAV tuning", "NAV SWAP", "HDG",
+  // "ALT", "AP"/"FD"/… (AFCS), "CRS/BARO", "RANGE", "PAN ▲"…, "D→",
+  // "MENU", "FPL", "PROC", "CLR", "ENT", "FMS", "COM tuning",
+  // "COM SWAP", "COM VOL". One unit of each kind per page (the bezel builder
+  // addresses units by id, as in the trainer).
+  function mountUnit(el, unit, opts = {}) {
+    const which = String(unit).toUpperCase();
+    if (which !== "PFD" && which !== "MFD")
+      throw new TypeError('mountUnit: unit must be "PFD" or "MFD"');
+    if (!el || typeof el !== "object" || !el.appendChild)
+      throw new TypeError("mountUnit: element required");
+    if (typeof document === "undefined" || !document.createElement)
+      throw new Error("mountUnit: no DOM");
+    const id = which === "PFD" ? "pfdUnit" : "mfdUnit";
+    const existing = document.getElementById && document.getElementById(id);
+    if (existing && existing.isConnected)
+      throw new Error("mountUnit: a " + which + " unit is already mounted on this page");
+    const host = document.createElement("section");
+    host.id = id;
+    el.appendChild(host);
+    if (opts.onControlEvent)
+      bezelControlHook = (hostId, ev) =>
+        opts.onControlEvent(/pfd/i.test(hostId) ? "PFD" : "MFD", ev);
+    const ctx = buildUnit(id, which === "PFD");
+    const canvas = (ctx && ctx.canvas) || host.children?.[0] || null;
+    const slot = { canvas, ctx, created: true, bezel: true, host };
+    if (which === "PFD") pkgPfd = slot; else pkgMfd = slot;
+    if (opts.onControl && host.addEventListener) {
+      let queued = false;
+      const notify = () => {
+        if (queued) return; queued = true;
+        setTimeout(() => { queued = false; opts.onControl(which); }, 0);
+      };
+      for (const ev of ["click", "wheel", "pointerup", "contextmenu", "dblclick"])
+        host.addEventListener(ev, notify, true);
+    }
+    pkgDraw(which);
+    return host;
   }
 
   function setState(patch = {}) {
@@ -142,6 +193,7 @@ export function createG1000(options = {}) {
     state: S,
     mountPFD: el => pkgMount(el, "PFD"),
     mountMFD: el => pkgMount(el, "MFD"),
+    mountUnit,
     render() { pkgDraw("PFD"); pkgDraw("MFD"); },
     drawPFD: ctx => drawPFD(ctx),
     drawMFD: ctx => drawMFD(ctx),
@@ -277,8 +329,10 @@ export function createG1000(options = {}) {
       api.stop();
       pkgDestroyed = true;
       clearTimeout(pkgWxTimer);
-      for (const slot of [pkgPfd, pkgMfd])
-        if (slot && slot.created && slot.canvas.remove) slot.canvas.remove();
+      for (const slot of [pkgPfd, pkgMfd]) {
+        if (slot && slot.host && slot.host.remove) slot.host.remove();
+        else if (slot && slot.created && slot.canvas && slot.canvas.remove) slot.canvas.remove();
+      }
       pkgPfd = pkgMfd = null;
     },
   };

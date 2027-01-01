@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+X-Plane iPad displays prototype (`examples/xplane-ipad/`,
+`docs/xplane-ipad.md`): one iPad shows both displays or two show
+PFD and MFD, fed by a zero-dependency Node bridge that subscribes
+to X-Plane datarefs over UDP RREF and pushes state to Safari over
+SSE. The iPads show full bezel units — the trainer's own chrome
+(knobs, AFCS/right keys, softkeys) via the new package API
+`mountUnit(el, unit, {onControl})` + `g1000-trainer/bezel.css`
+(extracted from the trainer CSS at build time, one source) — and
+bezel touches relay UI state between the pair. Mirror mode by
+default — the sim flies, the iPads display. With `--drive`, bezel
+touches are forwarded as X-Plane's own G1000 commands
+(`sim/GPS/g1000n1_*`/`g1000n3_*`, fixed allowlist, optional token,
+rate-limited), so the iPads command radios, bugs, AFCS and the
+FMS flight plan; AP annunciations mirror back from the sim's
+status datarefs. `mountUnit` gained `onControlEvent(unit, event)`
+reporting each bezel interaction semantically. `--demo` flies a
+synthetic circuit so it can be tried with no sim. `/swipe` puts
+one fullscreen unit on a single iPad, swipe left/right on the
+display to switch PFD ↔ MFD. Verified live on the maintainer's
+install (2027-01-01, photo in `docs/xplane-ipad.md`): mirror,
+drive and swipe all confirmed against the Laminar 172.
+Parked or taxiing slowly, track is pinned to heading below 5 kt
+groundspeed instead of following the sim's jittering ground-track
+angle, which swung the track-up map and HSI track pointer.
+Engine readings verified live against the Laminar 172: RPM from
+`engine_speed_rpm` (the old dataref read 0 with the engine
+running), per-cylinder CHT/EGT from the always-Celsius
+`*_CYL_deg_cel` arrays trimmed to the type, oil temperature no
+longer double-converted (the sim's `deg_C` oil dataref is
+Fahrenheit on the 172 — it read 310 °F and flashed off-scale;
+conversion now follows the aircraft's `acf_oilT_is_C` flag), and
+magnetic variation sign corrected (sim west-positive, package
+east-positive).
+
 A flight-plan leg already flown is now drawn thin on the map,
 like a leg outside the segment being flown, instead of thick
 white like the legs still to come in the current segment. The

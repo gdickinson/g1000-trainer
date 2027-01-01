@@ -6,6 +6,23 @@ export const VERSION: string;
 export const DISPLAY_WIDTH: 1024;
 export const DISPLAY_HEIGHT: 768;
 
+/** One bezel interaction, as mountUnit's onControlEvent reports it. */
+export interface BezelControlEvent {
+  type: "knob" | "push" | "dblpush" | "key" | "softkey";
+  /** Bezel label: "NAV VOL", "NAV tuning", "NAV SWAP", "HDG", "ALT",
+   *  AFCS keys ("AP", "FD", "NAV", "APR", "VS", "FLC", "BC", "VNV",
+   *  "NOSE UP", "NOSE DN"), "CRS/BARO", "RANGE", "PAN ▲" (etc.),
+   *  "D→", "MENU", "FPL", "PROC", "CLR", "ENT", "FMS",
+   *  "COM tuning", "COM SWAP", "COM VOL", "SOFTKEY". */
+  control: string;
+  /** Knob detents: which ring turned. */
+  ring?: "inner" | "outer";
+  /** Knob detents: +1 clockwise, -1 counter-clockwise. */
+  dir?: 1 | -1;
+  /** Softkeys: 1-12, left to right. */
+  index?: number;
+}
+
 export interface Waypoint {
   id: string;
   lat: number;
@@ -571,6 +588,22 @@ export interface G1000Instance {
   /** Mount the PFD into an element (creates a canvas) or onto a canvas. Returns the canvas. */
   mountPFD(el: HTMLElement | HTMLCanvasElement): HTMLCanvasElement;
   mountMFD(el: HTMLElement | HTMLCanvasElement): HTMLCanvasElement;
+  /**
+   * Mount a full GDU with the trainer's real bezel chrome (knobs,
+   * AFCS/right keys, 12 softkeys) around the display — the same
+   * unit the web trainer builds. Native size 1446x946,
+   * transform-origin top left; scale the returned element to fit.
+   * The host must load `g1000-trainer/bezel.css`. One unit of each
+   * kind per page. `onControl` fires after a bezel interaction
+   * settles (for syncing several units); `onControlEvent` reports
+   * each interaction semantically as it happens, for hosts driving
+   * an external sim from the bezel. Returns the unit element.
+   */
+  mountUnit(el: HTMLElement, unit: "PFD" | "MFD",
+    opts?: {
+      onControl?: (unit: "PFD" | "MFD") => void;
+      onControlEvent?: (unit: "PFD" | "MFD", event: BezelControlEvent) => void;
+    }): HTMLElement;
   /** Draw both mounted displays once. The host owns the clock. */
   render(): void;
   drawPFD(ctx: CanvasRenderingContext2D): void;

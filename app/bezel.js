@@ -34,6 +34,12 @@ function knobAngleDelta(a0,a1){ let d=a1-a0;
  while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI; return d; }
 const KNOB_DETENT_RAD=Math.PI/5; // 36deg of finger travel = 1 detent
 const KNOBS=[]; // registry for mobile scrub sheet (label/unit/dual/turn/push)
+// Semantic bezel-control events for hosts driving an external sim
+// (package mountUnit onControlEvent): every knob detent/push, key and
+// softkey reports {type, control, ring?, dir?, index?} with the host
+// unit id. Null in the trainer, so behaviour there is unchanged.
+let bezelControlHook=null;
+function bezelEmit(unit,ev){ if(bezelControlHook){ try{bezelControlHook(unit,ev);}catch(_){} } }
 if(typeof globalThis!=="undefined"){ globalThis.KNOBS=KNOBS; globalThis.knobRing=knobRing; globalThis.knobAngleDelta=knobAngleDelta; globalThis.KNOB_DETENT_RAD=KNOB_DETENT_RAD; globalThis.fmsPageGroup=fmsPageGroup; globalThis.FMS_GROUPS=FMS_GROUPS; }
 function el(tag,cls,txtv){const e=document.createElement(tag);if(cls)e.className=cls;if(txtv!=null)e.textContent=txtv;return e;}
 function knobArrows(host,x,y,d,dual){ // white rotation arrows baked around knobs in bezel art
@@ -70,7 +76,10 @@ function knobArrows(host,x,y,d,dual){ // white rotation arrows baked around knob
 const KNOB_FACE={
  notches:[90,210,330].map(a=>`<circle cx="${(50*Math.cos(a*Math.PI/180)).toFixed(1)}" cy="${(50*Math.sin(a*Math.PI/180)).toFixed(1)}" r="21"/>`).join(""),
  triangle:'<path d="M0,-31 L26.8,15.5 L-26.8,15.5 Z"/>'};
-function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.getElementById(unit); const k=el("div","knob");k.style.cssText=`left:${x-d/2}px;top:${y-d/2}px;width:${d}px;height:${d}px`;k.innerHTML="<span class=\"inner\"></span><span class=\"ptr\"></span>";
+function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.getElementById(unit);
+ const control=label.split(" —")[0];
+ if(pushFn){ const pf=pushFn; pushFn=()=>{ pf(); bezelEmit(unit,{type:"push",control}); }; }
+ if(opts&&opts.dblFn){ const df=opts.dblFn; opts={...opts,dblFn:()=>{ df(); bezelEmit(unit,{type:"dblpush",control}); }}; } const k=el("div","knob");k.style.cssText=`left:${x-d/2}px;top:${y-d/2}px;width:${d}px;height:${d}px`;k.innerHTML="<span class=\"inner\"></span><span class=\"ptr\"></span>";
  k.title=label+(dual?" — wheel/drag outer ring vs inner disc by radius, Shift flips ring, click centre pushes, click ring steps +1, right-click steps −1":" — wheel/drag rotates, click pushes, right-click steps −1");
  if(d>=24&&!(opts&&opts.arrows===false))knobArrows(host,x,y,d,dual);
  const innerEl=k.children&&k.children[0],ptr=k.children&&k.children[1];
@@ -88,7 +97,7 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
    if(dual&&ring==="outer"){ptr.style.top="1%";ptr.style.height="13%";ptr.style.transformOrigin="50% 377%";}
    else if(dual){ptr.style.top="17%";ptr.style.height="20%";ptr.style.transformOrigin="50% 165%";}
    ptr.style.transform=`rotate(${ang[ring]}deg)`; }
-  fn(dir,ring==="outer",!!sh); };
+  fn(dir,ring==="outer",!!sh); bezelEmit(unit,{type:"knob",control,ring,dir}); };
  // Ring under the pointer; null outside the knob disc. Coordinate-less
  // synthetic events default to outer for wheel/right-click (coarse ring)
  // and inner for click (push), matching the pre-radius behaviour.
@@ -219,7 +228,10 @@ function makeKey(unit,x,y,label,fn,w=66,h=35,cls){ const host=document.getElemen
    '<path d="M12 2.8V15.2H15.5A6.2 6.2 0 0 0 15.5 2.8Z" fill="none" stroke="#f0f0f0" stroke-width="2"/>'+
    '<path d="M5.5 9H26" stroke="#f0f0f0" stroke-width="1.1"/><path d="M25 4.4L33.5 9L25 13.6Z" fill="#f0f0f0"/></svg>';
   b.style.lineHeight="0"; }
- b.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;b.onclick=fn;host.appendChild(b);return b; }
+ b.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+ const control=label==="⇄"?(x<600?"NAV SWAP":"COM SWAP"):label;
+ b.onclick=()=>{ fn(); bezelEmit(unit,{type:"key",control}); };
+ host.appendChild(b);return b; }
 // A canvas of the display's 1024 by 768 is stretched on a high-density
 // screen, and everything on it is blurred. This gives it 1 to 3 times the
 // pixels, as many as it takes up on the screen; drawing stays in display px.
@@ -252,7 +264,7 @@ function buildUnit(unit,isPFD){
     t=setTimeout(()=>{held=true;const i=(S.tuneCom||"COM1")==="COM2"?1:0;
      S.com[i].a=121.5;},2000);});
    ck.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
-   ck.onclick=()=>{if(!held)swapFreq(S.tuneCom||"COM1");};}}
+   ck.onclick=()=>{if(!held){swapFreq(S.tuneCom||"COM1");bezelEmit(unit,{type:"key",control:"COM SWAP"});}};}}
  // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
  // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
  makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",hdgBugBy,()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
@@ -280,14 +292,14 @@ function buildUnit(unit,isPFD){
    ptrToggle(); },0,{arrows:false}); // push = pan cursor on/off [guide]; centre on exit [I]
  // The Joystick pushed to a side: moves the pointer, the inset or the chart, again while it is held
  for(const[s,x,y,dx,dy]of[["\u25b2",1338,471,0,-1],["\u25bc",1338,561,0,1],["\u25c0",1293,516,-1,0],["\u25b6",1383,516,1,0]]){const b=el("button","joy");b.textContent=s;b.title="Joystick: move the pointer";b.style.cssText=`position:absolute;left:${x-12}px;top:${y-12}px;width:24px;height:24px`;
-  let t=null;const go=()=>joyMove(onPfd(unit),dx*14,dy*14),off=()=>{if(t)clearInterval(t);t=null;};
+  let t=null;const go=()=>{joyMove(onPfd(unit),dx*14,dy*14);bezelEmit(unit,{type:"key",control:"PAN "+s});},off=()=>{if(t)clearInterval(t);t=null;};
   if(b.addEventListener){b.addEventListener("pointerdown",()=>{go();off();t=setInterval(go,70);});for(const e of["pointerup","pointerleave","pointercancel"])b.addEventListener(e,off);b.addEventListener("click",e=>{if(e&&e.detail===0)go();});} // by keyboard too
   host.appendChild(b);}
  RKEYS.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?1342:1268,616+r*53,lab,()=>rightKey(lab,isPFD));
   if(lab==="CLR"&&b.addEventListener){let t=null,held=false;
    b.addEventListener("pointerdown",()=>{held=false;t=setTimeout(()=>{held=true;clrPress(true,onPfd(unit));},700);});
    b.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
-   b.onclick=()=>{if(!held)rightKey("CLR",isPFD);};} })); // CLR tap back-out, hold NAV MAP [guide]
+   b.onclick=()=>{if(!held){rightKey("CLR",isPFD);bezelEmit(unit,{type:"key",control:"CLR"});}};} })); // CLR tap back-out, hold NAV MAP [guide]
  // FMS: outer ring page group, inner disc page-within-group / cursor
  makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", (d,outer)=>{ const isPFD=onPfd(unit); S.fmsUnit=unitName(isPFD); if(isPFD){
    if(fmsWinTurn("PFD",d,outer));
@@ -328,7 +340,7 @@ function buildUnit(unit,isPFD){
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
  for(let i=0;i<12;i++){ const b=el("button","skey"); b.innerHTML='<span class="tri">▲</span>';
   b.style.cssText=`left:${253.7+85.45*i-35}px;top:855px`;
-  b.onclick=()=>{b.classList.add("pressed");setTimeout(()=>b.classList.remove("pressed"),220);onSoftkey(isPFD?"PFD":"MFD",i);}; document.getElementById(unit).appendChild(b); }
+  b.onclick=()=>{b.classList.add("pressed");setTimeout(()=>b.classList.remove("pressed"),220);onSoftkey(isPFD?"PFD":"MFD",i);bezelEmit(unit,{type:"softkey",control:"SOFTKEY",index:i+1});}; document.getElementById(unit).appendChild(b); }
  // Baked-label redraw at measured positions (bezel-inventory s3)
  const sub=(t,x,y)=>{const e=el("div","lbl sub",t);e.style.cssText=`left:${x-80}px;top:${y}px;width:160px`;host.appendChild(e);};
  const lab2=(t,x,y,size,align)=>{const e=el("div","lbl",t);

@@ -26,12 +26,12 @@ assert.deepEqual(parseRref(Buffer.alloc(3)), []);
 // Unit conversions and sign conventions.
 const p = mapState({
   lat: 40.875, lon: -74.278, elevM: 1000, altFt: 3400,
-  pitch: 5, roll: -20, slip: 1, hdgMag: 359, trkTrue: 350, magvar: -13,
+  pitch: 5, roll: -20, slip: 1, hdgMag: 359, trkTrue: 350, magvar: 13,
   ias: 110, tasMs: 60, gsMs: 55, vsFpm: -500, baro: 29.85, oat: 4,
   windDirTrue: 300, windKt: 12, hdgBug: 90, altBug: 4000, crs: 220,
   hdefDots: 1, vdefDots: -2,
   com1a: 118100000, com1s: 121900000, nav1a: 110150000, nav1s: 108400000,
-  rpm: 2400, man: 24, ffKgS: 0.01, oilT: 80, oilP: 70,
+  rpm: 2400, man: 24, ffKgS: 0.01, oilT: 185, oilTisC: 0, oilP: 70,
   fuelKgL: 54.4, fuelKgR: 27.2, volts: 28,
   throttle: 0.8, mixture: 0.9, prop: 1, timeSec: 123,
   cht0: 200, cht1: 210, egt0: 730, egt1: 720,
@@ -39,7 +39,8 @@ const p = mapState({
 assert.equal(p.alt, 3400);
 assert.ok(Math.abs(p.altTrue - 3280.84) < 0.1);
 assert.equal(p.hdg, 359);
-assert.equal(p.trk, 3); // 350 true, 13W variation -> 003 magnetic
+assert.equal(p.trk, 3); // 350 true, 13W variation (sim west-positive) -> 003 magnetic
+assert.equal(p.magvar, -13); // setState variation is east-positive
 assert.equal(p.windDir, 313);
 assert.ok(Math.abs(p.gs - 106.9) < 0.2);
 assert.ok(Math.abs(p.tas - 116.6) < 0.2);
@@ -48,15 +49,28 @@ assert.deepEqual(p.nav[0], { a: 110.15, s: 108.4 });
 assert.equal(p.measured.cdi, 0.5);
 assert.deepEqual(p.measured.vertical, { kind: "GS", dev: -1 });
 assert.ok(Math.abs(p.engine.ff - 13.24) < 0.05); // 0.01 kg/s in gal/h
-assert.equal(p.engine.oilT, 176);
+assert.equal(p.engine.oilT, 185); // Fahrenheit aircraft: no conversion
+assert.equal(mapState({ oilT: 85, oilTisC: 1 }).engine.oilT, 185); // Celsius aircraft
 assert.ok(Math.abs(p.engine.fuelL - 20) < 0.1);
 assert.deepEqual(p.engine.chts, [392, 410]);
 assert.equal(p.engine.cht, 410);
 
+// Parked / slow taxi: hpath is jitter on a near-zero velocity
+// vector and must not swing the track-up map or HSI track pointer.
+// Track pins to heading below 5 kt, whatever hpath says.
+for (const gsMs of [0, 0.5, 2]) { // 0, ~1, ~3.9 kt
+  const parked = mapState({ hdgMag: 101, trkTrue: 235, magvar: 13, gsMs });
+  assert.equal(parked.trk, 101, `gs ${gsMs} m/s: track pinned to heading`);
+}
+assert.equal(mapState({ hdgMag: 101, trkTrue: 235, magvar: 13, gsMs: 3 }).trk,
+  248); // ~5.8 kt: real ground track again
+assert.equal(mapState({ trkTrue: 235, magvar: 13, gsMs: 0 }).trk,
+  undefined); // no heading to pin to: omit, don't send jitter
+
 // Missing datarefs stay missing (no zeroing), nonsense baro dropped.
 assert.deepEqual(mapState({}), {});
 assert.equal(mapState({ baro: 1013 }).baro, undefined); // hPa, not inHg
-assert.equal(mapState({ hdgTrue: 100, magvar: 11 }).hdg, 89);
+assert.equal(mapState({ hdgTrue: 100, magvar: 11 }).hdg, 111); // 11W: magnetic = true + 11
 
 // Demo flight maps to a sane patch.
 const d = mapState(demoValues(42));
@@ -74,6 +88,7 @@ try {
 
   const page = await (await fetch(base + "/pfd")).text();
   assert.ok(page.includes("createG1000"));
+  assert.ok(page.includes("CYLINDERS"), "page trims per-cylinder arrays to the type");
   assert.ok(page.includes("mountUnit") && page.includes("/dist/bezel.css"),
     "page mounts the real bezel units, not redrawn softkeys");
 

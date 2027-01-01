@@ -13,6 +13,18 @@ SSE. The iPads show full bezel units — the trainer's own chrome
 bezel touches relay UI state between the pair. Mirror mode —
 the sim flies, the iPads display; nothing is written back yet.
 `--demo` flies a synthetic circuit so it can be tried with no sim.
+Parked or taxiing slowly, track is pinned to heading below 5 kt
+groundspeed instead of following the sim's jittering ground-track
+angle, which swung the track-up map and HSI track pointer.
+Engine readings verified live against the Laminar 172: RPM from
+`engine_speed_rpm` (the old dataref read 0 with the engine
+running), per-cylinder CHT/EGT from the always-Celsius
+`*_CYL_deg_cel` arrays trimmed to the type, oil temperature no
+longer double-converted (the sim's `deg_C` oil dataref is
+Fahrenheit on the 172 — it read 310 °F and flashed off-scale;
+conversion now follows the aircraft's `acf_oilT_is_C` flag), and
+magnetic variation sign corrected (sim west-positive, package
+east-positive).
 
 A flight-plan leg already flown is now drawn thin on the map,
 like a leg outside the segment being flown, instead of thick

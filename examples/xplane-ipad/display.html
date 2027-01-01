@@ -42,7 +42,11 @@ const role = location.pathname.includes("mfd") ? "MFD"
   : location.pathname.includes("both") ? "BOTH" : "PFD";
 const units = role === "BOTH" ? ["PFD", "MFD"] : [role];
 
-const g = createG1000({ aircraft: q.get("aircraft") || "182T" });
+const aircraft = q.get("aircraft") || "182T";
+const g = createG1000({ aircraft });
+// The sim's per-cylinder temperature arrays populate all 12 slots
+// even on a 4-cylinder engine; trim to the type being displayed.
+const CYLINDERS = { "172S": 4, "182T": 6, "DA40": 4 }[aircraft] || 6;
 // Mirror mode: X-Plane owns the flight plan and autopilot, so start
 // with neither of the package's defaults showing. (Syncing the
 // sim's plan/AP modes in is the next step — docs/xplane-ipad.md.)
@@ -132,6 +136,10 @@ function frame() {
       if (typeof latest.hdg === "number")
         shown.hdg = lerpAngle(prev.hdg ?? latest.hdg, latest.hdg, f);
     }
+    if (shown.engine?.chts || shown.engine?.egts)
+      shown = { ...shown, engine: { ...shown.engine,
+        chts: shown.engine.chts?.slice(0, CYLINDERS),
+        egts: shown.engine.egts?.slice(0, CYLINDERS) } };
     g.setState(shown);
     g.render();
   }

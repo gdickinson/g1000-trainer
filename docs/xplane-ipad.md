@@ -105,7 +105,7 @@ time — allow it, or the iPads will not connect.
 
 ## Data mapping
 
-`DATAREFS` + `mapState()` in `bridge.mjs` are the schema: 56
+`DATAREFS` + `mapState()` in `bridge.mjs` are the schema: 57
 datarefs covering position/attitude/tapes, bugs, baro/OAT/wind,
 COM/NAV active+standby, CDI/GS deviation, engine (RPM/MP/FF/oil/
 per-cylinder CHT/EGT/fuel/volts) and levers. Conversions pinned
@@ -114,9 +114,23 @@ from the pilot altimeter dataref), m/s→knots, Hz→MHz, kg→gal
 (avgas), °C→°F, true→magnetic via the sim's variation, dots→
 full-scale CDI. Only received fields are patched, so a dataref an
 aircraft lacks leaves the display value alone instead of zeroing
-it. Marked `[U]` in code, to verify against a live install: wind
-dataref names/units, HSI OBS dataref, fuel-flow unit, magnetic
-variation sign, CDI dots-to-full-scale.
+it. Below 5 kt groundspeed, track is pinned to heading: the sim's
+`hpath` is the direction of a near-zero velocity vector when
+parked, so it swings wildly on jitter and would swing the
+track-up map and HSI track pointer with it. Engine temperatures
+needed care, verified live against the Laminar 172 (2027-01-01):
+the `*_deg_C` datarefs are per engine and their units depend on
+the aircraft despite the name (Fahrenheit on the 172, so oil temp
+read 310 °F after a Celsius conversion and flashed off-scale);
+per-cylinder CHT/EGT come from the XP12 `*_CYL_deg_cel` arrays
+(always Celsius, all 12 slots populated — the page trims to the
+type's cylinder count), oil temp converts only when the
+aircraft's `acf_oilT_is_C` flag says Celsius, RPM comes from
+`engine_speed_rpm` (`ENGN_RPM` reads 0 on the 172), and the sim's
+magnetic variation is west-positive where `setState` wants
+east-positive. Marked `[U]` in code, to verify against a live
+install: wind dataref names/units, HSI OBS dataref, fuel-flow
+unit, CDI dots-to-full-scale.
 
 ## Not yet / next steps, in order
 

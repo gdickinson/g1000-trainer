@@ -69,10 +69,14 @@ export const DATAREFS = [
   ["nav1s", "sim/cockpit2/radios/actuators/nav1_standby_frequency_hz", 5],
   ["nav2a", "sim/cockpit2/radios/actuators/nav2_frequency_hz", 5],
   ["nav2s", "sim/cockpit2/radios/actuators/nav2_standby_frequency_hz", 5],
-  ["rpm", "sim/flightmodel/engine/ENGN_RPM[0]", 10],
+  ["rpm", "sim/cockpit2/engine/indicators/engine_speed_rpm[0]", 10], // ENGN_RPM reads 0 on the Laminar 172 (verified live)
   ["man", "sim/flightmodel/engine/ENGN_MPR[0]", 10], // inHg
   ["ffKgS", "sim/flightmodel/engine/ENGN_FF_[0]", 10], // kg/s [U]
   ["oilT", "sim/cockpit2/engine/indicators/oil_temperature_deg_C[0]", 5],
+  // Despite the name, oil_temperature_deg_C units depend on the
+  // aircraft (Laminar notes the deg_C label is wrong); this flag
+  // says which: 1 = Celsius, 0 = Fahrenheit (172: 0, verified live).
+  ["oilTisC", "sim/aircraft/engine/acf_oilT_is_C", 1],
   ["oilP", "sim/cockpit2/engine/indicators/oil_pressure_psi[0]", 5],
   ["fuelKgL", "sim/flightmodel/weight/m_fuel[0]", 5],
   ["fuelKgR", "sim/flightmodel/weight/m_fuel[1]", 5],
@@ -81,11 +85,15 @@ export const DATAREFS = [
   ["mixture", "sim/cockpit2/engine/actuators/mixture_ratio[0]", 10],
   ["prop", "sim/cockpit2/engine/actuators/prop_ratio[0]", 10],
   ["timeSec", "sim/time/total_running_time_sec", 5],
-  // Per-cylinder temperatures, deg C in the sim, deg F on the EIS.
+  // Per-cylinder temperatures. The *_deg_C arrays are per ENGINE
+  // (not per cylinder) and their units depend on the aircraft
+  // despite the name; the XP12 *_CYL_deg_cel arrays are per
+  // cylinder and always Celsius. All 12 slots populate even on a
+  // 4-cylinder engine, so the display page trims to the type.
   ...[0, 1, 2, 3, 4, 5].map((i) =>
-    [`cht${i}`, `sim/cockpit2/engine/indicators/CHT_deg_C[${i}]`, 5]),
+    [`cht${i}`, `sim/cockpit2/engine/indicators/CHT_CYL_deg_cel[${i}]`, 5]),
   ...[0, 1, 2, 3, 4, 5].map((i) =>
-    [`egt${i}`, `sim/cockpit2/engine/indicators/EGT_deg_C[${i}]`, 5]),
+    [`egt${i}`, `sim/cockpit2/engine/indicators/EGT_CYL_deg_cel[${i}]`, 5]),
 ];
 
 const MS_TO_KT = 1.943844;
@@ -107,20 +115,29 @@ export function mapState(v) {
   if (finite(v.pitch)) p.pitch = v.pitch;
   if (finite(v.roll)) p.roll = v.roll;
   if (finite(v.slip)) p.slip = v.slip;
-  // Magnetic heading direct from the sim; fall back to true - magvar
-  // (magvar east-positive in setState; the sim's sign is [U]).
-  if (finite(v.magvar)) p.magvar = v.magvar;
+  // Magnetic heading direct from the sim; fall back to true +
+  // variation. The sim's magnetic_variation is west-positive
+  // (+12 in New Jersey, verified live); setState magvar is
+  // east-positive, so negate it, and magnetic = true + sim var.
+  if (finite(v.magvar)) p.magvar = -v.magvar;
   if (finite(v.hdgMag)) p.hdg = wrap360(v.hdgMag);
-  else if (finite(v.hdgTrue) && finite(v.magvar)) p.hdg = wrap360(v.hdgTrue - v.magvar);
-  if (finite(v.trkTrue) && finite(v.magvar)) p.trk = wrap360(v.trkTrue - v.magvar);
+  else if (finite(v.hdgTrue) && finite(v.magvar)) p.hdg = wrap360(v.hdgTrue + v.magvar);
+  if (finite(v.gsMs)) p.gs = Math.max(0, v.gsMs * MS_TO_KT);
+  // hpath is the direction of a near-zero velocity vector when
+  // parked/taxiing slowly: it swings wildly on jitter, and with the
+  // map track-up that swings the whole map and the HSI track
+  // pointer. Below 5 kt ground track is not meaningful anyway, so
+  // pin track to heading (the direction the nosewheel is taking
+  // you) until the sim is actually moving.
+  if (finite(p.gs) && p.gs < 5) { if (finite(p.hdg)) p.trk = p.hdg; }
+  else if (finite(v.trkTrue) && finite(v.magvar)) p.trk = wrap360(v.trkTrue + v.magvar);
   else if (finite(p.hdg)) p.trk = p.hdg;
   if (finite(v.ias)) p.ias = Math.max(0, v.ias);
   if (finite(v.tasMs)) p.tas = Math.max(0, v.tasMs * MS_TO_KT);
-  if (finite(v.gsMs)) p.gs = Math.max(0, v.gsMs * MS_TO_KT);
   if (finite(v.vsFpm)) p.vs = v.vsFpm;
   if (finite(v.baro) && v.baro > 20 && v.baro < 35) p.baro = v.baro; // inHg
   if (finite(v.oat)) p.oat = v.oat;
-  if (finite(v.windDirTrue) && finite(v.magvar)) p.windDir = wrap360(v.windDirTrue - v.magvar);
+  if (finite(v.windDirTrue) && finite(v.magvar)) p.windDir = wrap360(v.windDirTrue + v.magvar);
   if (finite(v.windKt)) p.windSpd = v.windKt;
   if (finite(v.hdgBug)) p.hdgBug = wrap360(v.hdgBug);
   if (finite(v.altBug)) p.altBug = v.altBug;
@@ -151,7 +168,7 @@ export function mapState(v) {
   if (finite(v.rpm)) e.rpm = v.rpm;
   if (finite(v.man)) e.man = v.man;
   if (finite(v.ffKgS)) e.ff = v.ffKgS * 3600 * KG_TO_GAL_AVGAS;
-  if (finite(v.oilT)) e.oilT = v.oilT * 9 / 5 + 32;
+  if (finite(v.oilT)) e.oilT = v.oilTisC ? v.oilT * 9 / 5 + 32 : v.oilT; // flag absent: Fahrenheit, as on the Laminar 172
   if (finite(v.oilP)) e.oilP = v.oilP;
   if (finite(v.fuelKgL)) e.fuelL = v.fuelKgL * KG_TO_GAL_AVGAS;
   if (finite(v.fuelKgR)) e.fuelR = v.fuelKgR * KG_TO_GAL_AVGAS;
@@ -197,14 +214,14 @@ export function demoValues(t) {
     elevM: 900 + Math.sin(t / 30) * 60,
     pitch: 2 + Math.sin(t / 7) * 1.5,
     roll: 18 * Math.cos(t / 11),
-    hdgMag: hdg, trkTrue: hdg - 13, magvar: -13,
+    hdgMag: hdg, trkTrue: hdg - 13, magvar: 13, // west-positive, as the sim reports it
     gsMs: 54, tasMs: 52, ias: 105, vsFpm: Math.cos(t / 30) * 400,
     altFt: (900 + Math.sin(t / 30) * 60) * M_TO_FT,
     slip: 0, baro: 29.92, oat: 8, windDirTrue: 300, windKt: 9,
     hdgBug: 90, altBug: 3000, crs: 220,
     com1a: 118100000, com1s: 121900000, com2a: 124850000, com2s: 118000000,
     nav1a: 110150000, nav1s: 108400000, nav2a: 112300000, nav2s: 110150000,
-    rpm: 2400, man: 23.5, ffKgS: 0.0091, oilT: 82, oilP: 72,
+    rpm: 2400, man: 23.5, ffKgS: 0.0091, oilT: 185, oilTisC: 0, oilP: 72,
     fuelKgL: 55, fuelKgR: 52, volts: 28.1,
     throttle: 0.78, mixture: 0.82, prop: 0.85, timeSec: t,
     cht0: 195, cht1: 202, cht2: 198, cht3: 190,

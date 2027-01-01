@@ -24,23 +24,34 @@
   min-height:36px;padding:0 12px;font-size:13px;font-weight:600;touch-action:manipulation}
  #status{margin-left:auto;font-size:13px;color:#9c9}
  #status.stale{color:#f66}
+ /* Swipe mode (one iPad): one unit fullscreen, the other parked
+    off-screen; swipe left/right on the display to switch. */
+ #panels.swipe{position:relative;overflow:hidden;padding:0}
+ #panels.swipe .panel{position:absolute;inset:0;transition:transform .25s ease}
+ #swap{display:none}
+ #swap.on{display:flex;gap:6px}
+ #swap button[aria-pressed="true"]{background:#2c4a2c}
 </style></head><body>
 <div id="wrap">
  <div id="panels"></div>
  <div id="bar">
   <button id="full">Fullscreen</button>
+  <span id="swap"><button id="showPfd">PFD</button><button id="showMfd">MFD</button></span>
   <span id="status">connecting…</span>
  </div>
 </div>
 <script type="module">
 import { createG1000 } from "/dist/index.js";
 
-// Role from the path the bridge served: /pfd, /mfd or /both.
+// Role from the path the bridge served: /pfd, /mfd, /both (side by
+// side) or /swipe (one iPad: one unit fullscreen, swipe left/right
+// on the display to switch PFD <-> MFD).
 // ?aircraft=172S|182T|DA40 picks the type (default 182T).
 const q = new URLSearchParams(location.search);
-const role = location.pathname.includes("mfd") ? "MFD"
+const role = location.pathname.includes("swipe") ? "SWIPE"
+  : location.pathname.includes("mfd") ? "MFD"
   : location.pathname.includes("both") ? "BOTH" : "PFD";
-const units = role === "BOTH" ? ["PFD", "MFD"] : [role];
+const units = (role === "BOTH" || role === "SWIPE") ? ["PFD", "MFD"] : [role];
 
 const aircraft = q.get("aircraft") || "182T";
 const g = createG1000({ aircraft });
@@ -62,12 +73,60 @@ for (const unit of units) {
   const scaler = document.createElement("div"); scaler.className = "scaler";
   panel.appendChild(scaler);
   panels.appendChild(panel);
-  const host = g.mountUnit(scaler, unit, { onControl: () => sendUi() });
+  const host = g.mountUnit(scaler, unit, {
+    onControl: () => sendUi(),
+    // Drive mode: forward every bezel interaction to the bridge,
+    // which maps it to the sim's own G1000 commands (allowlist).
+    // Harmless in mirror mode: the bridge refuses with 403.
+    onControlEvent: (u, event) => {
+      fetch("/control", { method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "drive", unit: u, event,
+          token: q.get("token") || undefined }) }).catch(() => {});
+    },
+  });
   scalers.push({ panel, scaler, host });
+}
+let swipeIdx = 0; // SWIPE: 0 = PFD, 1 = MFD
+function showUnit(i) {
+  swipeIdx = Math.max(0, Math.min(units.length - 1, i));
+  scalers.forEach(({ panel }, j) => {
+    panel.style.transform = role === "SWIPE"
+      ? `translateX(${(j - swipeIdx) * 100}%)` : "";
+  });
+  document.getElementById("showPfd").setAttribute("aria-pressed", swipeIdx === 0);
+  document.getElementById("showMfd").setAttribute("aria-pressed", swipeIdx === 1);
+}
+if (role === "SWIPE") {
+  panels.classList.add("swipe");
+  document.getElementById("swap").classList.add("on");
+  document.getElementById("showPfd").onclick = () => showUnit(0);
+  document.getElementById("showMfd").onclick = () => showUnit(1);
+  // Swipe on the display glass (canvas/panel), not on knobs/keys:
+  // left reveals the MFD (the right-hand unit), right the PFD.
+  let down = null;
+  panels.addEventListener("pointerdown", (e) => {
+    down = (e.target.tagName === "CANVAS" || e.target === panels ||
+      e.target.classList?.contains("panel") ||
+      e.target.classList?.contains("scaler") ||
+      e.target.classList?.contains("unit"))
+      ? { x: e.clientX, y: e.clientY } : null;
+  });
+  panels.addEventListener("pointerup", (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    down = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy))
+      showUnit(swipeIdx + (dx < 0 ? 1 : -1));
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") showUnit(swipeIdx + 1);
+    if (e.key === "ArrowRight") showUnit(swipeIdx - 1);
+  });
 }
 function fit() {
   panels.classList.toggle("stack",
-    units.length > 1 && innerHeight > innerWidth);
+    role === "BOTH" && innerHeight > innerWidth);
   for (const { panel, scaler, host } of scalers) {
     const s = Math.min(panel.clientWidth / UNIT_W, panel.clientHeight / UNIT_H);
     scaler.style.width = UNIT_W * s + "px";
@@ -78,6 +137,7 @@ function fit() {
 addEventListener("resize", fit);
 addEventListener("orientationchange", () => setTimeout(fit, 50));
 fit();
+if (role === "SWIPE") showUnit(0);
 
 // Bezel touches drive this instance directly (real knobs/keys). To
 // keep the other iPad in step, relay the UI state after each
@@ -86,7 +146,8 @@ fit();
 const me = Math.random().toString(36).slice(2);
 const FLIGHT = ["lat","lon","alt","altTrue","hdg","trk","pitch","roll",
   "slip","ias","tas","gs","vs","magvar","windDir","windSpd","oat",
-  "throttle","prop","mixture","time","engine","com","nav","measured"];
+  "throttle","prop","mixture","time","engine","com","nav","measured",
+  "afcs","hdgBug","altBug","crs","baro"];
 function sendUi() {
   const ui = JSON.parse(JSON.stringify(g.state));
   for (const k of FLIGHT) delete ui[k];
@@ -113,7 +174,7 @@ es.addEventListener("state", (e) => {
   latest = patch;
   status.textContent = meta.demo ? "DEMO flight"
     : meta.stale ? "NO X-PLANE DATA — check sim/bridge"
-    : `X-Plane live · ${meta.clients} display(s)`;
+    : `X-Plane live${meta.drive ? " · DRIVE" : " · mirror"} · ${meta.clients} display(s)`;
   status.className = meta.stale && !meta.demo ? "stale" : "";
 });
 es.addEventListener("control", (e) => {
@@ -140,6 +201,8 @@ function frame() {
       shown = { ...shown, engine: { ...shown.engine,
         chts: shown.engine.chts?.slice(0, CYLINDERS),
         egts: shown.engine.egts?.slice(0, CYLINDERS) } };
+    if (shown.afcs) shown = { ...shown,
+      afcs: { ...g.state.afcs, ...shown.afcs } };
     g.setState(shown);
     g.render();
   }

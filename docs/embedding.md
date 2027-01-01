@@ -137,8 +137,13 @@ its `width`/`height` before mounting, to a whole multiple of
   `import "g1000-trainer/bezel.css"` (or link the file; it is
   extracted from the trainer's own CSS at build time).
   `onControl(unit)` fires after a bezel interaction settles, for
-  hosts syncing several units. One unit of each kind per page.
-  `examples/xplane-ipad/` uses this for its iPad displays.
+  hosts syncing several units. `onControlEvent(unit, event)`
+  reports each interaction semantically as it happens — knob
+  detents (`{type:"knob", control, ring, dir}`), pushes, keys and
+  softkeys (`index` 1–12), control names being the bezel labels —
+  for hosts driving an external sim from the bezel. One unit of
+  each kind per page. `examples/xplane-ipad/` uses both for its
+  iPad displays (the second is its drive mode into X-Plane).
 - `render()` — draw both mounted displays once.
   `drawPFD(ctx)` / `drawMFD(ctx)` draw to a context you supply.
 - `setState(patch)` — documented fields: `lat, lon, alt` (indicated

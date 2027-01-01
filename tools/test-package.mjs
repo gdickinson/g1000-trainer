@@ -270,7 +270,9 @@ A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] ==
 // mountUnit: the trainer's real bezel chrome (buildUnit), not a redraw.
 {
   const g = createG1000(), host = new El("div");
-  const unit = g.mountUnit(host, "PFD");
+  const events = [];
+  const unit = g.mountUnit(host, "PFD",
+    { onControlEvent: (u, e) => events.push([u, e]) });
   A(unit.className === "unit" && host.children[0] === unit,
     "mountUnit builds the bezel unit in the host");
   A(unit.children.some(c => c.tagName === "CANVAS"),
@@ -284,6 +286,12 @@ A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] ==
   const css = fs.readFileSync(new URL("../dist/bezel.css", import.meta.url), "utf8");
   A(css.includes(".unit{") && css.includes(".knob{") && css.includes(".skey{"),
     "dist/bezel.css carries the trainer bezel CSS");
+  // Semantic bezel events for hosts driving an external sim.
+  const fpl = unit.children.find(c => c.textContent === "FPL");
+  fpl.onclick();
+  A(events.length === 1 && events[0][0] === "PFD" &&
+    events[0][1].type === "key" && events[0][1].control === "FPL",
+    "onControlEvent reports a bezel key semantically");
   g.render(); g.destroy();
 }
 

@@ -10,9 +10,17 @@ SSE. The iPads show full bezel units — the trainer's own chrome
 (knobs, AFCS/right keys, softkeys) via the new package API
 `mountUnit(el, unit, {onControl})` + `g1000-trainer/bezel.css`
 (extracted from the trainer CSS at build time, one source) — and
-bezel touches relay UI state between the pair. Mirror mode —
-the sim flies, the iPads display; nothing is written back yet.
-`--demo` flies a synthetic circuit so it can be tried with no sim.
+bezel touches relay UI state between the pair. Mirror mode by
+default — the sim flies, the iPads display. With `--drive`, bezel
+touches are forwarded as X-Plane's own G1000 commands
+(`sim/GPS/g1000n1_*`/`g1000n3_*`, fixed allowlist, optional token,
+rate-limited), so the iPads command radios, bugs, AFCS and the
+FMS flight plan; AP annunciations mirror back from the sim's
+status datarefs. `mountUnit` gained `onControlEvent(unit, event)`
+reporting each bezel interaction semantically. `--demo` flies a
+synthetic circuit so it can be tried with no sim. `/swipe` puts
+one fullscreen unit on a single iPad, swipe left/right on the
+display to switch PFD ↔ MFD.
 Parked or taxiing slowly, track is pinned to heading below 5 kt
 groundspeed instead of following the sim's jittering ground-track
 angle, which swung the track-up map and HSI track pointer.

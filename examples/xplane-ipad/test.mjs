@@ -1,8 +1,8 @@
 // Tests for the X-Plane iPad bridge. No sim, no UDP sends: the
 // transport is injected and replies are fed in as datagrams.
 import assert from "node:assert";
-import { DATAREFS, mapState, rrefPacket, parseRref, demoValues, createBridge }
-  from "./bridge.mjs";
+import { DATAREFS, mapState, rrefPacket, parseRref, demoValues, createBridge,
+  cmndPacket, drefPacket, driveCommands } from "./bridge.mjs";
 
 // RREF packet layout.
 const pkt = rrefPacket(30, 7, "sim/flightmodel/position/phi");
@@ -91,6 +91,10 @@ try {
   assert.ok(page.includes("CYLINDERS"), "page trims per-cylinder arrays to the type");
   assert.ok(page.includes("mountUnit") && page.includes("/dist/bezel.css"),
     "page mounts the real bezel units, not redrawn softkeys");
+  const swipe = await fetch(base + "/swipe");
+  assert.equal(swipe.status, 200);
+  assert.ok((await swipe.text()).includes("SWIPE"),
+    "/swipe serves the one-iPad fullscreen swipe page");
 
   let health = await (await fetch(base + "/health")).json();
   assert.equal(health.ok, true);
@@ -139,6 +143,88 @@ try {
   ctrl.abort();
 } finally {
   await bridge.close();
+}
+
+// AFCS annunciations map from status datarefs (0/1/2).
+const ap = mapState({ apServos: 1, fdMode: 2, navStatus: 1, gpssStatus: 2,
+  altStatus: 1, vsStatus: 2, vsDial: -500, altBug: 3000 });
+assert.equal(ap.afcs.ap, true);
+assert.equal(ap.afcs.fd, true);
+assert.equal(ap.afcs.rollCoupled, "ROL");
+assert.equal(ap.afcs.rollArmed, "GPS");
+assert.equal(ap.afcs.pitchCoupled, "VS");
+assert.equal(ap.afcs.pitchArmed, "ALTS");
+assert.equal(ap.afcs.vsRef, -500);
+assert.equal(mapState({}).afcs, undefined);
+
+// Drive mapping: allowlist only, PFD n1 / MFD n3, AFCS on n3.
+assert.equal(cmndPacket("sim/GPS/g1000n1_fpl").toString(),
+  "CMND\0sim/GPS/g1000n1_fpl\0");
+const dref = drefPacket("sim/cockpit/misc/barometer_setting", 29.92);
+assert.equal(dref.length, 509);
+assert.ok(Math.abs(dref.readFloatLE(5) - 29.92) < 0.001);
+const dc = (u, e, a) => driveCommands(u, e, a).map((c) => c.cmd || c.dref);
+assert.deepEqual(dc("PFD", { type: "key", control: "FPL" }),
+  ["sim/GPS/g1000n1_fpl"]);
+assert.deepEqual(dc("MFD", { type: "key", control: "ENT" }),
+  ["sim/GPS/g1000n3_ent"]);
+assert.deepEqual(dc("PFD", { type: "key", control: "AP" }),
+  ["sim/GPS/g1000n3_ap"]); // AFCS bound on MFD in the 172
+assert.deepEqual(dc("PFD", { type: "key", control: "AP" }, "n1"),
+  ["sim/GPS/g1000n1_ap"]);
+assert.deepEqual(dc("MFD", { type: "knob", control: "FMS", ring: "inner", dir: 1 }),
+  ["sim/GPS/g1000n3_fms_inner_up"]);
+assert.deepEqual(dc("PFD", { type: "knob", control: "COM tuning", ring: "outer", dir: -1 }),
+  ["sim/GPS/g1000n1_com_outer_down"]);
+assert.deepEqual(dc("PFD", { type: "knob", control: "HDG", ring: "inner", dir: 1 }),
+  ["sim/GPS/g1000n3_hdg_up"]);
+assert.deepEqual(dc("PFD", { type: "push", control: "HDG" }),
+  ["sim/GPS/g1000n3_hdg_sync"]);
+assert.deepEqual(dc("MFD", { type: "softkey", control: "SOFTKEY", index: 12 }),
+  ["sim/GPS/g1000n3_softkey12"]);
+assert.deepEqual(dc("PFD", { type: "key", control: "COM SWAP" }),
+  ["sim/GPS/g1000n1_com_ff"]);
+assert.deepEqual(dc("PFD", { type: "dblpush", control: "CRS/BARO" }),
+  ["sim/cockpit/misc/barometer_setting"]);
+// Nothing outside the table, whatever the client asks for.
+assert.deepEqual(dc("PFD", { type: "key", control: "sim/operation/quit" }), []);
+assert.deepEqual(dc("PFD", { type: "knob", control: "FMS", ring: "inner", dir: 7 }), []);
+assert.deepEqual(dc("PFD", { type: "softkey", index: 99 }), []);
+assert.deepEqual(dc("PFD", null), []);
+
+// Drive over HTTP: off by default, token-gated when set, packets out.
+{
+  const sent2 = [];
+  const b2 = createBridge({ udpSend: (b) => sent2.push(b), drive: true,
+    driveToken: "sekret" });
+  const a2 = await b2.listen(0, "127.0.0.1");
+  const base2 = `http://127.0.0.1:${a2.port}`;
+  const drivePost = (body) => fetch(base2 + "/control", { method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body) });
+  try {
+    const ev = { type: "drive", unit: "MFD",
+      event: { type: "key", control: "FPL" } };
+    assert.equal((await drivePost(ev)).status, 403); // no token
+    const ok = await drivePost({ ...ev, token: "sekret" });
+    assert.equal((await ok.json()).sent, 1);
+    const cmnds = sent2.filter((b) => b.toString("ascii", 0, 4) === "CMND");
+    assert.equal(cmnds.length, 1);
+    assert.equal(cmnds[0].toString(), "CMND\0sim/GPS/g1000n3_fpl\0");
+    const h = await (await fetch(base2 + "/health")).json();
+    assert.equal(h.drive, true);
+    assert.equal(h.driveSent, 1);
+  } finally { await b2.close(); }
+  // Mirror bridge refuses drive outright.
+  const b3 = createBridge({ udpSend: () => {} });
+  const a3 = await b3.listen(0, "127.0.0.1");
+  try {
+    const r = await fetch(`http://127.0.0.1:${a3.port}/control`,
+      { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "drive", unit: "PFD",
+          event: { type: "key", control: "AP" } }) });
+    assert.equal(r.status, 403);
+  } finally { await b3.close(); }
 }
 
 // Demo mode needs no UDP at all.

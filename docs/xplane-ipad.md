@@ -10,7 +10,9 @@ not for navigation, not affiliated with Garmin or Laminar.
 Yes, and no native code. The iPads run the ordinary package
 displays in Safari; a small zero-dependency Node bridge on the sim
 machine (or any LAN machine) feeds them. One iPad shows both
-displays (`/both`), two iPads show one each (`/pfd`, `/mfd`) and
+displays (`/both` side by side, or `/swipe` for one fullscreen
+unit at a time — swipe left/right on the display to switch
+PFD ↔ MFD), two iPads show one each (`/pfd`, `/mfd`) and
 stay in sync. Each shows a **full bezel unit** — the trainer's own
 chrome (dual concentric knobs, AFCS and right-hand keys, the 12
 softkeys, labels and screws), mounted with the package's
@@ -51,17 +53,17 @@ X-Plane --UDP RREF 30 Hz--> bridge.mjs (sim machine, Node, no deps)
                  iPad /pfd           iPad /mfd
                  (full bezel PFD)    (full bezel MFD)
                     \__ POST /control (UI state) relayed __/
+                    \__ POST /control (drive) -> CMND/DREF __/  (--drive)
 ```
 
 - **Transport in:** RREF subscriptions, float32 values, attitude/
   position/tapes at 30 Hz, engine/radios slower. Chosen over the
   Web API because it is LAN-capable (bridge need not be the sim
   machine), faster than the Web API's ~10 Hz changed-only stream,
-  and needs no per-session ID lookup. The Web API remains the
-  better choice if/when commands and writes are added from the
-  same machine (typed values, command activation); RREF's sibling
-  DREF/CMND can also write/fire, unauthenticated, which is why
-  this prototype writes nothing.
+  and needs no per-session ID lookup. Drive mode writes via
+  RREF's siblings CMND (fire a command) and DREF (write a
+  dataref), also unauthenticated UDP — which is why drive is
+  opt-in, allowlisted and optionally token-gated (below).
 - **Transport out:** Server-Sent Events, not WebSockets — one-way
   state push is all the displays need, SSE is native in Safari,
   auto-reconnects, and keeps the bridge dependency-free. Control
@@ -69,14 +71,34 @@ X-Plane --UDP RREF 30 Hz--> bridge.mjs (sim machine, Node, no deps)
   client-side attitude smoothing; render on rAF. Expected added
   latency is tens of milliseconds on home Wi-Fi — fine for tapes
   and map, and the reason attitude is subscribed at 30 Hz.
-- **Mirror mode (v1):** X-Plane's own G1000/autopilot/FMS fly;
-  the iPads display its state (position, attitude, tapes, bugs,
-  radios, engine, CDI/GS as measured readings). Touch controls
+- **Mirror mode (default):** X-Plane's own G1000/autopilot/FMS
+  fly; the iPads display its state (position, attitude, tapes,
+  bugs, radios, engine, CDI/GS as measured readings, AP
+  annunciations from the sim's status datarefs). Touch controls
   drive the local display instance (pages, softkeys, map range)
-  and their UI state is relayed so both iPads agree, but they do
-  not yet change
-  anything in the sim. The page therefore starts with no flight
-  plan and no FD annunciations of its own.
+  and their UI state is relayed so both iPads agree, but nothing
+  is written to the sim. The page starts with no flight plan of
+  its own.
+- **Drive mode (`--drive`):** every bezel interaction is also
+  forwarded to the sim as its own G1000 bezel commands over UDP
+  CMND — `sim/GPS/g1000n1_*` for the PFD, `g1000n3_*` for the MFD
+  (n2 is the copilot PFD). Radios (tune/swap/1-2/volume), HDG/ALT/
+  CRS/BARO bugs, RANGE/pan, AFCS keys, softkeys, FMS knob and
+  FPL/PROC/D→/MENU/CLR/ENT all command the sim, so flight-plan
+  and procedure entry on the iPad drives the sim's FMS. The page
+  reports touches semantically via `mountUnit`'s
+  `onControlEvent`; the bridge maps them through a fixed
+  allowlist table (`driveCommands()`) — a client can never supply
+  a command string. AFCS keys and the HDG/ALT knobs go to the
+  unit the aircraft binds them on: the default 172 binds the MFD
+  (n3, the default here); `XP_AFCS_UNIT=n1` for aircraft binding
+  the PFD. BARO STD (double-push CRS/BARO) has no G1000 command,
+  so it writes the barometer setting dataref directly (DREF).
+  The sim stays truth for guidance, bugs, radios and
+  annunciations (its patch wins on the displays); the iPad's
+  local pages/menus walk the same keystrokes, so its FPL page can
+  differ from the sim's if the two started out of sync — the
+  sim's plan is the one being flown.
 
 ## Try it
 
@@ -84,31 +106,43 @@ X-Plane --UDP RREF 30 Hz--> bridge.mjs (sim machine, Node, no deps)
 npm run build                                   # once
 node examples/xplane-ipad/bridge.mjs --demo     # synthetic flight, no sim
 # or, with X-Plane running (Settings > Network: UDP port 49000):
-node examples/xplane-ipad/bridge.mjs
+node examples/xplane-ipad/bridge.mjs            # mirror only
+node examples/xplane-ipad/bridge.mjs --drive    # iPads command the sim
 ```
 
 On each iPad, same Wi-Fi: `http://<sim-machine-LAN-IP>:8790/pfd`
-and `.../mfd` (or `.../both` on one iPad; `?aircraft=172S|182T|DA40`
+and `.../mfd` (or `.../both` side by side / `.../swipe`
+fullscreen-swipe on one iPad; `?aircraft=172S|182T|DA40`
 picks the type). Add to Home Screen for a full-screen app feel;
 the page requests a wake lock and has a Fullscreen button.
 `http://<sim-machine>:8790/health` shows demo/stale/packet counts;
 the status line on the page says DEMO, live, or NO X-PLANE DATA.
 
 Env: `PORT` (8790), `XP_HOST` (127.0.0.1 — set to the sim's LAN IP
-if the bridge runs elsewhere), `XP_PORT` (49000).
+if the bridge runs elsewhere), `XP_PORT` (49000), `XP_DRIVE=1`
+(same as `--drive`), `XP_DRIVE_TOKEN` (optional shared secret;
+the page must be opened with `?token=…` to drive),
+`XP_AFCS_UNIT=n1|n3` (default n3).
 
 Security: the bridge binds the LAN so iPads can reach it; anyone
 on the LAN can view the displays and relay touch events while it
-runs. It never writes to X-Plane. Stop it with Ctrl-C when done.
-macOS may ask to allow incoming connections for Node the first
-time — allow it, or the iPads will not connect.
+runs. Mirror mode never writes to X-Plane. Drive mode is opt-in
+precisely because then anyone on the LAN who can POST to the
+bridge can work the sim's panel — mitigations are the fixed
+command allowlist (no client-supplied command strings), a drive
+rate limit, and the optional token. On a home LAN with the token
+set this is a reasonable posture; do not port-forward it. Stop
+it with Ctrl-C when done. macOS may ask to allow incoming
+connections for Node the first time — allow it, or the iPads
+will not connect.
 
 ## Data mapping
 
-`DATAREFS` + `mapState()` in `bridge.mjs` are the schema: 57
+`DATAREFS` + `mapState()` in `bridge.mjs` are the schema: 71
 datarefs covering position/attitude/tapes, bugs, baro/OAT/wind,
 COM/NAV active+standby, CDI/GS deviation, engine (RPM/MP/FF/oil/
-per-cylinder CHT/EGT/fuel/volts) and levers. Conversions pinned
+per-cylinder CHT/EGT/fuel/volts), levers and AP annunciation
+status (servos/FD/heading/NAV/APR/BC/ALT/VS/FLC/GS/GPSS/VNAV). Conversions pinned
 and unit-tested: metres→feet (geometric altitude; indicated comes
 from the pilot altimeter dataref), m/s→knots, Hz→MHz, kg→gal
 (avgas), °C→°F, true→magnetic via the sim's variation, dots→
@@ -136,22 +170,15 @@ unit, CDI dots-to-full-scale.
 
 1. **Verify on the maintainer's install** — dataref names/units
    above, real latency/feel on iPads, macOS firewall prompt.
-2. **AP/FD annunciation mirror** from
-   `sim/cockpit2/autopilot/*_status` datarefs, and the sim's
-   flight plan (external hosts cannot read the FMS plan; options
-   are our own FPL entry on the iPad, a `.fpl` drop, or the
-   plugin-only FMS API).
-3. **Drive mode:** radio tuning, bugs and AFCS keys from the iPad
-   back into the sim (DREF/CMND, or Web API PATCH/commands from
-   the sim machine), with one owner per subsystem so the two
-   FMSs never fight. This is the step that makes the iPads a
-   panel rather than a repeater, and it needs the LAN-write
-   security question answered first (anyone on the LAN could
-   retune the sim).
-4. Audio panel (centre stack) as a third mountable unit, and
+2. **Flight-plan mirror:** external hosts cannot read the sim's
+   FMS plan, so the iPad map/FPL page cannot yet show the route
+   being flown (options: our own FPL entry mirrored locally, a
+   `.fpl` drop, or the plugin-only FMS API). Drive mode already
+   lets the iPad enter the plan into the sim.
+3. Audio panel (centre stack) as a third mountable unit, and
    package the bridge as a single executable so Node is not a
    prerequisite. (Bezel-grade touch itself is done: full units.)
-5. Failures both ways (`sim/operation/failures/*` ↔ `fail()`),
+4. Failures both ways (`sim/operation/failures/*` ↔ `fail()`),
    traffic, and US-wide tile data on the MFD (the page currently
    uses the package's bundled region).
 

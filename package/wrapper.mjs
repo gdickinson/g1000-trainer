@@ -69,7 +69,15 @@ export function createG1000(options = {}) {
   // transform-origin top left — the host scales it to fit. The host
   // must also load g1000-trainer/bezel.css. opts.onControl(unit) is
   // called after any bezel interaction settles, for hosts syncing
-  // several units. One unit of each kind per page (the bezel builder
+  // several units. opts.onControlEvent(unit, event) reports each
+  // interaction semantically as it happens — {type:"knob", control,
+  // ring:"inner"|"outer", dir} per detent, {type:"push"|"dblpush",
+  // control}, {type:"key", control}, {type:"softkey", index 1-12} —
+  // for hosts driving an external sim from the bezel. Control names
+  // are the bezel labels: "NAV VOL", "NAV tuning", "NAV SWAP", "HDG",
+  // "ALT", "AP"/"FD"/… (AFCS), "CRS/BARO", "RANGE", "PAN ▲"…, "D→",
+  // "MENU", "FPL", "PROC", "CLR", "ENT", "FMS", "COM tuning",
+  // "COM SWAP", "COM VOL". One unit of each kind per page (the bezel builder
   // addresses units by id, as in the trainer).
   function mountUnit(el, unit, opts = {}) {
     const which = String(unit).toUpperCase();
@@ -86,6 +94,9 @@ export function createG1000(options = {}) {
     const host = document.createElement("section");
     host.id = id;
     el.appendChild(host);
+    if (opts.onControlEvent)
+      bezelControlHook = (hostId, ev) =>
+        opts.onControlEvent(/pfd/i.test(hostId) ? "PFD" : "MFD", ev);
     const ctx = buildUnit(id, which === "PFD");
     const canvas = (ctx && ctx.canvas) || host.children?.[0] || null;
     const slot = { canvas, ctx, created: true, bezel: true, host };

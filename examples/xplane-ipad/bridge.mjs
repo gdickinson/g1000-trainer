@@ -8,20 +8,33 @@
 // documented setState() patch, serves the display page, and pushes
 // state to every connected iPad over Server-Sent Events. Touch
 // controls on one iPad are relayed to the others so the pair stays
-// in sync. Mirror mode: X-Plane flies, the iPads display; nothing
-// is written back to the sim yet (see docs/xplane-ipad.md).
+// in sync. Mirror mode by default: X-Plane flies, the iPads
+// display. With --drive, bezel touches are also forwarded to the
+// sim as its own G1000 commands (sim/GPS/g1000n1_* PFD,
+// g1000n3_* MFD), so the iPads command radios, bugs, AFCS and the
+// FMS flight plan (see docs/xplane-ipad.md).
 //
 //   npm run build            # once, for dist/index.js
-//   node examples/xplane-ipad/bridge.mjs           # real X-Plane
+//   node examples/xplane-ipad/bridge.mjs           # real X-Plane, mirror
+//   node examples/xplane-ipad/bridge.mjs --drive   # iPads command the sim
 //   node examples/xplane-ipad/bridge.mjs --demo    # synthetic flight
 //
 // Then on each iPad (same Wi-Fi): http://<sim-machine>:8790/pfd
-// and http://<sim-machine>:8790/mfd  (or /both on one iPad).
-// Env: PORT (8790), XP_HOST (127.0.0.1), XP_PORT (49000).
+// and http://<sim-machine>:8790/mfd  (or /both side by side, or
+// /swipe for one fullscreen unit at a time, swipe to switch).
+// Env: PORT (8790), XP_HOST (127.0.0.1), XP_PORT (49000),
+// XP_DRIVE=1 (same as --drive), XP_DRIVE_TOKEN (optional shared
+// secret the page must present as ?token= to drive),
+// XP_AFCS_UNIT=n1|n3 (which GDU the aircraft binds its AFCS keys
+// and HDG/ALT knobs to; the default 172 binds the MFD, n3).
 //
 // Security: binds the LAN so iPads can reach it. Anyone on the LAN
-// can view the displays and relay touch events while it runs. It
-// never writes to X-Plane. Stop it when done (Ctrl-C).
+// can view the displays and relay touch events while it runs.
+// Drive mode is off unless asked for, because then anyone on the
+// LAN who can POST to the bridge can work the sim's panel; the
+// bridge only ever sends commands from its fixed allowlist table
+// (never a client-supplied command string), rate-limits drive
+// events, and can require XP_DRIVE_TOKEN. Stop it when done.
 
 import http from "node:http";
 import dgram from "node:dgram";
@@ -90,6 +103,22 @@ export const DATAREFS = [
   // despite the name; the XP12 *_CYL_deg_cel arrays are per
   // cylinder and always Celsius. All 12 slots populate even on a
   // 4-cylinder engine, so the display page trims to the type.
+  // Autopilot annunciations (0 off, 1 armed, 2 captured), so the
+  // iPad PFD shows the sim's modes, not its own local guess.
+  ["apServos", "sim/cockpit2/autopilot/servos_on", 10],
+  ["fdMode", "sim/cockpit2/autopilot/flight_director_mode", 10],
+  ["hdgStatus", "sim/cockpit2/autopilot/heading_status", 10],
+  ["navStatus", "sim/cockpit2/autopilot/nav_status", 10],
+  ["aprStatus", "sim/cockpit2/autopilot/approach_status", 10],
+  ["bcStatus", "sim/cockpit2/autopilot/backcourse_status", 10],
+  ["altStatus", "sim/cockpit2/autopilot/altitude_hold_status", 10],
+  ["vsStatus", "sim/cockpit2/autopilot/vvi_status", 10],
+  ["flcStatus", "sim/cockpit2/autopilot/speed_status", 10],
+  ["gsStatus", "sim/cockpit2/autopilot/glideslope_status", 10],
+  ["gpssStatus", "sim/cockpit2/autopilot/gpss_status", 10],
+  ["vnavStatus", "sim/cockpit2/autopilot/vnav_status", 10],
+  ["vsDial", "sim/cockpit2/autopilot/vvi_dial_fpm", 5],
+  ["iasDial", "sim/cockpit2/autopilot/airspeed_dial_kts", 5],
   ...[0, 1, 2, 3, 4, 5].map((i) =>
     [`cht${i}`, `sim/cockpit2/engine/indicators/CHT_CYL_deg_cel[${i}]`, 5]),
   ...[0, 1, 2, 3, 4, 5].map((i) =>
@@ -180,6 +209,36 @@ export function mapState(v) {
   if (chts.length) { e.chts = chts; e.cht = Math.max(...chts); }
   if (egts.length) { e.egts = egts; e.egt = Math.max(...egts); }
   if (Object.keys(e).length) p.engine = e;
+
+  // AFCS annunciations from the sim's status datarefs. Partial:
+  // the page merges this over its local afcs object.
+  const st = (x) => finite(x) ? Math.round(x) : 0;
+  if (["apServos","fdMode","hdgStatus","navStatus","aprStatus","bcStatus",
+       "altStatus","vsStatus","flcStatus","gsStatus","gpssStatus","vnavStatus"]
+      .some((k) => finite(v[k]))) {
+    const gps = st(v.gpssStatus) === 2;
+    p.afcs = {
+      fd: st(v.fdMode) >= 1,
+      ap: st(v.apServos) > 0 || st(v.fdMode) >= 2,
+      rollCoupled: st(v.navStatus) === 2 ? (gps ? "GPS" : "VOR1")
+        : st(v.aprStatus) === 2 ? "LOC1"
+        : st(v.bcStatus) === 2 ? "BC"
+        : st(v.hdgStatus) === 2 ? "HDG" : "ROL",
+      rollArmed: st(v.navStatus) === 1 ? (gps ? "GPS" : "VOR1")
+        : st(v.aprStatus) === 1 ? "LOC1"
+        : st(v.bcStatus) === 1 ? "BC" : "",
+      pitchCoupled: st(v.gsStatus) === 2 ? "GS"
+        : st(v.altStatus) === 2 ? "ALT"
+        : st(v.vsStatus) === 2 ? "VS"
+        : st(v.flcStatus) === 2 ? "FLC"
+        : st(v.vnavStatus) === 2 ? "VPTH" : "PIT",
+      pitchArmed: st(v.altStatus) === 1 ? "ALTS"
+        : st(v.gsStatus) === 1 ? "GS"
+        : st(v.vnavStatus) === 1 ? "VPTH" : "",
+    };
+    if (finite(v.vsDial)) p.afcs.vsRef = v.vsDial;
+    if (finite(v.altBug)) p.afcs.altRef = v.altBug;
+  }
   return p;
 }
 
@@ -203,6 +262,88 @@ export function parseRref(buf) {
   return out;
 }
 
+
+// ---- drive mode: iPad bezel -> X-Plane commands ----
+// CMND packet: "CMND\0" + command name + "\0".
+export function cmndPacket(name) {
+  return Buffer.from(`CMND\0${name}\0`, "ascii");
+}
+// DREF packet: "DREF\0" + float32 value + 500-byte padded name.
+export function drefPacket(name, value) {
+  const b = Buffer.alloc(509);
+  b.write("DREF", 0, "ascii");
+  b.writeFloatLE(value, 5);
+  b.write(name, 9, 500, "ascii");
+  return b;
+}
+
+// The allowlist: a semantic bezel event (mountUnit onControlEvent)
+// maps to X-Plane's own G1000 bezel commands — PFD is g1000n1, MFD
+// is g1000n3 (n2 is the copilot PFD). The client never supplies a
+// command string. Returns [{cmd} | {dref, value}], [] for controls
+// with no sim equivalent. AFCS keys and the HDG/ALT knobs go to
+// afcsUnit ("n3" default: the default 172 binds them on the MFD;
+// some aircraft bind the PFD, n1 — XP_AFCS_UNIT). FMS/softkey/
+// right-key forwarding is what makes flight-plan and procedure
+// entry on the iPad drive the sim's FMS. Pure: unit-tested.
+export function driveCommands(unit, ev, afcsUnit = "n3") {
+  if (!ev || typeof ev !== "object") return [];
+  const pre = unit === "MFD" ? "sim/GPS/g1000n3_" : "sim/GPS/g1000n1_";
+  const afcsPre = `sim/GPS/g1000${afcsUnit === "n1" ? "n1" : "n3"}_`;
+  const cmd = (name, p = pre) => [{ cmd: p + name }];
+  const up = ev.dir > 0 ? "up" : "down";
+  if (ev.type === "softkey")
+    return Number.isInteger(ev.index) && ev.index >= 1 && ev.index <= 12
+      ? cmd(`softkey${ev.index}`) : [];
+  if (ev.type === "knob") {
+    if (ev.dir !== 1 && ev.dir !== -1) return [];
+    switch (ev.control) {
+      case "NAV VOL": return cmd(`nvol_${ev.dir > 0 ? "up" : "dn"}`);
+      case "COM VOL": return cmd(`cvol_${ev.dir > 0 ? "up" : "dn"}`);
+      case "NAV tuning": return cmd(`nav_${ev.ring === "outer" ? "outer" : "inner"}_${up}`);
+      case "COM tuning": return cmd(`com_${ev.ring === "outer" ? "outer" : "inner"}_${up}`);
+      case "HDG": return cmd(`hdg_${up}`, afcsPre);
+      case "ALT": return cmd(`alt_${ev.ring === "outer" ? "outer" : "inner"}_${up}`, afcsPre);
+      case "CRS/BARO": return ev.ring === "outer"
+        ? cmd(`baro_${up}`) : cmd(`crs_${up}`);
+      case "RANGE": return cmd(`range_${up}`); // [U] up = larger range
+      case "FMS": return cmd(`fms_${ev.ring === "outer" ? "outer" : "inner"}_${up}`);
+      default: return [];
+    }
+  }
+  if (ev.type === "push") {
+    switch (ev.control) {
+      case "NAV VOL": return cmd("nvol");
+      case "COM VOL": return cmd("cvol");
+      case "NAV tuning": return cmd("nav12");
+      case "COM tuning": return cmd("com12");
+      case "HDG": return cmd("hdg_sync", afcsPre);
+      case "CRS/BARO": return cmd("crs_sync");
+      case "RANGE": return cmd("pan_push");
+      case "FMS": return cmd("cursor");
+      default: return []; // ALT knob push: no sim equivalent
+    }
+  }
+  if (ev.type === "dblpush") {
+    // BARO STD has no G1000 command; write the setting directly.
+    return ev.control === "CRS/BARO"
+      ? [{ dref: "sim/cockpit/misc/barometer_setting", value: 29.92 }] : [];
+  }
+  if (ev.type === "key") {
+    const afcsKeys = { AP: "ap", FD: "fd", HDG: "hdg", ALT: "alt",
+      NAV: "nav", VNV: "vnv", APR: "apr", BC: "bc", VS: "vs",
+      FLC: "flc", "NOSE UP": "nose_up", "NOSE DN": "nose_down" };
+    if (afcsKeys[ev.control]) return cmd(afcsKeys[ev.control], afcsPre);
+    const keys = { "NAV SWAP": "nav_ff", "COM SWAP": "com_ff",
+      "D\u2192": "direct", MENU: "menu", FPL: "fpl", PROC: "proc",
+      CLR: "clr", ENT: "ent",
+      "PAN \u25b2": "pan_up", "PAN \u25bc": "pan_down",
+      "PAN \u25c0": "pan_left", "PAN \u25b6": "pan_right" };
+    return keys[ev.control] ? cmd(keys[ev.control]) : [];
+  }
+  return [];
+}
+
 // Synthetic flight for --demo: a gentle circuit near KCDW through
 // the same mapState(), so iPads can be tried with no sim running.
 export function demoValues(t) {
@@ -224,6 +365,9 @@ export function demoValues(t) {
     rpm: 2400, man: 23.5, ffKgS: 0.0091, oilT: 185, oilTisC: 0, oilP: 72,
     fuelKgL: 55, fuelKgR: 52, volts: 28.1,
     throttle: 0.78, mixture: 0.82, prop: 0.85, timeSec: t,
+    apServos: 1, fdMode: 2, hdgStatus: 0, navStatus: 2, aprStatus: 0,
+    bcStatus: 0, altStatus: 2, vsStatus: 0, flcStatus: 0, gsStatus: 0,
+    gpssStatus: 2, vnavStatus: 0, vsDial: 0, iasDial: 105,
     cht0: 195, cht1: 202, cht2: 198, cht3: 190,
     egt0: 720, egt1: 735, egt2: 728, egt3: 710,
   };
@@ -231,6 +375,11 @@ export function demoValues(t) {
 
 export function createBridge(opts = {}) {
   const demo = !!opts.demo;
+  const drive = !!opts.drive && !demo;
+  const driveToken = opts.driveToken || "";
+  const afcsUnit = opts.afcsUnit === "n1" ? "n1" : "n3";
+  let driveEvents = 0, driveSent = 0;
+  const driveWindow = []; // timestamps, rate limit
   const xpHost = opts.xpHost || "127.0.0.1";
   const xpPort = opts.xpPort || 49000;
   const values = {};
@@ -256,7 +405,7 @@ export function createBridge(opts = {}) {
     const stale = !demo && Date.now() - lastUdpAt > 2000;
     return {
       patch: mapState(demo ? demoValues((Date.now() - startedAt) / 1000) : values),
-      meta: { demo, stale, udpPackets, clients: clients.size },
+      meta: { demo, stale, drive, udpPackets, clients: clients.size },
     };
   }
   function broadcast(event, data, except) {
@@ -272,7 +421,8 @@ export function createBridge(opts = {}) {
     };
     try {
       if (url.pathname === "/" || url.pathname === "/pfd" ||
-          url.pathname === "/mfd" || url.pathname === "/both") {
+          url.pathname === "/mfd" || url.pathname === "/both" ||
+          url.pathname === "/swipe") {
         const html = await readFile(path.join(here, "display.html"));
         res.writeHead(200, { "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store" });
@@ -293,7 +443,8 @@ export function createBridge(opts = {}) {
       if (url.pathname === "/health") {
         const s = snapshot();
         return json(200, { ok: true, service: "xplane-ipad-bridge",
-          demo, stale: s.meta.stale, udpPackets, posts,
+          demo, drive, driveEvents, driveSent,
+          stale: s.meta.stale, udpPackets, posts,
           clients: clients.size, datarefs: DATAREFS.length });
       }
       if (url.pathname === "/events") {
@@ -311,6 +462,26 @@ export function createBridge(opts = {}) {
           if (body.length > 65536) return json(413, { error: "control event too large" });
         }
         const ev = JSON.parse(body || "{}");
+        if (ev.type === "drive") {
+          // Bezel event -> sim commands, allowlist only. Off unless
+          // the bridge was started with --drive; optional token;
+          // rate-limited so a stuck client cannot flood the sim.
+          if (!drive) return json(403, { error: "drive mode off (start bridge with --drive)" });
+          if (driveToken && ev.token !== driveToken)
+            return json(403, { error: "drive token required" });
+          const now = Date.now();
+          while (driveWindow.length && now - driveWindow[0] > 1000) driveWindow.shift();
+          if (driveWindow.length >= 240)
+            return json(429, { error: "drive rate limit" });
+          driveWindow.push(now);
+          const cmds = driveCommands(ev.unit, ev.event, afcsUnit);
+          driveEvents++;
+          for (const c of cmds) {
+            send(c.cmd ? cmndPacket(c.cmd) : drefPacket(c.dref, c.value));
+            driveSent++;
+          }
+          return json(200, { ok: true, sent: cmds.length });
+        }
         // Only the UI-state sync shape is relayed between iPads: a
         // bezel touch on one sends its UI state (pages, menus, bugs)
         // so the other walks the same menus. Flight fields in it are
@@ -361,9 +532,12 @@ export function createBridge(opts = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const demo = process.argv.includes("--demo");
+  const drive = process.argv.includes("--drive") || process.env.XP_DRIVE === "1";
   const port = Number(process.env.PORT || 8790);
   const bridge = createBridge({
-    demo,
+    demo, drive,
+    driveToken: process.env.XP_DRIVE_TOKEN || "",
+    afcsUnit: process.env.XP_AFCS_UNIT || "n3",
     xpHost: process.env.XP_HOST || "127.0.0.1",
     xpPort: Number(process.env.XP_PORT || 49000),
   });
@@ -371,8 +545,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`xplane-ipad bridge ${demo ? "(DEMO synthetic flight) " : ""}on http://0.0.0.0:${addr.port}`);
   console.log(`  iPad PFD:  http://<this-machine-LAN-IP>:${addr.port}/pfd`);
   console.log(`  iPad MFD:  http://<this-machine-LAN-IP>:${addr.port}/mfd`);
-  console.log(`  one iPad:  http://<this-machine-LAN-IP>:${addr.port}/both`);
+  console.log(`  one iPad:  http://<this-machine-LAN-IP>:${addr.port}/both (side by side) or /swipe (fullscreen, swipe PFD/MFD)`);
   if (!demo) console.log(`  X-Plane UDP RREF -> ${process.env.XP_HOST || "127.0.0.1"}:${process.env.XP_PORT || 49000} (Settings > Network, UDP port)`);
+  if (drive && !demo) console.log("  DRIVE MODE: iPad bezels command the sim (anyone on the LAN who can POST here can too" +
+    (process.env.XP_DRIVE_TOKEN ? ", token required" : "") + ").");
   console.log("  LAN-visible while running; Ctrl-C to stop.");
   process.on("SIGINT", async () => { await bridge.close(); process.exit(0); });
 }

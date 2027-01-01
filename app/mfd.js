@@ -256,7 +256,7 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="GPS"&&["RAIM","SBAS"].includes(lb))return m.gpsView===lb?"sel":"";
  if(p==="SYSTEM"&&["LRU","ARFRM"].includes(lb))return m.sysWindow===lb?"sel":"";
  if(p==="SYSTEM"&&/DB$/.test(lb))return m.sysWindow==="DB"?"sel":"";
- if(lb==="ANN TEST")return S.time-m.annTestAt<0.4?"sel":""; // momentary (silent trainer)
+ if(lb==="ANN TEST")return S.time-m.annTestAt<0.4?"sel":""; // momentary, with its test tone
  if(lb==="CNCL VNV")return ""; // oracle not grey
  if(lb==="ATK OFST")return m.atkEdit?"sel":m.atkOfst?"":"dim";
  if(lb==="SHW CHRT")return m.chart?"sel":"";

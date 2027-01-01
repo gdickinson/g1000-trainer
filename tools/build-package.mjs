@@ -24,11 +24,11 @@ const strip = s => s
 
 const readApp = f => strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
 
-const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "aircraft.js", "state.js",
+const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "aircraft.js","audio-synth.js", "state.js",
   "wx.js", "pfd.js", "eis.js", "mfd.js", "wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js", "bezel.js"];
 const DATA = ["data-faa.js", "data-map.js", "data-obstacles.js", "data-airports.js"];
 // Source order matches app/index.html (data before wx/pfd/mfd).
-const withData = [...CORE.slice(0, 5), ...DATA, ...CORE.slice(5)];
+const withData = [...CORE.slice(0, 6), ...DATA, ...CORE.slice(6)]; // state.js defines WPTS, data fills it
 
 function bundle(files) {
   const sources = files.map(f => `// ---- app/${f} ----\n` + readApp(f)).join("\n;\n");

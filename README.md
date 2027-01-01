@@ -48,7 +48,10 @@ nominatively.
   checkmarks, FliteCharts plates.
 - **AFCS / audio** — FD/AP modes with arming and capture annunciation,
   GA go-around, CWS, AP DISC, GMA 1347 audio panel (MIC/receiver
-  selection, isolation, playback, DISPLAY BACKUP reversion).
+  selection, isolation, playback, DISPLAY BACKUP reversion), and
+  synthesized audible annunciations — voice alerts (minimums,
+  vertical track, traffic, terrain/TAWS), CAS/altitude/AP tones,
+  marker and NAV ident, stall horn (`docs/audible.md`).
 - **Flaps** — each type's own selector in the quadrant (Cessna
   UP/10/20/FULL lever with scale pointer, DA40 UP/T/O/LDG switch
   with position lights), handbook detents/Vfe/stall speeds, transit

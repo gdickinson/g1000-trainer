@@ -232,6 +232,101 @@ function casAck(){ for(const r of casRows())S.cas.on[r.msg].ack=true; }
 // The ALERTS softkey says the highest level not acknowledged yet [guide p. 589-590]
 function alertKey(){ const l=casRows().filter(r=>!r.ack).map(r=>r.level);
  return l.includes("WARNING")?"WARNING":l.includes("CAUTION")?"CAUTION":S.alertsNew?"ADVISORY":"ALERTS"; }
+
+// --- Audible annunciations [guide App.A p.474-478, sec.2/4/6/7].
+// Synthesis and the catalogue live in audio-synth.js; here is when each
+// fires. Voice alerts come from GIA #1: lose it and they stop [App.A
+// note]. One-shot sounds queue for the shell/host to play; continuous
+// ones are reported by audioChannels() and gated there.
+const _aud={cas:new Set(),tod:"",ter:"",terAt:-9,terStatus:"",terTestWas:false,
+ five:true,trafficNa:false,tasTestAt:null};
+const voiceOk=()=>!failOn("gia1");
+function say(id,text,prio=1){ if(voiceOk())audioSay(id,text,{prio,at:S.time}); }
+function tone(id,prio=1){ if(voiceOk())audioTone(id,{prio,at:S.time}); }
+// Terrain phrase as the guide words it [Tables 6-6, 6-11 default config]
+function terPhrase(a){ if(!a)return "";
+ if(!S.tawsB)return (a.level==="WARNING"?"Warning; ":"Caution; ")+
+   (a.kind==="OBSTACLE"?"Obstacle, Obstacle":"Terrain, Terrain");
+ const t=a.kind==="OBSTACLE"?"Obstacle":"Terrain";
+ if(a.kind==="EDR")return a.level==="WARNING"?"Pull up":"Sink rate";
+ if(a.kind==="PDA")return "Too low, terrain";
+ if(a.kind==="NCR")return "Don't sink";
+ if(a.level==="WARNING")return a.below?t+" ahead, pull up; "+t+" ahead, pull up"
+   :t+", "+t+"; pull up, pull up";
+ return a.below===(a.kind==="TERRAIN")?t+" ahead; "+t+" ahead":"Caution, "+t+"; Caution, "+t; }
+function audioStep(){
+ // CAS: a caution sounds once when it appears [App.A]; a warning sounds
+ // continuously (Cessna) / chimes every 2 s (DA40 AFMS) until acked --
+ // that part is a channel, below.
+ const rows=casRows(),now=new Set(rows.map(r=>r.msg));
+ for(const r of rows)if(r.level==="CAUTION"&&!r.ack&&!_aud.cas.has(r.msg))
+  tone("cas-caution",2);
+ _aud.cas=now;
+ // Vertical track, one minute to TOD [App.A]
+ const vc=S.vnv.active&&vnvCalc(),tod=vc&&vc.timeToTod>0&&vc.timeToTod<=1/60&&vc.altDiff>0
+   ?vc.wpt+"@"+vc.alt:"";
+ if(tod&&tod!==_aud.tod)say("vertical-track","Vertical track");
+ _aud.tod=tod;
+ // Terrain/TAWS: on entry, and a warning repeats while it persists
+ // [Tables 6-6/6-11; repeat interval I]. Inhibited alerts never reach
+ // S.terAlert, so they stay silent as the guide has it.
+ const phrase=terPhrase(S.terAlert);
+ if(phrase&&(phrase!==_aud.ter||S.terAlert.level==="WARNING"&&S.time-_aud.terAt>=4)){
+  say(S.terAlert.level==="WARNING"?"terrain-warning":"terrain-caution",
+      phrase,S.terAlert.level==="WARNING"?3:2);
+  _aud.terAt=S.time; }
+ _aud.ter=phrase;
+ // Terrain system status and its test [Tables 6-8/6-9, 6-13]
+ const sys=S.tawsB?"TAWS":"Terrain system",testing=typeof terTesting==="function"&&terTesting();
+ if(_aud.terTestWas&&!testing)
+  say(S.tawsB?"taws-test-ok":"terrain-test-ok",sys+" test OK");
+ _aud.terTestWas=testing;
+ const st=typeof terStatus==="function"?terStatus():null,
+       stKey=st?st[0]:"";
+ if(stKey!==_aud.terStatus){
+  if(/FAIL$/.test(stKey))say(S.tawsB?"taws-failure":"terrain-failure",sys+" failure",2);
+  else if(/N\/A$/.test(stKey))say(S.tawsB?"taws-na":"terrain-na",sys+" not available");
+  else if(/N\/A$/.test(_aud.terStatus)&&!testing)
+   say(S.tawsB?"taws-available":"terrain-available",sys+" available");
+  _aud.terStatus=stKey; }
+ // Five-hundred: TAWS only, descending through 500 ft AGL [p.324]
+ if(S.tawsB&&typeof svtGround==="function"&&svt.state==="ready"&&svtIn(S)){
+  const agl=S.altTrue-svtGround(S);
+  if(agl>600)_aud.five=true;
+  else if(_aud.five&&agl<=500&&S.vs<0&&!S.onGround&&S.gs>30){
+   say("five-hundred","Five hundred"); _aud.five=false; } }
+ // Traffic not available: no GPS position, no traffic picture [App.A];
+ // the MUTE softkey silences it [p.330]
+ const tna=gpsLost()&&S.mfd.trafficMode==="OPERATE";
+ if(tna&&!_aud.trafficNa&&!S.mfd.trafficMute)
+  say("traffic-na","Traffic not available");
+ _aud.trafficNa=tna;
+ // TAS self-test, about eight seconds [sec.6]
+ if(_aud.tasTestAt!=null&&S.time-_aud.tasTestAt>=8){
+  _aud.tasTestAt=null;
+  if(failOn("gia1")){ S.mfd.trafficMode="STANDBY"; }
+  else { S.mfd.trafficMode="OPERATE"; say("tas-test-passed","TAS system test passed"); } }
+}
+// What should be sounding continuously right now. The player gates
+// loops on this; package hosts can do the same.
+function audioChannels(){
+ const warn=casRows().filter(r=>r.level==="WARNING"&&!r.ack&&
+   !(r.msg==="LOW VOLTS"&&S.onGround)); // ground-inhibited [App.A]
+ let morse=null;
+ for(let i=0;i<2;i++){ if(!S.audio.navRx[i]||!S.navId[i]||navLost(i+1))continue;
+   const st=isLocFreq(S.nav[i].a)?null:navStation(i);
+   if(st){ morse={ident:identOf(st.id),vol:S.vol.nav[i]}; break; } }
+ const stallMargin=S.onGround?99:S.ias-flapStall();
+ return {
+  casWarning:voiceOk()&&warn.length?(S.aircraft==="DA40"?"chime":"continuous"):null,
+  apDisconnect:apAlert()==="auto"?"auto":null,
+  marker:S.audio.mkr&&S.marker&&!S.audio.mkrMuted?S.marker:null,
+  morse,
+  // Aircraft stall horn, 5-10 kt above the stall, louder as it nears
+  // [DA40 POH 7.13; Cessna POH likewise]. Not a G1000 sound.
+  stall:stallMargin<8&&S.ias>30?clamp(1-stallMargin/8,.25,1):0,
+ };
+}
 // AFCS loss matrix [guide sec.7.1: primary GIA failure loses the FD, any
 // GIA failure loses AP/MET; GFC 700 AFMS: AHRS/ADC/PFD loss disconnects
 // the AP, AHRS/PFD loss also makes the FD inoperative, ADC loss leaves
@@ -697,6 +792,7 @@ function apDiscPress(){ const a=S.afcs;
 // or red until AP DISC is pressed [guide p. 468; AFMS 190-00492-10 p. 7-5]. The
 // flight director is left as it is.
 function apOff(auto){ const a=S.afcs; a.ap=a.cws=false; a.apAuto=auto; a.apDiscUntil=S.time+5;
+ if(!auto)tone("ap-disconnect",2); // two seconds [guide p.378]; automatic sounds until acked (channel)
  if(S.ias>40)S.trimIas=S.ias; } // trimmed at the speed it was flying
 const apAlert=()=>{const a=S.afcs;return a.ap?"":a.apAuto?"auto":a.apDiscUntil&&S.time<a.apDiscUntil?"manual":"";};
 // CWS is momentary: hold to hand-fly with the AP still engaged
@@ -770,12 +866,15 @@ function autoPitch(m){ const a=S.afcs; a.pitchCoupled=a.pitchAuto=m; a.pitchAuto
 // Altitude alerting [guide p. 76, Fig 2-36]: NEAR within 1000 ft of the
 // Selected Altitude, HELD within 200, LEFT once outside 200 again. Each
 // flashes for 5 s as it is passed. A new Selected Altitude starts over: its
-// color is right at once, without flashing [U]. No tone: the trainer is silent.
+// color is right at once, without flashing [U]. Tone passing 1000 ft and
+// on leaving +/-200 ft [guide p.76]; the DA40 guide has it at 200 ft [U].
 function altitudeAlert(){ const al=S.altAlert,off=Math.abs(S.altBug-S.alt);
  const now=off<=200?"HELD":off<=1000?"NEAR":"";
  if(al.bug!==S.altBug){al.bug=S.altBug;al.phase=now;al.at=-9;return;}
  const next=now==="HELD"?"HELD":["HELD","LEFT"].includes(al.phase)?"LEFT":now;
- if(next!==al.phase){al.phase=next;al.at=next?S.time:-9;} }
+ if(next!==al.phase){ const was=al.phase; al.phase=next;al.at=next?S.time:-9;
+  if(S.aircraft==="DA40"?next==="HELD"&&was==="NEAR":next==="NEAR"&&!was||next==="LEFT")
+   tone("alt-alert"); } }
 function afcsCapture(){ const a=S.afcs;
  // CDI source changed away from coupled/armed source: revert ROL, drop vertical [guide]
  const lab=cdiLabel();
@@ -1558,7 +1657,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(S.engine.rpm>0)S.engine.engHrs+=h/3600;} // ENG HRS is a running-time meter [guide sec.3]
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);svtStep();auxStep(h);
-  casRows(); vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
+  casRows(); vnvStep(); checkAlerts(ddis); audioStep(); // VNV capture/reversion lives in afcsCapture [guide 7.3]
  }
 }
 // Minimums alerting [guide p. 76-77]: armed from 150 ft above; the box within
@@ -1574,7 +1673,8 @@ function stepMinimums(){const r=S.refs,mins=minsAlt(),key=[r.minsMode,mins,S.pro
  if(_min.key!==key)_min={key};
  const up=S.alt-mins;
  if(up>=150&&!_min.done)_min.armed=true;
- if(_min.armed&&up<=0)_min.reached=true;
+ if(_min.armed&&up<=0&&!_min.reached){_min.reached=true;
+  say("minimums","Minimums, minimums",2);} // [guide p.76]
  if(_min.reached&&up>=50){_min.armed=_min.reached=false;_min.done=true;}
  r.alert=r.minsMode==="OFF"||!_min.armed||up>2500?"":_min.reached?"REACHED":up<=100?"NEAR":"SHOWN";}
 function swapFreq(kind){ const o=kind.startsWith("COM")?S.com[+kind.slice(3)-1]:S.nav[+kind.slice(3)-1]; [o.a,o.s]=[o.s,o.a]; }
@@ -2828,6 +2928,7 @@ let _trafficT=0;
 function checkTraffic(h){_trafficT+=h;if(_trafficT<1)return;_trafficT=0;
  const n=trafficTargets().filter(t=>t.kind==="TA").length;
  if(n>(S.trafficTa||0)){S.trafficTaAt=S.time; // new TA: the inset comes up with traffic [guide p. 413]
+  say("traffic",(S.trafficTa||0)===0?"Traffic, Traffic":"Traffic",2);
   S.pfd.inset=true;S.pfd.insetLayers.TRAFFIC||=1;}
  S.trafficTa=n;}
 const TRAFFIC_RINGS=[[2],[2,6],[6,12]]; // NM [guide p. 419]

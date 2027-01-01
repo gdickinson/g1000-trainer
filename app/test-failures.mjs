@@ -21,7 +21,7 @@ globalThis.window = { addEventListener() {} };
 globalThis.requestAnimationFrame = () => {};
 const src = f => fs.readFileSync(new URL(f, import.meta.url), "utf8").replace(/\/\*@full-only\*\/[\s\S]*?\/\*@\/full-only\*\//g, "");
 globalThis.__pen = pen;
-(0, eval)("(()=>{" + ["font-public.js", "textures-public.js", "aircraft.js", "checklists.js", "state.js", "data-faa.js", "data-map.js", "data-obstacles.js","data-airports.js", "wx.js", "charts-data.js",
+(0, eval)("(()=>{" + ["font-public.js", "textures-public.js", "aircraft.js","audio-synth.js", "checklists.js", "state.js", "data-faa.js", "data-map.js", "data-obstacles.js","data-airports.js", "wx.js", "charts-data.js",
   "pfd.js", "eis.js", "mfd.js", "wpt.js", "aux-pages.js", "nrst.js", "svt.js", "topo.js", "navmap.js", "wxmap.js", "bezel.js", "main.js", "mobile.js"].map(src).join("\n") + `
 ;{const g=glyphText;glyphText=(c,s,x,y,size,col,al)=>{__pen.text.push({s:String(s),x,y,size,col,al});};
  const q=tinted;tinted=(n,col)=>{__pen.text.push({s:"#"+n,col});return q(n,col);};}

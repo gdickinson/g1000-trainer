@@ -541,6 +541,25 @@ export interface TerrainData extends TerrainGrid {
   region?: string;
 }
 
+/** A queued audible annunciation. */
+export interface AudioEvent {
+  id: string;
+  kind: "voice" | "tone";
+  /** Spoken phrase for voice events, in the guide's wording. */
+  text?: string;
+  /** 3 = warning voice (preempt), 2 = caution, 1 = advisory/tone. */
+  prio: number;
+  /** Sim time it fired. */
+  at?: number;
+}
+export interface AudioChannels {
+  casWarning: "continuous" | "chime" | null;
+  apDisconnect: "auto" | null;
+  marker: "O" | "M" | "I" | null;
+  morse: { ident: string; vol: number } | null;
+  /** Stall horn level 0..1 (aircraft horn, not a G1000 sound). */
+  stall: number;
+}
 export interface G1000Instance {
   readonly version: string;
   /**
@@ -597,6 +616,18 @@ export interface G1000Instance {
    * COM3, "COM 1/2", TEL, AUX) and PA on other airplanes.
    */
   audio(key: string): boolean;
+  /** One-shot audible annunciations queued since the last call
+   *  (voice alerts and tones; drained). Play them with renderAudio(). */
+  audioEvents(): AudioEvent[];
+  /** Continuous sounds that should be sounding now (CAS warning tone,
+   *  automatic AP disconnect, marker, NAV Morse ident, stall horn). */
+  audioChannels(): AudioChannels;
+  /** Synthesize an event to mono PCM (22050 Hz unless sampleRate). */
+  renderAudio(ev: AudioEvent, opts?: { sampleRate?: number; gender?: string }): Float32Array;
+  /** Synthesize a continuous-channel loop ("cas-warning",
+   *  "cas-warning-chime", "ap-disconnect-auto", "marker-O/M/I",
+   *  "morse:<ident>", "stall") to mono PCM. */
+  renderAudioLoop(kind: string, opts?: { sampleRate?: number }): Float32Array;
   /** GA go-around switch: FD wings-level 7° pitch-up, AP disconnects,
    *  missed approach activates when an approach is loaded. */
   ga(): boolean;

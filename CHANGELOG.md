@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Audible annunciations, synthesized from scratch (no recorded voice
+or tone): "Minimums, minimums", "Vertical track", traffic and
+terrain/TAWS voice alerts in the guide's wording (male/female per
+AUX setup; silent with GIA #1 failed), CAS warning/caution tones
+(DA40 warning chimes every two seconds), altitude-alert and
+AP-disconnect tones, ANN TEST, marker beacon tones, NAV Morse
+ident, and the stall horn. Sound starts with the sim; the header
+Sound button mutes it. Package hosts drain `audioEvents()` /
+`audioChannels()` and synthesize PCM with `renderAudio()` /
+`renderAudioLoop()` — nothing sounds until the host plays it.
+Catalogue and sources: `docs/audible.md`.
+
 ## 0.18.0 — 2026-12-31
 
 The map opens track-up, with the 60-second track vector and the

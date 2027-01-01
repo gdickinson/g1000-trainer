@@ -29,7 +29,7 @@ globalThis.document = { getElementById: id => byId[id] ??= new El(), createEleme
 byId.units = Object.assign(new El(), { appendChild(c) { this.children.push(c); byId[c.id] = c; return c; } });
 globalThis.window = { addEventListener() {} }; globalThis.requestAnimationFrame = () => {};
 const app = f => fs.readFileSync(new URL("../app/" + f, import.meta.url), "utf8").replace(/\/\*@full-only\*\/[\s\S]*?\/\*@\/full-only\*\//g, "");
-(0, eval)("(()=>{" + ["font-public.js", "textures-public.js", "aircraft.js", "checklists.js", "state.js", "data-faa.js", "data-map.js", "data-obstacles.js", "data-airports.js", "wx.js", "charts-data.js", "pfd.js", "eis.js", "mfd.js", "wpt.js",
+(0, eval)("(()=>{" + ["font-public.js", "textures-public.js", "aircraft.js","audio-synth.js", "checklists.js", "state.js", "data-faa.js", "data-map.js", "data-obstacles.js", "data-airports.js", "wx.js", "charts-data.js", "pfd.js", "eis.js", "mfd.js", "wpt.js",
   "aux-pages.js", "nrst.js", "svt.js", "topo.js", "navmap.js", "wxmap.js", "bezel.js", "main.js", "mobile.js"].map(app).join("\n") + `
 ;globalThis.T={S,WPTS,PROCDB,stepSim,setNavData,wpt,distNm,brgTo,destPt,angDiff,wrap360,procApply,procMissed,rwysOf,activateLeg,dtoActivate,clearPlan,loadHold,exitHold,obsPress,obsLabel,afcsPress,gaPress,setAltBug,cdiLabel,cdiDev,setCdi,vertDev,
  legTo,activeDest,xtkNm,xtkFrom,dtkLeg,legArc,turnAhead,crsInto,crsOut,planPt,aprLoaded,fafIdx,finalCourse,legAltAt,vnvAlt,vnvCalc,vnvEnable,hdgLeg,arcNow,forget:()=>{_seq={};_wptAt.clear();},flyOver:typeof flyOver==="undefined"?()=>false:flyOver};})()`);

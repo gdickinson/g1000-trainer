@@ -187,6 +187,17 @@ export function createG1000(options = {}) {
     // and for PA outside the 182T. "DISPLAY BACKUP" toggles manual
     // reversionary mode.
     audio: key => audioPress(key),
+    // Audible annunciations: one-shot voice/tone events queued since
+    // the last call (drained), what should be sounding continuously,
+    // and PCM synthesis for either. The host owns playback; nothing
+    // sounds until it plays these. Voice gender follows the AUX
+    // setup MALE/FEMALE choice.
+    audioEvents: () => drainAudioEvents(),
+    audioChannels: () => audioChannels(),
+    renderAudio: (ev, opts = {}) => renderAudioEvent(ev,
+      { gender: S.setup.voice, ...opts }),
+    renderAudioLoop: (kind, opts = {}) => kind && kind.startsWith("morse:")
+      ? morsePcm(kind.slice(6), opts.sampleRate) : renderChannelLoop(kind, opts.sampleRate),
     // Yoke/throttle AFCS switches: GA go-around, CWS hold/release,
     // AP DISC autopilot disconnect.
     ga: () => gaPress(),

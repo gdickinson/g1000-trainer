@@ -1166,7 +1166,7 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
   // --- TRAFFIC page ---
   else if(lb==="TIS")m.trafficTis=!m.trafficTis;
   else if(lb==="MUTE"&&page==="TRAFFIC")m.trafficMute=!m.trafficMute;
-  else if(["STANDBY","OPERATE","TEST"].includes(lb))m.trafficMode=lb;
+  else if(["STANDBY","OPERATE","TEST"].includes(lb)){m.trafficMode=lb;if(lb==="TEST")_aud.tasTestAt=S.time;} // self-test, voice at the end [guide sec.6]
   else if(lb==="FLT ID")m.trafficId=!m.trafficId;
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
@@ -1196,7 +1196,7 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
   else if(/^PS\d+$/.test(lb)){m.xmPresetSel=+lb.slice(2);
    if(m.xmPresets[m.xmPresetSel]!=null)m.xm.ch=m.xmPresets[m.xmPresetSel]; }
   else if(lb==="SET"&&S.mfdSoft===8){if(m.xmPresetSel!=null)m.xmPresets[m.xmPresetSel]=m.xm.ch;}
-  else if(lb==="ANN TEST")m.annTestAt=S.time; // tone: silent trainer, flash only
+  else if(lb==="ANN TEST"){m.annTestAt=S.time;tone("ann-test");} // annunciation test tone [guide sec.3]
   // --- checklist page [guide Fig 8-103] ---
   else if(lb==="CHECK")chkMark();
   else if(lb==="UNCHECK")chkToggle(m.chkCat,m.chkItem);

@@ -672,7 +672,36 @@ function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
     c.moveTo(x+dx*4,y-h/2-1.5);c.lineTo(x+dx*6,y-h/2-4.5);c.stroke();}}
   n++; }
  return n; }
-function drawHoldTrack(c,h,x,y,scale,rot){
+// The entry course to be flown [AIM 5-3-8]: a teardrop goes outbound
+// 30 degrees into the holding side, a parallel outbound on the
+// non-holding side, each for the leg time or distance, then turns
+// back to intercept the inbound course and the fix. Points are NM
+// from the fix, [along the inbound course, toward the holding side],
+// flown here with the same steering the sim flies (holdSteer) at a
+// standard-rate turn, no wind, from the arrival track at the fix:
+// the parallel offset is the turn onto the outbound heading, so it
+// depends on where the airplane came from. Null for a direct entry:
+// the racetrack itself is the course. The guide's magenta line runs
+// through the hold [Fig 5-141]; the exact entry depiction is [I].
+function holdEntryPath(h,entry,from){
+ if(!entry||entry==="DIRECT"||h.pt!=null)return null;
+ const side=h.turn==="LEFT"?-1:1,gs=Math.max(S.gs||110,60),v=gs/3600,
+  k=clamp(1.05e6/gs**2,40,120); // intercept gain, as onCourse()
+ let th=side*angDiff(from??S.trk,holdInbound(h)),a=0,b=0,part="OUT",
+  since=null,turning=true;const pts=[[0,0]];
+ for(let t=0;t<900;t++){
+  const want=part==="OUT"?(entry==="TEARDROP"?150:180):-clamp(b*k,-45,45);
+  let turn=angDiff(want,th);
+  const way=part==="OUT"?0:entry==="TEARDROP"?1:-1; // around the holding way, or back toward it
+  if(Math.abs(turn)<100)turning=false;
+  if(turning&&way&&turn*way<0)turn+=360*way;
+  th+=clamp(turn*0.24,-3,3); // bank in proportion, standard rate at most
+  a+=v*Math.cos(th*Math.PI/180);b+=v*Math.sin(th*Math.PI/180);pts.push([a,b]);
+  if(part==="OUT"){if(since==null&&a<=0.05&&Math.abs(angDiff(th,180))<45)since=t;
+   if(since!=null&&(h.mode==="DIST"?-a>=h.len:t-since>=h.len*60)){part="IN";turning=true;}}
+  else if(a>=0&&Math.abs(angDiff(th,0))<90)break; }
+ pts.push([0,0]);return pts; }
+function drawHoldTrack(c,h,x,y,scale,rot,entry,from){
  if(h.pt!=null){ // procedure turn: out a minute, 45 degrees to it for another, around and back to the line
   const nm=Math.max(S.gs||110,60)/60,r=nm/Math.PI,s=h.turn==="RIGHT"?1:-1,at=(p,b,d)=>{const a=(b+S.magvar-rot-90)*Math.PI/180;return[p[0]+Math.cos(a)*d*scale,p[1]+Math.sin(a)*d*scale];},out=holdInbound(h)+180;
   const p=at([x,y],out,nm),q=at(p,h.pt,nm),mid=at(q,h.pt+90*s,r);c.save();c.strokeStyle=h.active?C.mag:C.w;c.lineWidth=2;c.beginPath();c.moveTo(x,y);c.lineTo(...p);c.lineTo(...q);
@@ -704,6 +733,9 @@ function drawHoldTrack(c,h,x,y,scale,rot){
   const vx=px*Math.cos(a)-ux*Math.sin(a),vy=py*Math.cos(a)-uy*Math.sin(a);
   c.lineTo(Ax+px*R+vx*R,Ay+py*R+vy*R);}
  c.closePath();c.stroke();
+ const ep=holdEntryPath(h,entry,from); // the entry course, over the racetrack it joins
+ if(ep){c.beginPath();ep.forEach(([a,b],i)=>{const X=x+(ux*a+px*b)*scale,Y=y+(uy*a+py*b)*scale;
+   if(i)c.lineTo(X,Y);else c.moveTo(X,Y);});c.stroke();}
  c.restore();}
 // itemNm: the PFD inset, where an item goes above its default maximum range
 // [guide Fig 5-20], two range levels sooner than on the MFD [guide p. 155].
@@ -746,9 +778,16 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  {const v=!route&&S.vnv.active&&vnvCalc(),p=v&&v.altDiff>100&&v.distToTod>0&&alongPlan(v.distToTod);
   if(p){const[x,y]=proj(p,cx,cy,scale,rot);c.beginPath();c.arc(x,y,4.5,0,7);c.lineWidth=2;c.strokeStyle="#B0B0B0";c.stroke();txt(c,"TOD",x+8,y,14,C.w);}
   const q=v&&v.altDiff>100&&!v.behind&&alongPlan(v.distToTod+v.todDist);if(q){const[x,y]=proj(q,cx,cy,scale,rot);for(const[r,k]of[[4.5,C.w],[2.2,C.blk]]){c.beginPath();c.arc(x,y,r,0,7);c.lineWidth=1.8;c.strokeStyle=k;c.stroke();}}} // and its bottom [guide p. 636]
- if(!route){const own=S.hold&&!S.hold.once?S.hold.idx:-1,at=(h,id)=>{const q=wpt(id);if(q){const[x,y]=proj(q,cx,cy,scale,rot);drawHoldTrack(c,h,x,y,scale,rot);}};
-  for(const r of fplRows())if(r.type==="hold"&&r.of!==own)at({...r,dir:"INBOUND"},S.fpl[r.of]);
-  if(S.hold)at(S.hold,S.hold.fix);}
+ if(!route){const own=S.hold&&!S.hold.once?S.hold.idx:-1,
+  // The entry course is drawn for the hold being flown, and for the
+  // next one on the leg into its fix, by the course of that leg
+  at=(h,id,of)=>{const q=wpt(id);if(!q)return;const[x,y]=proj(q,cx,cy,scale,rot),
+   next=!h.active&&of!=null&&of===legTo()&&holdFor(of),
+   from=h.active?h.entryFrom:next?dtkLeg():null,
+   entry=h.active?h.entry:next?holdEntry(h,from):null;
+   drawHoldTrack(c,h,x,y,scale,rot,entry,from);};
+  for(const r of fplRows())if(r.type==="hold"&&r.of!==own)at({...r,dir:"INBOUND"},S.fpl[r.of],r.of);
+  if(S.hold)at(S.hold,S.hold.fix,S.hold.idx);}
  const syms=[],labs=[],pts=mapWpts().filter(p=>p.kind!=="ATK");
  if(!route&&ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const p=planPt(i),[x,y]=proj(p,cx,cy,scale,rot);if(x>mx&&x<mx+mw&&y>my&&y<my+mh)labs.push({p,x,y});}
  if(mapFocus&&mapFocus.id&&!pts.some(p=>p.id===mapFocus.id))pts.push(mapFocus);

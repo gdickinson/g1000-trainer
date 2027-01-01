@@ -4239,6 +4239,26 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   "8x AP HDG capture stable: err "+hdgErr.toFixed(1)+" maxRoll "+maxRoll.toFixed(1));
  api.afcsPress("AP"); api.setSimRate(1);
  console.log("ALL PASS (sim rate)");}
+{ // ForeFlight sender (web chrome): opt-in, payload is true-angle
+ // state for the localhost UDP bridge; nothing posts until ticked.
+ A(api.foreflight.on===false&&api.foreflight.posts===0,"foreflight off by default, nothing posted");
+ Object.assign(S,{lat:40.8752,lon:-74.2814,alt:3100,altTrue:3000,gs:105,trk:360,hdg:350,pitch:2,roll:-15});
+ const fs=api.foreflightState();
+ A(fs.lat===S.lat&&fs.altFt===3000&&fs.gsKt===105&&fs.pitch===2&&fs.roll===-15,
+  "foreflight payload: geometric altitude, not indicated");
+ A(Math.abs(fs.trkTrue-(360+S.magvar))<1e-9&&Math.abs(fs.hdgTrue-(350+S.magvar))<1e-9,
+  "foreflight payload: track/heading converted magnetic -> true");
+ const keepTraffic=S.traffic;
+ S.traffic=[{lat:40.9,lon:-74.2,alt:4100,vs:600,trk:280,gs:110,id:"N4450C"}];
+ const ft=api.foreflightState().traffic[0]; S.traffic=keepTraffic;
+ A(ft&&ft.callsign==="N4450C"&&ft.altFt===4100&&Math.abs(ft.hdgTrue-(280+S.magvar))<1e-9,
+  "foreflight payload: traffic target, true heading, callsign");
+ A(api.setForeFlight(true,"not a url")===false&&api.foreflight.on===false,
+  "foreflight rejects a bad bridge URL and stays off");
+ A(api.setForeFlight(false,"http://localhost:8788")===true&&
+   api.foreflight.url==="http://localhost:8788/state",
+  "foreflight bare bridge origin gains /state");
+ console.log("ALL PASS (foreflight sender)");}
 { // Instructor slew: named place, lat/lon, runway lineup, presets.
  const r=api.slewNamed("GREKI",{alt:4000,hdg:90,ias:110});
  A(r&&Math.abs(S.lat-api.wpt("GREKI").lat)<1e-9&&S.alt===4000&&S.hdg===90&&S.ias===110&&S.roll===0,"slew named fix alt/hdg/ias");

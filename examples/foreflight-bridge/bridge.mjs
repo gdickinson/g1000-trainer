@@ -59,8 +59,11 @@ export function validState(s) {
 export function createBridge({ target = "255.255.255.255", udpPort = 49002, staleMs = 3000, sendFn = null } = {}) {
   const udp = sendFn ? null : createSocket("udp4");
   if (udp) udp.on("error", e => console.error("udp:", e.message));
-  let latest = null, latestAt = 0, sent = 0;
-  const send = msg => { sent++; if (sendFn) sendFn(msg); else udp.send(msg, udpPort, target); };
+  let latest = null, latestAt = 0, sent = 0, posts = 0;
+  const send = msg => { sent++;
+    if (!sendFn && (sent === 1 || sent % 600 === 0))
+      console.log(`foreflight bridge: ${sent} UDP packets sent to ${target}:${udpPort}`);
+    if (sendFn) sendFn(msg); else udp.send(msg, udpPort, target); };
   const fresh = () => latest && Date.now() - latestAt <= staleMs;
   // Evenly spaced timers, independent of POST rate; silence when
   // stale so a closed tab leaves no frozen ownship behind.
@@ -87,7 +90,9 @@ export function createBridge({ target = "255.255.255.255", udpPort = 49002, stal
     req.on("end", () => {
       let s; try { s = JSON.parse(body); } catch { return res.writeHead(400).end("bad json"); }
       if (!validState(s)) return res.writeHead(400).end("bad state");
-      latest = s; latestAt = Date.now();
+      latest = s; latestAt = Date.now(); posts++;
+      if (!sendFn && posts === 1)
+        console.log("foreflight bridge: trainer connected, sending ownship/attitude/traffic");
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, sent }));
     });
   });
@@ -105,6 +110,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.argv[2]) || 8788;
   const target = process.env.FF_TARGET || "255.255.255.255";
   const bridge = createBridge({ target });
-  bridge.listen(port).then(p =>
-    console.log(`foreflight bridge: POST http://localhost:${p}/state -> UDP ${target}:49002 (XGPS/XATT/XTRAFFIC)`));
+  bridge.listen(port).then(p => {
+    console.log(`foreflight bridge: POST http://localhost:${p}/state -> UDP ${target}:49002 (XGPS/XATT/XTRAFFIC)`);
+    console.log("Now: start the trainer on this computer, Instructor -> ForeFlight -> tick Send to ForeFlight.");
+    console.log("On the iPad (same Wi-Fi): ForeFlight -> More -> Devices -> enable the G1000Trainer simulator source.");
+    console.log("No ownship? Re-run with FF_TARGET=<iPad IP> to unicast instead of broadcast. Ctrl-C stops.");
+  });
 }

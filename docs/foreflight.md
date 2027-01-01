@@ -4,10 +4,11 @@ Researched 2027-01-01 against ForeFlight's
 [Flight Simulator GPS Integration (UDP Protocol)](https://support.foreflight.com/hc/en-us/articles/204115005-Flight-Simulator-GPS-Integration-UDP-Protocol)
 (last updated 2024-11-08) and the longer-standing
 [network-GPS developer page](https://www.foreflight.com/support/network-gps/).
-Analysis plus a tested bridge prototype
-(`examples/foreflight-bridge/`); the trainer web shell is **not**
-wired to it yet, and nothing here has been verified against a real
-iPad running ForeFlight — that is the maintainer's test to run.
+Analysis, a tested bridge (`examples/foreflight-bridge/`) and
+the trainer web shell wired to it (Instructor panel, opt-in).
+Nothing here has been verified against a real iPad running
+ForeFlight yet — that is the maintainer's test to run; the
+try-it steps below are written for exactly that.
 
 ## Headline
 
@@ -15,7 +16,7 @@ The protocol is trivial; the transport is the whole problem. A
 browser page cannot send UDP, so the hosted trainer can never talk
 to ForeFlight directly. A ~150-line zero-dependency host bridge on
 the same LAN can: the page (or any package host) POSTs state to it
-over HTTP, it rebroadcasts ForeFlight UDP. That prototype is in
+over HTTP, it rebroadcasts ForeFlight UDP. That bridge is in
 `examples/foreflight-bridge/`; its self-test asserts the packet
 formatters byte-for-byte and the HTTP-in/timers-out behaviour
 with an injected transport (the dev VM forbids UDP sends, EPERM,
@@ -24,6 +25,48 @@ remaining unknowns are all on the ForeFlight/iPad side: enabling
 the simulator source in ForeFlight Mobile, LAN broadcast behaviour
 on the user's network, and whether an HTTPS page may POST to a
 localhost bridge from the user's browser (see below).
+
+## Try it (Mac + iPad)
+
+You need: this repo on the Mac, Node ≥ 18, the trainer in a
+browser on the same Mac, and ForeFlight Mobile on an iPad on the
+same Wi-Fi. Until this branch is merged/deployed, build the
+trainer from the branch and serve it locally (the hosted site
+does not have the sender yet):
+
+```sh
+git fetch origin docs/foreflight-udp
+git checkout docs/foreflight-udp
+node tools/build-demo.mjs /tmp/g1000.html --variant=public
+python3 -m http.server 8000 --directory /tmp   # terminal 1
+node examples/foreflight-bridge/bridge.mjs     # terminal 2
+```
+
+1. On the Mac, open <http://localhost:8000/g1000.html>, click to
+   start the sim (it opens on the AP, direct to APART).
+2. **Instructor** (top bar) → **ForeFlight (UDP bridge)** → tick
+   **Send to ForeFlight**. The status line should count posts
+   and UDP packets; the bridge terminal logs "trainer connected"
+   and a running packet count. (After this branch merges and
+   deploys, the same tick-box on the hosted site works from
+   Chrome/Firefox; Safari to a localhost bridge is unverified
+   `[U]`, so the local-serve route above is the reliable one.)
+3. On the iPad: ForeFlight → **More → Devices** → enable the
+   **G1000Trainer** simulator source. Ownship should appear on
+   the ForeFlight map near Caldwell (KCDW) and fly the approach;
+   attitude feeds synthetic vision, and the trainer's sample
+   traffic shows as targets. Slew the trainer somewhere else
+   (Instructor → Slew) and ForeFlight should follow.
+4. Stop: untick the box, close the tab, or Ctrl-C the bridge.
+   ForeFlight goes stale within a few seconds — nothing keeps
+   sending.
+
+No ownship? In order: bridge terminal shows posts arriving (if
+not, the tick-box/URL — default `http://localhost:8788/state`);
+macOS firewall prompt for Node — allow it; iPad and Mac on the
+same Wi-Fi with no AP/client isolation; then unicast instead of
+broadcast: find the iPad's IP (Settings → Wi-Fi → ⓘ) and re-run
+`FF_TARGET=<iPad IP> node examples/foreflight-bridge/bridge.mjs`.
 
 ## The protocol (simulator → ForeFlight, one-way)
 
@@ -73,10 +116,11 @@ before it shows the data.
     a LAN IP (not localhost) from an HTTPS page is blocked as
     mixed content; keep the bridge on the same machine as the
     browser, or serve the trainer over plain HTTP locally.
-  - **Opt-in only.** Nothing should POST state anywhere until the
-    user turns it on and names the bridge — same rule as the
-    weather host server (`fetchWeather({server})`, build-time
-    pinned origin, never a query parameter).
+  - **Opt-in only.** Nothing POSTs state anywhere until the user
+    ticks **Send to ForeFlight** in the Instructor panel; the
+    bridge URL is typed there (default
+    `http://localhost:8788/state`, remembered locally; the
+    tick itself is session-only and never a query parameter).
 
 ## What the trainer already has
 
@@ -97,12 +141,11 @@ new modelling:
   show the same four synthetic targets the MFD does — consistent,
   but worth labelling in the UI if this ships.
 
-Conversions live in the bridge prototype, not the core: ft→m
-(×0.3048), kt→m/s (×0.514444), magnetic→true is the sender's job
-(the bridge takes true values; the page snippet in the bridge
-README adds `S.magvar`).
+Conversions live in the bridge, not the core: ft→m (×0.3048),
+kt→m/s (×0.514444); magnetic→true is the sender's job (the
+shell's `foreflightState()` adds `S.magvar`).
 
-## The bridge prototype
+## The bridge
 
 `examples/foreflight-bridge/bridge.mjs` — zero-dependency Node,
 same spirit as `examples/weather-server/`:
@@ -148,7 +191,7 @@ the listener is ~30 lines once the bridge exists.
   but acceptance (source enabling, name matching, precision
   tolerances, traffic rate) needs the maintainer's iPad. The
   support article says lat/lon "up to 3 decimals" while its own
-  traffic example carries 8 — the prototype sends 6 and treats
+  traffic example carries 8 — the bridge sends 6 and treats
   the article's precision notes as guidance, not limits `[U]`.
 - **LAN reality:** AP client isolation, broadcast filtering, and
   iPad sleep all silently eat UDP. Unicast + a packet counter in
@@ -160,16 +203,18 @@ the listener is ~30 lines once the bridge exists.
   rebroadcasts whatever it is POSTed. It must stay opt-in,
   user-run, and clearly labelled training-only — anyone on the
   LAN could otherwise inject a fake ownship into ForeFlight.
-  Binding to localhost by default (prototype does) keeps the
+  Binding to localhost by default (the bridge does) keeps the
   POST side off the LAN; only the UDP side broadcasts.
 - ForeFlight is a trademark of its owner; this is an
   interoperability note, not an affiliation, same disclaimer as
   the rest of the trainer. Training only, not for navigation.
 
-## Rough scope to ship
+## Status / remaining
 
-Bridge prototype: done (this PR). Wiring the web shell (opt-in
-toggle + bridge URL field + 5 Hz state POST + status readout):
-an evening, plus maintainer iPad verification. Package docs
-mention: with the shell wiring. Reverse listener: an hour on top
-of the bridge if wanted.
+Bridge + shell wiring (opt-in toggle, bridge URL field, 5 Hz
+state POST, status readout, stale silence): done in this PR,
+harness- and bridge-test-covered. Remaining: maintainer iPad
+verification (above), then merge/deploy so the hosted site
+carries the sender. Package hosts can already POST the same
+JSON themselves (bridge README snippet). Reverse listener: an
+hour on top of the bridge if wanted.

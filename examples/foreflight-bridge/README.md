@@ -1,6 +1,6 @@
-# ForeFlight UDP bridge (prototype)
+# ForeFlight UDP bridge
 
-Feasibility prototype for `docs/foreflight.md`: a browser page
+Bridge for `docs/foreflight.md`: a browser page
 cannot send UDP, so this zero-dependency Node process takes
 trainer state over HTTP on localhost and emits ForeFlight
 simulator packets (`XGPS`/`XATT`/`XTRAFFIC`, UDP port 49002) to
@@ -12,10 +12,15 @@ FF_TARGET=192.168.1.42 node examples/foreflight-bridge/bridge.mjs  # one iPad
 node examples/foreflight-bridge/test.mjs            # HTTP->UDP self-test
 ```
 
-In ForeFlight Mobile, enable the simulator source under
-More → Devices; ownship/attitude/traffic then follow the trainer.
-Not yet wired into the trainer web shell — a host page posts
-state itself, e.g. from the package API at ~5 Hz:
+Then in the trainer: click to start, **Instructor → ForeFlight
+(UDP bridge) → tick Send to ForeFlight** (bridge URL defaults to
+`http://localhost:8788/state`). In ForeFlight Mobile, enable the
+**G1000Trainer** simulator source under More → Devices;
+ownship/attitude/traffic then follow the trainer. Full Mac/iPad
+try-it steps and troubleshooting: `docs/foreflight.md`.
+
+A package host page can post state itself instead, e.g. from the
+package API at ~5 Hz:
 
 ```js
 const S = g1000.state; // escape hatch; angles magnetic in core

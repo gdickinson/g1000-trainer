@@ -8,7 +8,8 @@ const steps = [
   ["node", ["app/test-failures.mjs"]], // failures and annunciations as the guides show them
   ["node", ["app/test-localizers.mjs"]], // approaches flown on the FAA's localizers (all of them: --all)
   ["node", ["tools/test-flights.mjs"]], // real departures, arrivals, approaches and holds flown on autopilot
-  ["node", ["tools/test-fuzz.mjs"]], // seeded input fuzz + 1h endurance (4h: --endurance-hours=4)
+  ["node", ["tools/test-fuzz.mjs"]],
+  ["node", ["examples/foreflight-bridge/test.mjs"]], // ForeFlight UDP bridge packets + stale silence // seeded input fuzz + 1h endurance (4h: --endurance-hours=4)
   ["node", ["tools/test-smoke-matrix.mjs"]], // pairwise state-space render smoke
   ["node", ["tools/build-demo.mjs", "/tmp/g1000-demo-test.html", "--variant=public"]],
   ["node", ["tools/test-perspective.mjs"]],

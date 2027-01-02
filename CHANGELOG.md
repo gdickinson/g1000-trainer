@@ -8,6 +8,17 @@ white like the legs still to come in the current segment. The
 active leg stays magenta and future legs in the current segment
 stay thick white.
 
+ForeFlight in the Instructor panel (opt-in): tick **Send to
+ForeFlight** and the trainer posts ownship, attitude and traffic
+at 5 Hz to a small zero-dependency UDP bridge you run on the same
+computer (`examples/foreflight-bridge/`), which emits ForeFlight
+XGPS/XATT/XTRAFFIC packets to port 49002 — a browser cannot send
+UDP itself. ForeFlight Mobile then shows the trainer as a
+simulator GPS/AHRS/traffic source (More → Devices →
+G1000Trainer). One-way only: no flight-plan sync back. Nothing
+is sent until ticked, and it stops when unticked or the tab
+closes. Setup and Mac/iPad steps: `docs/foreflight.md`.
+
 ## 0.19.0 — 2027-01-01
 
 Audible annunciations: "Minimums, minimums", "Vertical track",

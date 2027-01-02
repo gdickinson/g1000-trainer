@@ -274,6 +274,10 @@ body.fs-active{overflow:hidden}
 .slew-name{color:#c7d6e6;overflow:hidden;text-overflow:ellipsis}
 .slew-dist{margin-left:auto;color:#9fc6e8}
 .slew-presets{margin-top:6px}
+.ff-grid{display:grid;grid-template-columns:1fr;gap:6px;margin:6px 0}
+.ff-grid label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#9fc6e8}
+.ff-grid input{background:#0d141d;color:#e8f1fa;border:1px solid #33506e;border-radius:6px;padding:6px 8px;min-width:0}
+#ffMsg{font-size:11px;color:#c7d6e6;line-height:1.5;margin-bottom:6px}
 #slewMsg{min-height:16px;color:#9fe8a8;font-size:11px;margin-bottom:6px}
 #instrPanel fieldset{border:1px solid #33506e;border-radius:8px;margin:8px 0}
 #instrPanel fieldset label{display:block;padding:2px 0}

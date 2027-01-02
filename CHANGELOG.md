@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.0 — 2027-01-02
 
 A flight-plan leg already flown is now drawn thin on the map,
 like a leg outside the segment being flown, instead of thick

@@ -44,6 +44,7 @@
     "audio.d.ts",
     "examples",
     "docs/embedding.md",
+    "docs/foreflight.md",
     "licenses",
     "CHANGELOG.md",
     "NOTICE",
@@ -87,5 +88,5 @@
   "type": "module",
   "types": "./index.d.ts",
   "unpkg": "./dist/index.global.js",
-  "version": "0.19.0"
+  "version": "0.20.0"
 }
